@@ -16,8 +16,8 @@ import os
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, navigation, navigator_status, nxt, prefs, ribbon_layout, selection_filter,
-               shortcuts, theme)
+from . import (commands, config, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
+               selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,
@@ -150,6 +150,8 @@ class Shell(QtCore.QObject):
         self._pending_idle = 0
         self._known_docs = set(App.listDocuments())
         self._waiting_docs = {}        # new empty documents not yet active: ticks waited
+        self._open_checked = set()     # opened documents already checked for missing cached shapes
+        self._open_waits = {}          # opened documents whose 3D view is not up yet: ticks waited
         self._guide_states = None      # last workflow step states shown on a guided ribbon
 
     # ================================================================ setup
@@ -834,9 +836,59 @@ class Shell(QtCore.QObject):
         self._known_docs &= names
         self._waiting_docs = {k: v for k, v in self._waiting_docs.items() if k in names}
 
+    def _rebuild_opened(self):
+        """NX opens a part with its model on screen. A file that carries no cached shapes (Document.xml
+        only) opens in FreeCAD with every shape null and an empty view: recompute it once and fit the
+        view. Files FreeCAD saved are left as stored (open_core.needs_rebuild_on_open)."""
+        names = set(App.listDocuments())
+        self._open_checked &= names
+        self._open_waits = {k: v for k, v in self._open_waits.items() if k in names}
+        if not self.cfg.get("rebuild_on_open", True):
+            self._open_checked = names
+            return
+        try:
+            if App.isRestoring():
+                return            # a file is still loading (its progress bar runs this timer)
+        except AttributeError:
+            pass
+        for name in sorted(names - self._open_checked):
+            doc = App.getDocument(name)
+            if getattr(doc, "Restoring", False) or getattr(doc, "Recomputing", False):
+                continue
+            gdoc = Gui.getDocument(name)
+            if gdoc is None or getattr(doc, "Partial", False) or getattr(doc, "RecomputesFrozen", False):
+                self._open_checked.add(name)    # hidden, partly loaded or frozen: the user's choice stands
+                continue
+            views = gdoc.mdiViewsOfType("Gui::View3DInventor")
+            if not views:
+                waited = self._open_waits.get(name, 0) + 1
+                self._open_waits[name] = waited
+                if waited < 20:
+                    continue      # view not ready yet: try again on the next tick
+            self._open_checked.add(name)
+            self._open_waits.pop(name, None)
+            if not open_core.needs_rebuild_on_open(doc):
+                continue
+            try:
+                doc.recompute()
+            except Exception as e:
+                App.Console.PrintWarning(f"NXStyle: rebuilding '{doc.Label}' on open failed: {e}\n")
+                continue
+            for v in views:
+                try:
+                    v.fitAll()
+                except Exception:
+                    pass
+            built = sum(1 for f in open_core.shape_features(doc) if not f.Shape.isNull())
+            App.Console.PrintMessage(
+                f"NXStyle: '{doc.Label}' was saved without its shapes; rebuilt {built} features on open\n")
+            self.mw.statusBar().showMessage(
+                f"{doc.Label}: saved without its geometry, rebuilt on open (save to keep it)", 8000)
+
     def _tick(self):
         self._feature_flow()
         self._new_part_template()
+        self._rebuild_opened()
         sketch = navigation.in_sketch_edit()
         self._sketch_tab(sketch)
         try:

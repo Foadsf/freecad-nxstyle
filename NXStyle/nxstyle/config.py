@@ -54,6 +54,9 @@ DEFAULTS = {
     "quickpick_hold_ms": 500,          # rest the pointer (then click) or hold MB1 this long for QuickPick; 0 = off, with select-through
     "default_application": "modeling",  # the application NXStyle starts in (an id from ribbons/apps.json)
     "new_part_datum": True,            # a new empty part starts with a Body (NX Model template)
+    # an opened file that carries no cached shapes (Document.xml only, as scripts write it) is recomputed and
+    # fitted so its model is on screen as NX opens a part; a file FreeCAD saved opens exactly as stored
+    "rebuild_on_open": True,
     # sketch curves and points take typed coordinates, as NX's XC/YC input boxes: "position" = FreeCAD's on-view
     # parameters 'Position and dimensions'; "dimensions" (FreeCAD's default), "none", or "freecad" (leave alone)
     "sketch_input": "position",
