@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
+import os
 import json
 import re
 import shutil
@@ -30,6 +32,8 @@ PINS = Path(__file__).resolve().parent / "freecad.json"
 # What a bundle carries of this repository: the launcher, the add-on, the vendored add-ons, the licence
 STAGED = ["launch_nx.py", "NXStyle", "vendor", "LICENSE", "README.md", "packaging/check_bundle.py"]
 SKIP_PARTS = {"__pycache__", ".github", "tests", "test", ".git"}
+# a download larger than this multiple of the pinned asset cannot be the pinned asset
+MAX_DOWNLOAD_BYTES = 4 << 30
 
 
 def version() -> str:
@@ -61,6 +65,8 @@ def sha256(path: Path) -> str:
 
 def fetch(platform: str, dest: Path) -> Path:
     asset = freecad(platform)
+    if Path(asset["name"]).name != asset["name"] or asset["name"] in ("", ".", ".."):
+        raise SystemExit(f"pinned asset name {asset['name']!r} is not a plain file name")
     dest.mkdir(parents=True, exist_ok=True)
     target = dest / asset["name"]
     if target.is_file() and sha256(target) == asset["sha256"]:
@@ -70,11 +76,24 @@ def fetch(platform: str, dest: Path) -> Path:
         try:
             print(f"downloading {asset['url']} (attempt {attempt})", flush=True)
             part = target.with_suffix(target.suffix + ".part")
-            with urllib.request.urlopen(asset["url"], timeout=120) as r, part.open("wb") as f:
-                shutil.copyfileobj(r, f, 1 << 20)
+            if part.is_symlink() or part.exists():
+                part.unlink()          # never write through a pre-planted symlink at the .part path
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            try:
+                with urllib.request.urlopen(asset["url"], timeout=120) as r, os.fdopen(fd, "wb") as f:
+                    fd = None
+                    total = 0
+                    while chunk := r.read(1 << 20):
+                        total += len(chunk)
+                        if total > MAX_DOWNLOAD_BYTES:
+                            raise OSError(f"download exceeds {MAX_DOWNLOAD_BYTES} bytes; refusing it")
+                        f.write(chunk)
+            finally:
+                if fd is not None:
+                    os.close(fd)
             part.replace(target)
             break
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:
             print(f"download failed: {e}", file=sys.stderr)
             if attempt == 3:
                 raise
@@ -90,7 +109,10 @@ def fetch(platform: str, dest: Path) -> Path:
 def tracked_files() -> list[str]:
     out = subprocess.run(["git", "ls-files", "--recurse-submodules", "-z", "--", *STAGED], cwd=ROOT,
                          capture_output=True, check=True).stdout.decode("utf-8")
-    return [f for f in out.split("\0") if f and not SKIP_PARTS.intersection(Path(f).parts)]
+    # SKIP_PARTS applies to this repository's own paths; a vendored add-on may legitimately
+    # ship a runtime module called "test"
+    return [f for f in out.split("\0") if f and (f.startswith("vendor/")
+            or not SKIP_PARTS.intersection(Path(f).parts))]
 
 
 def stage(dest: Path) -> int:
@@ -100,15 +122,30 @@ def stage(dest: Path) -> int:
         raise SystemExit(f"submodules not checked out: {missing_vendor}; run git submodule update --init")
     if not any(f.startswith("vendor/") for f in files):
         raise SystemExit("no vendored add-on files: git ls-files --recurse-submodules listed none")
-    dest.mkdir(parents=True, exist_ok=True)
-    for rel in files:
-        src = ROOT / rel
-        if src.is_symlink() or not src.is_file():
-            continue
-        out = dest / rel
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, out)
-    (dest / "VERSION").write_text(version() + "\n", encoding="utf-8")
+    bad = [rel for rel in files if (ROOT / rel).is_symlink() or not (ROOT / rel).is_file()]
+    if bad:
+        raise SystemExit(f"tracked files missing or symlinks, refusing to stage an incomplete bundle: {bad}")
+    # stage into a fresh folder and swap it in, so a reused destination cannot ship stale files
+    dest = dest.resolve() if dest.is_absolute() else (Path.cwd() / dest).resolve()
+    if dest.parent == dest or dest == ROOT:
+        raise SystemExit(f"refusing to stage into {dest}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    import tempfile
+    staging = Path(tempfile.mkdtemp(prefix=dest.name + ".staging-", dir=str(dest.parent)))
+    try:
+        for rel in files:
+            out = staging / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / rel, out)
+        (staging / "VERSION").write_text(version() + "\n", encoding="utf-8")
+        if dest.exists():
+            if not dest.is_dir() or dest.is_symlink():
+                raise SystemExit(f"refusing to replace {dest}: it is not a folder")
+            shutil.rmtree(dest)
+        staging.replace(dest)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     print(f"staged {len(files)} files of NX-Style {version()} into {dest}")
     return len(files)
 

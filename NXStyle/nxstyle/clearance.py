@@ -202,8 +202,10 @@ def analysed(cset):
 
 
 def fingerprint(objs):
-    """Name -> (volume, bounding box) of each object's solid where it is: changes when a part moves, is
-    resized or is deleted."""
+    """Name -> a fingerprint of each object's solid where it is: volume, area, bounding box,
+    centre of mass and topology counts. Volume and bounding box alone miss a reshape that
+    preserves both (a boss moved to the other side, two equal features swapped), which would
+    leave old pair results looking current; the centre of mass and counts catch those."""
     out = {}
     for o in objs:
         s = solid_of(o)
@@ -211,7 +213,11 @@ def fingerprint(objs):
             out[o.Name] = None
             continue
         b = s.BoundBox
-        out[o.Name] = [round(s.Volume, 4)] + [round(v, 5) for v in (b.XMin, b.YMin, b.ZMin, b.XMax, b.YMax, b.ZMax)]
+        com = s.CenterOfMass
+        out[o.Name] = ([round(s.Volume, 4), round(s.Area, 4)]
+                       + [round(v, 5) for v in (b.XMin, b.YMin, b.ZMin, b.XMax, b.YMax, b.ZMax)]
+                       + [round(v, 5) for v in (com.x, com.y, com.z)]
+                       + [len(s.Solids), len(s.Faces), len(s.Edges), len(s.Vertexes)])
     return out
 
 

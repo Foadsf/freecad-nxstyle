@@ -42,55 +42,63 @@ def box(doc, name, size, at):
     return b
 
 
-doc = App.newDocument("ClaimSource")
-a = box(doc, "PartA", (10, 10, 10), (0, 0, 0))
-env = box(doc, "EnvelopeA", (12, 12, 12), (-1, -1, -1))
-env.Visibility = False
-b = box(doc, "PartB", (10, 10, 10), (50, 0, 0))
-c = box(doc, "PartC", (10, 10, 10), (0, 50, 0))
-doc.recompute()
-ca = claims.create(doc, "A", [a], source=env)
-cb = claims.create(doc, "B", [b], size=(20, 20, 20), placement=App.Placement(App.Vector(45, -5, -5), App.Rotation()))
-cc = claims.create(doc, "C", [c], source=c)
-findings, _ = claims.check(doc)
-texts = [f["text"] for f in findings]
-names = sorted(o.Name for o, _ in claims.parts(doc))
-check(names == ["PartA", "PartB", "PartC"], "the layout's parts leave out claim A's envelope and keep part C",
-      names)
-check(not any("EnvelopeA" in t or "Envelope" in t for t in texts),
-      "the envelope neither enters its own claim nor belongs to no claim", texts)
-check((ca.Status, cb.Status, cc.Status) == ("OK", "OK", "OK"), "every claim OK",
-      (ca.Status, cb.Status, cc.Status, texts))
-# the claim still takes its shape from the envelope
-bb, bc = ca.Shape.BoundBox, cc.Shape.BoundBox
-check(abs(ca.Shape.Volume - 12 ** 3) < 1e-6 and abs(bb.XMin + 1) < 1e-9 and abs(bb.ZMax - 11) < 1e-9,
-      "claim A's shape is its envelope, where the envelope is", (ca.Shape.Volume, bb))
-check(abs(bc.YMin - 50) < 1e-9 and abs(bc.XMin) < 1e-9, "claim C sits on part C, its Source (0, 50, 0)", bc)
-# part C, its own claim's Source, still counts: moved out of claim B's way into claim A, it is found there
-c.Placement.Base = App.Vector(5, 5, 5)
-findings, _ = claims.check(doc)
-texts = [f["text"] for f in findings]
-check(any(t.startswith("PartC (Claim C) enters Claim A") for t in texts),
-      "a part that is its own claim's Source and member is still checked", texts)
-# the claims' folder holds the claim, a module (App::Part at x 100) holds its Source at y 100 in the module:
-# the claim sits on the source, and follows it when the module moves (which does not touch the claim)
-mod = doc.addObject("App::Part", "Module")
-mod.Placement.Base = App.Vector(100, 0, 0)
-e = box(doc, "EnvelopeE", (10, 10, 10), (0, 100, 0))
-e.Visibility = False
-mod.addObject(e)
-doc.recompute()
-ce = claims.create(doc, "E", [], source=e)
-claims.check(doc)
-g = claims.global_shape(ce).BoundBox
-check(abs(g.XMin - 100) < 1e-9 and abs(g.YMin - 100) < 1e-9, "a claim sits on its Source inside a module", g)
-mod.Placement.Base = App.Vector(0, 0, 30)
-claims.check(doc)
-g = claims.global_shape(ce).BoundBox
-check(abs(g.XMin) < 1e-9 and abs(g.YMin - 100) < 1e-9 and abs(g.ZMin - 30) < 1e-9,
-      "the claim follows its Source when the module moves", g)
-cands = sorted(o.Name for o in clearance.candidates(doc))
-check("EnvelopeA" not in cands and "PartC" in cands, "clearance candidates leave out the envelope", cands)
+def main():
+    doc = App.newDocument("ClaimSource")
+    a = box(doc, "PartA", (10, 10, 10), (0, 0, 0))
+    env = box(doc, "EnvelopeA", (12, 12, 12), (-1, -1, -1))
+    env.Visibility = False
+    b = box(doc, "PartB", (10, 10, 10), (50, 0, 0))
+    c = box(doc, "PartC", (10, 10, 10), (0, 50, 0))
+    doc.recompute()
+    ca = claims.create(doc, "A", [a], source=env)
+    cb = claims.create(doc, "B", [b], size=(20, 20, 20), placement=App.Placement(App.Vector(45, -5, -5), App.Rotation()))
+    cc = claims.create(doc, "C", [c], source=c)
+    findings, _ = claims.check(doc)
+    texts = [f["text"] for f in findings]
+    names = sorted(o.Name for o, _ in claims.parts(doc))
+    check(names == ["PartA", "PartB", "PartC"], "the layout's parts leave out claim A's envelope and keep part C",
+          names)
+    check(not any("EnvelopeA" in t or "Envelope" in t for t in texts),
+          "the envelope neither enters its own claim nor belongs to no claim", texts)
+    check((ca.Status, cb.Status, cc.Status) == ("OK", "OK", "OK"), "every claim OK",
+          (ca.Status, cb.Status, cc.Status, texts))
+    # the claim still takes its shape from the envelope
+    bb, bc = ca.Shape.BoundBox, cc.Shape.BoundBox
+    check(abs(ca.Shape.Volume - 12 ** 3) < 1e-6 and abs(bb.XMin + 1) < 1e-9 and abs(bb.ZMax - 11) < 1e-9,
+          "claim A's shape is its envelope, where the envelope is", (ca.Shape.Volume, bb))
+    check(abs(bc.YMin - 50) < 1e-9 and abs(bc.XMin) < 1e-9, "claim C sits on part C, its Source (0, 50, 0)", bc)
+    # part C, its own claim's Source, still counts: moved out of claim B's way into claim A, it is found there
+    c.Placement.Base = App.Vector(5, 5, 5)
+    findings, _ = claims.check(doc)
+    texts = [f["text"] for f in findings]
+    check(any(t.startswith("PartC (Claim C) enters Claim A") for t in texts),
+          "a part that is its own claim's Source and member is still checked", texts)
+    # the claims' folder holds the claim, a module (App::Part at x 100) holds its Source at y 100 in the module:
+    # the claim sits on the source, and follows it when the module moves (which does not touch the claim)
+    mod = doc.addObject("App::Part", "Module")
+    mod.Placement.Base = App.Vector(100, 0, 0)
+    e = box(doc, "EnvelopeE", (10, 10, 10), (0, 100, 0))
+    e.Visibility = False
+    mod.addObject(e)
+    doc.recompute()
+    ce = claims.create(doc, "E", [], source=e)
+    claims.check(doc)
+    g = claims.global_shape(ce).BoundBox
+    check(abs(g.XMin - 100) < 1e-9 and abs(g.YMin - 100) < 1e-9, "a claim sits on its Source inside a module", g)
+    mod.Placement.Base = App.Vector(0, 0, 30)
+    claims.check(doc)
+    g = claims.global_shape(ce).BoundBox
+    check(abs(g.XMin) < 1e-9 and abs(g.YMin - 100) < 1e-9 and abs(g.ZMin - 30) < 1e-9,
+          "the claim follows its Source when the module moves", g)
+    cands = sorted(o.Name for o in clearance.candidates(doc))
+    check("EnvelopeA" not in cands and "PartC" in cands, "clearance candidates leave out the envelope", cands)
+
+
+try:
+    main()
+except Exception:                      # freecadcmd exits 0 on an uncaught exception: count it as a failure
+    import traceback
+    check(False, "the test ran to its end", traceback.format_exc())
 print("FAILED: %s" % failures if failures else "ALL PASSED", flush=True)
 sys.stdout.flush()
 os._exit(1 if failures else 0)

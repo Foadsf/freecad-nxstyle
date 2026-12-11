@@ -10,6 +10,7 @@ OUT="$(mkdir -p "${2:?output folder}" && cd "$2" && pwd)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$ROOT/packaging/linux"
 WORK="${WORK:-$ROOT/build/release-linux-$ARCH}"
+mkdir -p "$WORK" && WORK="$(cd "$WORK" && pwd)"   # absolute: the script cd's into it
 VERSION="$(python3 "$ROOT/packaging/bundle.py" version)"
 NAME="NX-Style-$VERSION-linux-$ARCH"
 
@@ -20,12 +21,15 @@ case "$ARCH" in
 esac
 [ "$(uname -m)" = "$ARCH" ] || { echo "build $ARCH on an $ARCH machine, not $(uname -m)" >&2; exit 2; }
 
-mkdir -p "$WORK"
 cd "$WORK"
 rm -rf AppDir squashfs-root
 
 python3 "$ROOT/packaging/bundle.py" fetch "linux-$ARCH" dl
-FREECAD_IMG="$(ls dl/FreeCAD_*-Linux-"$ARCH"-*.AppImage)"
+# the exact pinned asset, never a glob that a stale download could win or multiply
+ASSET="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["assets"][sys.argv[2]]["name"])' \
+    "$ROOT/packaging/freecad.json" "linux-$ARCH")"
+FREECAD_IMG="dl/$ASSET"
+[ -f "$FREECAD_IMG" ] || { echo "pinned FreeCAD asset $FREECAD_IMG is missing after fetch" >&2; exit 1; }
 chmod +x "$FREECAD_IMG"
 "$FREECAD_IMG" --appimage-extract >/dev/null          # unpacks without FUSE
 mv squashfs-root AppDir

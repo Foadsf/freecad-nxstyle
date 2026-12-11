@@ -3,12 +3,16 @@
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RIBBONS = ROOT / "NXStyle" / "nxstyle" / "resources" / "ribbons"
 LCINTERLOCKING = ROOT / "vendor" / "LCInterlocking"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_guard import require_vendor  # noqa: E402
 
 
 def load(name):
@@ -80,8 +84,7 @@ class LaserCutRibbonTests(unittest.TestCase):
 
     def test_commands_exist_in_the_bundled_add_on(self):
         """The upstream names the ribbon refers to are the ones the add-on registers (Gui.addCommand)."""
-        if not (LCINTERLOCKING / "InitGui.py").is_file():
-            self.skipTest("vendor/LCInterlocking not checked out (git submodule update --init)")
+        require_vendor(self, LCINTERLOCKING / "InitGui.py", "LCInterlocking")
         src = "".join(f.read_text(encoding="utf-8", errors="replace") for f in LCINTERLOCKING.rglob("*.py"))
         registered = set(re.findall(r"addCommand\(\s*['\"](\w+)['\"]", src))
         ours = {i["cmd"] for i in self.items if isinstance(i["cmd"], str) and not i["cmd"].startswith(

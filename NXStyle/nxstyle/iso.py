@@ -127,6 +127,11 @@ def hole(letter, grade, size):
         ei_shaft = 0
     delta = 0
     small = size <= 3
+    if grade == 1 and not small and L in ("K", "M", "N", "P", "R", "S"):
+        # delta = ITn - IT(n-1) would need IT0, which the tables here do not carry; say so
+        # plainly instead of failing inside it(0) with a misleading grade-range message
+        raise ValueError(f"{L}1 at {size:g} mm is not covered: its delta needs IT0, "
+                         "which the ISO 286 tables here (IT1 to IT16) do not include")
     if not small and ((L in ("K", "M", "N") and grade <= 8) or (L in ("P", "R", "S") and grade <= 7)):
         delta = it(grade, size) - it(grade - 1, size)
     if L == "N" and grade > 8 and not small:

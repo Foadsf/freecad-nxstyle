@@ -12,7 +12,7 @@ Keys marked *sketch edit* apply while a sketch is open for editing.
 See xref:testing.adoc[] for the distinction between shortcut dispatch checks, offscreen Qt interaction tests and tests in a running FreeCAD.
 
 NOTE: NXtips binds kbd:[F4] to Touch Mode, while two textbooks give kbd:[F4] as Repeat Command.
-NX-Style follows NXtips; Repeat Command is on the Quick Access Toolbar.
+NX-Style follows the textbooks: kbd:[F4] repeats the last modelling command; Touch Mode is in the Command Finder.
 
 TIP: FreeCAD's own shortcuts that do not clash with these keep working, even with FreeCAD's menus and toolbars hidden.
 To keep FreeCAD's command keys instead of the NX-based mappings, set `"nx_shortcuts": false` in the xref:settings.adoc[settings].

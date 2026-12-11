@@ -23,6 +23,9 @@ OUT = ROOT / "tests" / "data" / "carbon-openapi.json"
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if len(argv) > 1:
+        print(__doc__, file=sys.stderr)
+        return 2
     if argv:
         src, doc = argv[0], json.loads(Path(argv[0]).read_text(encoding="utf-8"))
     else:
@@ -43,12 +46,16 @@ def main(argv=None):
            "components": {"schemas": {"Error": doc["components"]["schemas"]["Error"]},
                           "securitySchemes": doc["components"].get("securitySchemes", {})},
            "paths": paths}
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{OUT}: {len(paths)} operations of {len(doc['paths'])}")
     if missing:
-        print("not in the document (renamed or removed?): " + ", ".join(missing), file=sys.stderr)
+        # validate before writing: an incomplete spec must not replace the committed one
+        print("not in the document (renamed or removed?): " + ", ".join(missing)
+              + f"; {OUT} left unchanged", file=sys.stderr)
         return 1
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(OUT.suffix + ".tmp")
+    tmp.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(OUT)
+    print(f"{OUT}: {len(paths)} operations of {len(doc['paths'])}")
     return 0
 
 

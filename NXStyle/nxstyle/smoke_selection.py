@@ -99,6 +99,8 @@ class Scenario:
                 Gui.getDocument(self.before.Name)
         except Exception:
             self.smoke.info[f"cleanup {self.name}"] = traceback.format_exc()
+            self.smoke.check(f"selection scenario {self.name} cleaned up", False,
+                             traceback.format_exc().splitlines()[-1])
         return True
 
 

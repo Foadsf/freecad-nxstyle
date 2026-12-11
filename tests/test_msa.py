@@ -62,7 +62,9 @@ class DecisionRule(unittest.TestCase):
         self.assertEqual(tuple(round(x, 9) for x in msa.acceptance(9.98, 10.02, 0.005)), (9.985, 10.015))
         lo, hi = msa.acceptance(0.0, 0.05, 0.005, one_sided=True)
         self.assertEqual((lo, round(hi, 6)), (0.0, 0.045))
-        self.assertIsNone(msa.acceptance(9.99, 10.01, 0.01))
+        # U exactly half the span: the midpoint is still an acceptance zone (a point)
+        self.assertEqual(msa.acceptance(9.99, 10.01, 0.01), (10.0, 10.0))
+        self.assertIsNone(msa.acceptance(9.99, 10.01, 0.011))
 
     def test_decide(self):
         self.assertEqual(msa.decide(10.0, 9.98, 10.02, 0.005), "conforms")

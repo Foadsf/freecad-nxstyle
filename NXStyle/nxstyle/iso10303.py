@@ -347,9 +347,11 @@ def inventory(f, d=None):
 
 
 def bom(f):
-    """The product structure: {"roots": [tree], "parts": [{id, name, quantity}]}. A tree node is
-    {id, name, quantity, children}; quantity counts the NEXT_ASSEMBLY_USAGE_OCCURRENCEs (or the
-    quantity of a QUANTIFIED_ASSEMBLY_COMPONENT_USAGE) of a component in its parent."""
+    """The product structure: {"roots": [tree], "parts": [{id, name, quantity}], "problems": [...]}.
+    A tree node is {id, name, quantity, children}; quantity counts the
+    NEXT_ASSEMBLY_USAGE_OCCURRENCEs (or the quantity of a QUANTIFIED_ASSEMBLY_COMPONENT_USAGE)
+    of a component in its parent. Malformed product-structure entities and cyclic assembly
+    links are reported in problems instead of crashing or silently truncating the tree."""
     def rec(inst, name):
         return inst.record(name) if inst.complex else (inst.records[0] if inst.records[0].name == name else None)
 
@@ -360,30 +362,76 @@ def bom(f):
                 return r
         return None
 
+    problems = []
+
+    def ref_at(r, i, what, iid):
+        if len(r.params) <= i or not isinstance(r.params[i], p21.Ref):
+            problems.append(f"#{iid} {what}: parameter {i + 1} is not a reference; skipped")
+            return None
+        return int(r.params[i])
+
     products, formations, defs = {}, {}, {}
     for inst in f:
         r = rec(inst, "PRODUCT")
         if r is not None:
-            products[inst.id] = (r.params[0], r.params[1])
+            if len(r.params) >= 2 and isinstance(r.params[0], str) and isinstance(r.params[1], str):
+                products[inst.id] = (r.params[0], r.params[1])
+            elif r.params and isinstance(r.params[0], str):
+                problems.append(f"#{inst.id} PRODUCT: name missing or not a string; the id is used")
+                products[inst.id] = (r.params[0], r.params[0])
+            else:
+                problems.append(f"#{inst.id} PRODUCT: id missing or not a string; skipped")
         r = first(inst, ("PRODUCT_DEFINITION_FORMATION", "PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE"))
         if r is not None:
-            formations[inst.id] = int(r.params[2])
+            v = ref_at(r, 2, r.name, inst.id)
+            if v is not None:
+                formations[inst.id] = v
         r = first(inst, ("PRODUCT_DEFINITION", "PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS"))
         if r is not None:
-            defs[inst.id] = int(r.params[2])
+            v = ref_at(r, 2, r.name, inst.id)
+            if v is not None:
+                defs[inst.id] = v
+
+    def quantity(v, iid):
+        """A quantified usage's quantity: a number, a Typed measure, or a reference to a
+        measure instance (MEASURE_WITH_UNIT(COUNT_MEASURE(3), ...) and friends)."""
+        if isinstance(v, p21.Typed):
+            return quantity(v.value, iid)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return v
+        if isinstance(v, p21.Ref):
+            m = f.get(v)
+            if m is not None:
+                for rec_ in m.records:
+                    for p in rec_.params:
+                        q = quantity(p, iid) if isinstance(p, (p21.Typed, int, float)) \
+                            and not isinstance(p, p21.Ref) else None
+                        if q is not None:
+                            return q
+        problems.append(f"#{iid} QUANTIFIED_ASSEMBLY_COMPONENT_USAGE: quantity {v!r} is not a "
+                        "number or measure; counted as 1")
+        return 1
+
     links = {}
     for inst in f:
         r = first(inst, ("NEXT_ASSEMBLY_USAGE_OCCURRENCE", "ASSEMBLY_COMPONENT_USAGE",
                          "QUANTIFIED_ASSEMBLY_COMPONENT_USAGE"))
-        if r is None or len(r.params) < 5:
+        if r is None:
             continue
-        parent, child = int(r.params[3]), int(r.params[4])
+        if len(r.params) < 5:
+            problems.append(f"#{inst.id} {r.name}: {len(r.params)} parameter(s), needs at least 5; skipped")
+            continue
+        parent = ref_at(r, 3, r.name, inst.id)
+        child = ref_at(r, 4, r.name, inst.id)
+        if parent is None or child is None:
+            continue
         q = 1
         qr = rec(inst, "QUANTIFIED_ASSEMBLY_COMPONENT_USAGE")
-        if qr is not None and qr.params and isinstance(qr.params[-1], p21.Ref):
-            m = f.get(qr.params[-1])
-            if m is not None and m.records[0].params and isinstance(m.records[0].params[0], p21.Typed):
-                q = m.records[0].params[0].value
+        if qr is not None:
+            if qr.params:
+                q = quantity(qr.params[-1], inst.id)
+            else:
+                problems.append(f"#{inst.id} QUANTIFIED_ASSEMBLY_COMPONENT_USAGE: no quantity; counted as 1")
         links.setdefault(parent, {}).setdefault(child, 0)
         links[parent][child] += q
 
@@ -400,15 +448,21 @@ def bom(f):
             key = (n["id"], n["name"])
             totals[key] = totals.get(key, 0) + mult
         for child, q in kids.items():
-            if child not in path:
-                n["children"].append(node(child, q, mult * q, path | {child}))
+            if child in path:
+                problems.append(f"cyclic assembly link: #{child} ({ident(child)['id']}) is its own "
+                                "ancestor; that branch is not expanded and its quantities are omitted")
+                continue
+            n["children"].append(node(child, q, mult * q, path | {child}))
         return n
 
     children = {c for k in links.values() for c in k}
     roots = [node(pd, 1, 1, {pd}) for pd in defs if pd not in children]
-    parts = [{"id": k[0], "name": k[1], "quantity": v} for k, v in sorted(totals.items())]
-    return {"roots": roots, "parts": parts}
-
+    if defs and not roots:
+        problems.append("every product definition is a component of another: the assembly links "
+                        "are cyclic and there is no root")
+    parts = [{"id": k[0], "name": k[1], "quantity": v} for k, v in sorted(totals.items(),
+                                                                             key=lambda kv: str(kv[0]))]
+    return {"roots": roots, "parts": parts, "problems": problems}
 
 def bom_text(b):
     lines = []
@@ -423,6 +477,7 @@ def bom_text(b):
     if any(r["children"] for r in b["roots"]):
         lines += ["", "Parts list:"] + [f"  {p['quantity']} x {p['id']}" + (f"  {p['name']}" if p["name"] != p["id"]
                                                                         else "") for p in b["parts"]]
+    lines += [f"problem: {p}" for p in b.get("problems", [])]
     return "\n".join(lines)
 
 

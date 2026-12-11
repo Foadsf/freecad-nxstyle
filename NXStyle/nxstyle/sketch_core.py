@@ -323,6 +323,8 @@ def profile_point(fields, values, cursor, start=None, direction=None, either_way
     if fields == ("length", "angle"):
         length, angle = polar(start, cursor)
         length, angle = v.get("length", length), v.get("angle", angle)
+        if length < 0:               # a negative length is the same point the other way
+            length, angle = -length, angle + 180.0
         a = math.radians(angle)
         return {"length": length, "angle": angle}, (start[0] + length * math.cos(a), start[1] + length * math.sin(a))
     if fields == ("length", "direction"):
@@ -330,12 +332,16 @@ def profile_point(fields, values, cursor, start=None, direction=None, either_way
         along = (cursor[0] - start[0]) * d[0] + (cursor[1] - start[1]) * d[1]
         sign = -1.0 if either_way and along < 0 else 1.0
         length = v.get("length", abs(along))
+        if length < 0:
+            length, sign = -length, -sign
         angle = math.degrees(math.atan2(sign * d[1], sign * d[0]))
         return {"length": length, "direction": angle}, (start[0] + sign * length * d[0],
                                                          start[1] + sign * length * d[1])
     if fields == ("radius", "sweep"):
         radius, sweep = tangent_arc_through(start, direction, cursor)
         radius, sweep = v.get("radius", radius), v.get("sweep", sweep)
+        if radius is not None:
+            radius = abs(radius)
         if radius is None:
             return {"radius": 0.0, "sweep": sweep}, tuple(cursor)
         return {"radius": radius, "sweep": sweep}, tangent_arc_end(start, direction, radius, sweep)
@@ -368,7 +374,7 @@ def profile_constraints(fields, values, geo, start_pos, end_pos):
     if fields in (("length", "angle"), ("length", "direction")) and v.get("length"):
         out.append(("Distance", geo, abs(v["length"])))
     if fields == ("length", "angle") and "angle" in v:
-        a = v["angle"]
+        a = v["angle"] + (180.0 if (v.get("length") or 0) < 0 else 0.0)
         if _axis_angle(a, 180):
             out.append(("Horizontal", geo))
         elif _axis_angle(a, 90):

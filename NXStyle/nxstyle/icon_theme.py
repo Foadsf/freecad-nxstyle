@@ -106,6 +106,12 @@ def binding_of(action):
     return _bindings.get(key) if isinstance(key, int) else None
 
 
+def refresh_all():
+    """Re-sync every binding (a theme/config change reaches already-bound actions)."""
+    for binding in list(_bindings.values()):
+        binding.sync()
+
+
 def bind(action, command, entries=None, owner=None):
     """Decorate a materialized action once; late workbench actions use the same path."""
     if action is None:
@@ -123,6 +129,6 @@ def bind(action, command, entries=None, owner=None):
         action.setProperty(BINDING_KEY, key)
         binding = _bindings[key] = _Binding(key, action, command, entries, owner)
     else:
-        binding.entries, binding.owner = entries, owner
+        binding.command, binding.entries, binding.owner = command, entries, owner
     binding.sync()
     return action

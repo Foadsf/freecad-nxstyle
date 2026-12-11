@@ -110,10 +110,42 @@ def expression_from_fc(text, aliases):
         i[0] += 1
         return t
 
+    def strip(node):
+        """Drop the internal "already radians" flag from numeric nodes (see atom)."""
+        if node[0] == "num":
+            return ["num", node[1]]
+        if node[0] == "call":
+            return ["call", node[1], [strip(a) for a in node[2]]]
+        return [node[0]] + [strip(x) if isinstance(x, list) else x for x in node[1:]]
+
+    def _already_radians(node):
+        # an explicit deg/rad number (converted by the tokeniser), or an inverse-trig call
+        # (the model functions return radians, where FreeCAD's return a degree quantity)
+        if node[0] == "num":
+            return len(node) > 2
+        if node[0] == "call":
+            return node[1] in ("asin", "acos", "atan") or any(_already_radians(a) for a in node[2])
+        return any(_already_radians(x) for x in node[1:] if isinstance(x, list))
+
+    def trig_arg(a):
+        """A sin/cos/tan argument in radians. FreeCAD reads a plain number as degrees, but a
+        number written with deg/rad was already converted by the tokeniser and must not be
+        converted again; a plain compound argument (30 + 15) is degrees as a whole."""
+        if a[0] == "num":
+            return strip(a) if len(a) > 2 else ["num", math.radians(a[1])]
+        if a[0] == "neg":
+            return ["neg", trig_arg(a[1])]
+        if a[0] in ("+", "-"):
+            return [a[0], trig_arg(a[1]), trig_arg(a[2])]
+        if _already_radians(a):
+            return strip(a)
+        return ["*", strip(a), ["num", math.pi / 180.0]]
+
     def atom():
         k, v, unit = take()
         if k == "num":
-            return ["num", v]
+            # flag angle numbers: v is already radians, unlike a plain number
+            return ["num", v, "angle"] if unit in ("deg", "°", "rad") else ["num", v]
         if k == "op" and v == "(":
             e = expr()
             take(")")
@@ -129,8 +161,8 @@ def expression_from_fc(text, aliases):
                 fn = {"atan2": "atan", "ln": "log"}.get(v, v)
                 if fn not in parametric.FUNCS:
                     raise ExprError(f"function {v} has no ISO 13584-20 counterpart")
-                if fn in TRIG:                     # FreeCAD reads a plain number as degrees
-                    args = [["num", math.radians(a[1])] if a[0] == "num" else a for a in args]
+                if fn in TRIG:
+                    args = [trig_arg(a) for a in args]
                 if v == "atan2":
                     args = [args[0], args[1]]
                 return ["call", fn, args]
@@ -178,7 +210,7 @@ def expression_from_fc(text, aliases):
     e = expr()
     if peek()[0] != "end":
         raise ExprError(f"cannot read the rest of {text!r}")
-    return e
+    return strip(e)
 
 
 def expression_to_fc(e, sheet="Parameters", angle=False):

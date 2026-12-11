@@ -80,7 +80,7 @@ def acceptance(lower, upper, u, one_sided=False):
     limit only. Returns (lower, upper), or None when U leaves no acceptance zone."""
     lo = lower if one_sided else lower + u
     hi = upper - u
-    return (lo, hi) if hi > lo else None
+    return (lo, hi) if hi >= lo else None      # U = half the span: the midpoint still proves conformance
 
 
 def decide(value, lower, upper, u, one_sided=False):

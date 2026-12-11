@@ -21,8 +21,10 @@ KEY = "crbn_test_0123456789abcdef"
 
 # ------------------------------------------------------------------ JSON Schema (the subset the spec uses)
 def validate(schema, value, path="$", required=True):
-    """Problems of value against schema: type, properties, required, enum, items, anyOf/oneOf.
-    required=False skips 'required' (responses: the fake fills only what a test reads)."""
+    """Problems of value against schema: type, properties, required, enum, items, anyOf/oneOf,
+    additionalProperties (map values are checked too, and False forbids extra keys). An unknown type
+    name is a problem, not a pass. required=False skips 'required' (responses: the fake fills only
+    what a test reads)."""
     out = []
     if not isinstance(schema, dict) or not schema:
         return out
@@ -40,7 +42,10 @@ def validate(schema, value, path="$", required=True):
               "string": lambda v: isinstance(v, str), "boolean": lambda v: isinstance(v, bool),
               "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
               "integer": lambda v: isinstance(v, int) and not isinstance(v, bool), "null": lambda v: v is None}
-        if not any(ok.get(x, lambda v: True)(value) for x in types):
+        unknown = [x for x in types if x not in ok]
+        if unknown:
+            return out + [f"{path}: unknown type {unknown} in the schema"]
+        if not any(ok[x](value) for x in types):
             return out + [f"{path}: {type(value).__name__} is not {t}"]
     if isinstance(value, dict):
         if required:
@@ -48,6 +53,10 @@ def validate(schema, value, path="$", required=True):
         for k, v in value.items():
             if k in schema.get("properties", {}):
                 out += validate(schema["properties"][k], v, f"{path}.{k}", required)
+            elif isinstance(schema.get("additionalProperties"), dict):
+                out += validate(schema["additionalProperties"], v, f"{path}.{k}", required)
+            elif schema.get("additionalProperties") is False:
+                out.append(f"{path}.{k}: additional property not allowed")
     if isinstance(value, list) and "items" in schema:
         for i, v in enumerate(value):
             out += validate(schema["items"], v, f"{path}[{i}]", required)

@@ -9,6 +9,7 @@ default is written to ``nxstyle.defaults.json`` next to it for reference.
 import copy
 import json
 import os
+import re
 
 import FreeCAD as App
 
@@ -163,12 +164,57 @@ def user_file():
     return path
 
 
-def _merge(base, over):
+COLOUR = re.compile(r"#[0-9A-Fa-f]{6}\Z")
+# settings whose documented forms differ from their default's type (see DEFAULTS):
+# import_preferences is a list, true, or a comma list; normal_profile a folder or
+# {"config": ..., "data": ...}
+POLYMORPHIC = {"import_preferences": (list, bool, str), "normal_profile": (str, dict)}
+
+
+def _type_ok(default, value, key):
+    if key in POLYMORPHIC:
+        return isinstance(value, POLYMORPHIC[key]) and not (
+            key == "import_preferences" and isinstance(value, list)
+            and not all(isinstance(x, str) for x in value))
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if isinstance(default, list):
+        return isinstance(value, list)
+    return isinstance(value, type(default))
+
+
+def _merge(base, over, path=""):
+    """Merge user settings over the defaults, validating against the defaults' types.
+
+    A value of the wrong JSON type (a hand-edited "colors": "red", "carbon": null, a
+    short hex colour) is ignored with a warning naming the setting, so one bad value
+    falls back to its default instead of disabling a whole shell setup step.
+    Unknown keys are kept (a newer setting read by an older NXStyle)."""
+    if not isinstance(over, dict):
+        return base
     for k, v in over.items():
-        if isinstance(v, dict) and isinstance(base.get(k), dict):
-            _merge(base[k], v)
-        else:
+        where = f"{path}.{k}" if path else k
+        if k not in base:
             base[k] = v
+        elif isinstance(base[k], dict):
+            if isinstance(v, dict):
+                _merge(base[k], v, where)
+            else:
+                App.Console.PrintWarning(
+                    f"NXStyle: ignoring setting {where}={v!r}: expected an object, "
+                    f"using the default {base[k]!r}\n")
+        elif path == "colors" and not (isinstance(v, str) and COLOUR.match(v)):
+            App.Console.PrintWarning(
+                f"NXStyle: ignoring setting {where}={v!r}: expected a #RRGGBB colour, "
+                f"using the default {base[k]!r}\n")
+        elif _type_ok(base[k], v, k if not path else ""):
+            base[k] = v
+        else:
+            App.Console.PrintWarning(
+                f"NXStyle: ignoring setting {where}={v!r}: expected "
+                f"{type(base[k]).__name__}, using the default {base[k]!r}\n")
     return base
 
 

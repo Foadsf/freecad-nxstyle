@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <wctype.h>
 
 #include "sfx.h"
 #include "zstd.h"
@@ -34,7 +35,30 @@ typedef struct {
     HANDLE exe;
     unsigned long long off, size;
     char key[33];
+    int bad_key;
 } payload;
+
+/* The key becomes one folder name under the runtime base and names the payload by hash:
+ * <version>-<12 hex digits>, as sfx_pack.py writes it. Anything else (empty, ".", "..", a path
+ * separator) is a corrupt or crafted trailer and must never reach a recursive delete. */
+static int valid_key(const char *key)
+{
+    size_t n = strlen(key);
+    if (n < 14 || n > 31 || strstr(key, "..") || key[n - 1] == '.')
+        return 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = key[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' ||
+              c == '-' || c == '_'))
+            return 0;
+    }
+    if (key[n - 13] != '-')
+        return 0;
+    for (size_t i = n - 12; i < n; i++)
+        if (!((key[i] >= '0' && key[i] <= '9') || (key[i] >= 'a' && key[i] <= 'f')))
+            return 0;
+    return 1;
+}
 
 static int read_at(HANDLE h, unsigned long long pos, void *buf, DWORD n)
 {
@@ -64,11 +88,8 @@ static int find_payload(const wchar_t *exe_path, payload *p)
     memcpy(&p->size, t + 8, 8);
     memcpy(p->key, t + 16, 32);
     p->key[32] = 0;
-    for (char *c = p->key; *c; c++) /* the key becomes a folder name */
-        if (!((*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '.' ||
-              *c == '-' || *c == '_'))
-            *c = '_';
-    return p->off + p->size + 64 == (unsigned long long)size.QuadPart;
+    p->bad_key = !valid_key(p->key);
+    return !p->bad_key && p->off + p->size + 64 == (unsigned long long)size.QuadPart;
 }
 
 /* ---------------------------------------------------------------- progress window (no console) */
@@ -135,9 +156,25 @@ static void progress_close(void)
 }
 
 /* ---------------------------------------------------------------- unpacking */
-static int ensure_dirs(wchar_t *path) /* every folder of path (a file path, "C:\..." or "\\?\C:\..."), created */
+static int ensure_dirs(wchar_t *path) /* every folder of path (a file path), created */
 {
-    wchar_t *start = wcsncmp(path, L"\\\\?\\", 4) == 0 ? path + 7 : path + 3;
+    wchar_t *start;
+    if (wcsncmp(path, L"\\\\?\\UNC\\", 8) == 0 || wcsncmp(path, L"\\\\", 2) == 0) {
+        /* \\server\share\... (or \\?\UNC\server\share\...): the share itself cannot be created */
+        start = path + (path[2] == L'?' ? 8 : 2);
+        for (int part = 0; part < 2 && *start; part++) {
+            while (*start && *start != L'\\')
+                start++;
+            if (*start)
+                start++;
+        }
+    } else if (wcsncmp(path, L"\\\\?\\", 4) == 0) {
+        start = path + 7;               /* \\?\C:\... */
+    } else if (path[0] && path[1] == L':') {
+        start = path + 3;               /* C:\... */
+    } else {
+        start = path;                   /* relative: create each component */
+    }
     for (wchar_t *c = start; *c; c++) {
         if (*c == L'\\') {
             *c = 0;
@@ -150,8 +187,19 @@ static int ensure_dirs(wchar_t *path) /* every folder of path (a file path, "C:\
     return 1;
 }
 
+static int is_reparse(const wchar_t *path)
+{
+    DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
 static void remove_tree(const wchar_t *dir)
 {
+    if (is_reparse(dir)) {              /* a junction/symlink: remove the link, never its target */
+        if (!RemoveDirectoryW(dir))
+            DeleteFileW(dir);
+        return;
+    }
     wchar_t from[WPATH + 2];
     memset(from, 0, sizeof from);
     wcsncpy(from, dir, WPATH); /* SHFileOperation wants a double-NUL-terminated list */
@@ -342,7 +390,71 @@ typedef struct {
     unsigned char *cur;
     size_t cur_size, cur_have;
     char err[300];
+    unsigned long long logical;
+    wchar_t **seen;                     /* payload paths already listed (duplicate check) */
+    size_t seen_cap, seen_count;
 } unpacker;
+
+static unsigned long hash_path(const wchar_t *p)
+{
+    unsigned long h = 5381;
+    for (; *p; p++)
+        h = h * 33 + (unsigned long)towlower(*p);
+    return h;
+}
+
+/* 1 when rel is new (and now recorded), 0 when it duplicates an earlier entry, -1 out of memory */
+static int seen_insert(unpacker *u, const wchar_t *rel)
+{
+    if (!u->seen_cap) {
+        u->seen_cap = 1 << 17;
+        u->seen = (wchar_t **)calloc(u->seen_cap, sizeof(wchar_t *));
+        if (!u->seen)
+            return -1;
+    }
+    if (u->seen_count * 2 >= u->seen_cap) {
+        size_t cap = u->seen_cap * 2;
+        wchar_t **grown = (wchar_t **)calloc(cap, sizeof(wchar_t *));
+        if (!grown)
+            return -1;
+        for (size_t i = 0; i < u->seen_cap; i++) {
+            if (!u->seen[i])
+                continue;
+            size_t j = hash_path(u->seen[i]) & (cap - 1);
+            while (grown[j])
+                j = (j + 1) & (cap - 1);
+            grown[j] = u->seen[i];
+        }
+        free(u->seen);
+        u->seen = grown;
+        u->seen_cap = cap;
+    }
+    size_t i = hash_path(rel) & (u->seen_cap - 1);
+    while (u->seen[i]) {
+        if (_wcsicmp(u->seen[i], rel) == 0)
+            return 0;
+        i = (i + 1) & (u->seen_cap - 1);
+    }
+    u->seen[i] = _wcsdup(rel);
+    if (!u->seen[i])
+        return -1;
+    u->seen_count++;
+    return 1;
+}
+
+static int reserved_component(const wchar_t *start, size_t len)
+{
+    static const wchar_t *names[] = {L"CON", L"PRN", L"AUX", L"NUL", L"COM1", L"COM2", L"COM3", L"COM4",
+                                     L"COM5", L"COM6", L"COM7", L"COM8", L"COM9", L"LPT1", L"LPT2", L"LPT3",
+                                     L"LPT4", L"LPT5", L"LPT6", L"LPT7", L"LPT8", L"LPT9"};
+    size_t base = 0;
+    while (base < len && start[base] != L'.')
+        base++;
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (wcslen(names[i]) == base && _wcsnicmp(start, names[i], base) == 0)
+            return 1;
+    return 0;
+}
 
 static int pool_failed(unpacker *u)
 {
@@ -373,9 +485,28 @@ static int next_file(unpacker *u)
         for (wchar_t *c = rel; *c; c++)
             if (*c == L'/')
                 *c = L'\\';
-        if (rel[0] == L'\\' || wcschr(rel, L':') || wcsstr(rel, L"..\\") || wcscmp(rel, L"..") == 0 ||
-            (wcslen(rel) >= 3 && wcscmp(rel + wcslen(rel) - 3, L"\\..") == 0)) {
+        int unsafe = rel[0] == L'\\' || wcschr(rel, L':') != NULL;
+        for (wchar_t *c = rel; *c && !unsafe; c++)
+            if (*c < 32 || (wcschr(L"<>: \"|?*", *c) && *c != L' '))
+                unsafe = 1;
+        for (wchar_t *part = rel; !unsafe;) {
+            wchar_t *slash = wcschr(part, L'\\');
+            size_t len = slash ? (size_t)(slash - part) : wcslen(part);
+            if (len == 0 || (len == 1 && part[0] == L'.') || (len == 2 && part[0] == L'.' && part[1] == L'.') ||
+                part[len - 1] == L'.' || part[len - 1] == L' ' || reserved_component(part, len))
+                unsafe = 1;
+            if (!slash)
+                break;
+            part = slash + 1;
+        }
+        if (unsafe) {
             _snprintf(u->err, sizeof u->err, "unsafe path in the payload: %ls", rel);
+            return 0;
+        }
+        int fresh = seen_insert(u, rel);
+        if (fresh <= 0) {
+            _snprintf(u->err, sizeof u->err, fresh == 0 ? "duplicate path in the payload: %ls" : "out of memory",
+                      rel);
             return 0;
         }
         wchar_t full[WPATH];
@@ -457,19 +588,35 @@ static int feed(unpacker *u, const unsigned char *p, size_t n)
                 return 0;
             }
             memcpy(&u->files, u->idx + 8, 4);
+            if (u->files > 2000000 || u->idx_len > (256u << 20)) {
+                _snprintf(u->err, sizeof u->err, "the payload's index is implausibly large");
+                return 0;
+            }
             size_t pos = 12;
             unsigned i;
+            unsigned long long listed = 0;
             for (i = 0; i < u->files; i++) {
                 if (pos + 4 > u->idx_len)
                     break;
                 unsigned len;
                 memcpy(&len, u->idx + pos, 4);
-                if (pos + 4 + len + 8 > u->idx_len)
+                if (len == 0 || len > 1000 || pos + 4 + len + 8 > u->idx_len)
                     break;
+                unsigned long long entry_size;
+                memcpy(&entry_size, u->idx + pos + 4 + len, 8);
+                listed += entry_size;
+                if (listed > u->logical) {
+                    _snprintf(u->err, sizeof u->err, "the payload's index lists more data than the payload holds");
+                    return 0;
+                }
                 pos += 4 + len + 8;
             }
             if (i < u->files)
                 return 1; /* the index continues in the next piece */
+            if (pos + listed != u->logical) {
+                _snprintf(u->err, sizeof u->err, "the payload's index does not add up to its size");
+                return 0;
+            }
             u->idx_done = 1;
             u->idx_pos = 12;
             size_t used = pos - before; /* bytes of p that were index */
@@ -558,6 +705,7 @@ static int unpack(payload *pl, const wchar_t *dest, sfx_say_fn say, int gui, cha
     u.say = say;
     u.gui = gui;
     u.root = dest;
+    u.logical = logical;
     int ok = 0, frame_done = 0, pool_up = 0;
     pool *writers = (pool *)malloc(sizeof(pool));
     if (!in || !outbuf || !dctx || !writers) {
@@ -587,6 +735,10 @@ static int unpack(payload *pl, const wchar_t *dest, sfx_say_fn say, int gui, cha
             if (ZSTD_isError(r)) {
                 _snprintf(err, errn, "the payload does not decompress (%s): the file is damaged, download it again",
                           ZSTD_getErrorName(r));
+                goto done;
+            }
+            if (done_bytes + zout.pos > logical) {
+                _snprintf(err, errn, "the payload decompresses to more than its stated size");
                 goto done;
             }
             if (zout.pos && !feed(&u, outbuf, zout.pos)) {
@@ -634,6 +786,11 @@ done:
         CloseHandle(u.out);
     free(u.cur_path);
     free(u.cur);
+    if (u.seen) {
+        for (size_t i = 0; i < u.seen_cap; i++)
+            free(u.seen[i]);
+        free(u.seen);
+    }
     free(writers);
     ZSTD_freeDCtx(dctx);
     free(u.idx);
@@ -642,13 +799,167 @@ done:
     return ok;
 }
 
+/* SHA-256, to check the payload against the hash in its key before unpacking it */
+typedef struct {
+    unsigned state[8];
+    unsigned long long bits;
+    unsigned char buf[64];
+    size_t used;
+} sha256_ctx;
+
+static const unsigned sha256_k[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
+
+#define ROTR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
+
+static void sha256_block(sha256_ctx *c, const unsigned char *p)
+{
+    unsigned w[64];
+    for (int i = 0; i < 16; i++)
+        w[i] = ((unsigned)p[i * 4] << 24) | ((unsigned)p[i * 4 + 1] << 16) | ((unsigned)p[i * 4 + 2] << 8) |
+               p[i * 4 + 3];
+    for (int i = 16; i < 64; i++) {
+        unsigned s0 = ROTR(w[i - 15], 7) ^ ROTR(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        unsigned s1 = ROTR(w[i - 2], 17) ^ ROTR(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    unsigned a = c->state[0], b = c->state[1], d = c->state[3], e = c->state[4], f = c->state[5],
+             g = c->state[6], h = c->state[7], cc = c->state[2];
+    for (int i = 0; i < 64; i++) {
+        unsigned s1 = ROTR(e, 6) ^ ROTR(e, 11) ^ ROTR(e, 25);
+        unsigned ch = (e & f) ^ (~e & g);
+        unsigned t1 = h + s1 + ch + sha256_k[i] + w[i];
+        unsigned s0 = ROTR(a, 2) ^ ROTR(a, 13) ^ ROTR(a, 22);
+        unsigned maj = (a & b) ^ (a & cc) ^ (b & cc);
+        unsigned t2 = s0 + maj;
+        h = g; g = f; f = e; e = d + t1; d = cc; cc = b; b = a; a = t1 + t2;
+    }
+    c->state[0] += a; c->state[1] += b; c->state[2] += cc; c->state[3] += d;
+    c->state[4] += e; c->state[5] += f; c->state[6] += g; c->state[7] += h;
+}
+
+static void sha256_init(sha256_ctx *c)
+{
+    static const unsigned init[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                                     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
+    memcpy(c->state, init, sizeof init);
+    c->bits = 0;
+    c->used = 0;
+}
+
+static void sha256_update(sha256_ctx *c, const unsigned char *p, size_t n)
+{
+    c->bits += (unsigned long long)n * 8;
+    while (n) {
+        size_t take = 64 - c->used < n ? 64 - c->used : n;
+        memcpy(c->buf + c->used, p, take);
+        c->used += take;
+        p += take;
+        n -= take;
+        if (c->used == 64) {
+            sha256_block(c, c->buf);
+            c->used = 0;
+        }
+    }
+}
+
+static void sha256_final(sha256_ctx *c, unsigned char digest[32])
+{
+    unsigned long long bits = c->bits;
+    unsigned char pad = 0x80;
+    sha256_update(c, &pad, 1);
+    pad = 0;
+    while (c->used != 56)
+        sha256_update(c, &pad, 1);
+    unsigned char len[8];
+    for (int i = 0; i < 8; i++)
+        len[i] = (unsigned char)(bits >> (56 - 8 * i));
+    /* feed the length without counting it */
+    memcpy(c->buf + 56, len, 8);
+    sha256_block(c, c->buf);
+    for (int i = 0; i < 8; i++)
+        for (int j = 0; j < 4; j++)
+            digest[i * 4 + j] = (unsigned char)(c->state[i] >> (24 - 8 * j));
+}
+
+/* 1 when the payload's SHA-256 starts with the 12 hex digits the key ends with */
+static int payload_hash_ok(payload *pl)
+{
+    sha256_ctx c;
+    sha256_init(&c);
+    unsigned char buf[1 << 16];
+    unsigned long long pos = pl->off, left = pl->size;
+    while (left) {
+        DWORD want = (DWORD)(left < sizeof buf ? left : sizeof buf);
+        if (!read_at(pl->exe, pos, buf, want))
+            return 0;
+        sha256_update(&c, buf, want);
+        pos += want;
+        left -= want;
+    }
+    unsigned char digest[32];
+    sha256_final(&c, digest);
+    char hex[13];
+    for (int i = 0; i < 6; i++)
+        _snprintf(hex + i * 2, 3, "%02x", digest[i]);
+    return strcmp(hex, pl->key + strlen(pl->key) - 12) == 0;
+}
+
+static int runtime_complete(const wchar_t *dir)
+{
+    /* the marker alone is not trust: the files the launcher needs must be there too, so a
+     * quarantined/corrupted runtime is unpacked again instead of failing forever */
+    static const wchar_t *needed[] = {L"\\.nxstyle-complete", L"\\FreeCAD\\bin\\python.exe",
+                                      L"\\FreeCAD\\bin\\freecad.exe", L"\\nxstyle\\launch_nx.py"};
+    for (size_t i = 0; i < sizeof(needed) / sizeof(needed[0]); i++) {
+        wchar_t path[WPATH];
+        if (_snwprintf(path, WPATH, L"%s%s", dir, needed[i]) < 0)
+            return 0;
+        path[WPATH - 1] = 0;
+        DWORD a = GetFileAttributesW(path);
+        if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY))
+            return 0;
+    }
+    return 1;
+}
+
+static int dir_is_empty(const wchar_t *dir)
+{
+    wchar_t pattern[WPATH];
+    if (_snwprintf(pattern, WPATH, L"%s\\*", dir) < 0)
+        return 0;
+    pattern[WPATH - 1] = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE find = FindFirstFileW(pattern, &fd);
+    if (find == INVALID_HANDLE_VALUE)
+        return GetFileAttributesW(dir) == INVALID_FILE_ATTRIBUTES;
+    int empty = 1;
+    do {
+        if (wcscmp(fd.cFileName, L".") && wcscmp(fd.cFileName, L"..")) {
+            empty = 0;
+            break;
+        }
+    } while (FindNextFileW(find, &fd));
+    FindClose(find);
+    return empty;
+}
+
 int sfx_bundle_dir(const wchar_t *exe_path, wchar_t *out, size_t outn, sfx_say_fn say, int gui, char *err, size_t errn)
 {
     payload pl;
     if (!find_payload(exe_path, &pl)) {
         if (pl.exe && pl.exe != INVALID_HANDLE_VALUE) {
             CloseHandle(pl.exe);
-            _snprintf(err, errn, "the payload trailer does not match the file size: the download is incomplete");
+            _snprintf(err, errn, pl.bad_key ? "the payload key is not a version and hash: the file is damaged"
+                                            : "the payload trailer does not match the file size: the download is "
+                                              "incomplete");
             return -1;
         }
         return 0;
@@ -662,54 +973,83 @@ int sfx_bundle_dir(const wchar_t *exe_path, wchar_t *out, size_t outn, sfx_say_f
             CloseHandle(pl.exe);
             return -1;
         }
-        wcsncat(base, L"\\FreeCAD-NXStyle\\runtime", WPATH - wcslen(base) - 1);
+        if (_snwprintf(base + wcslen(base), WPATH - wcslen(base), L"\\FreeCAD-NXStyle\\runtime") < 0) {
+            _snprintf(err, errn, "the runtime folder path is too long");
+            CloseHandle(pl.exe);
+            return -1;
+        }
     }
-    _snwprintf(dir, WPATH, L"%s\\%hs", base, pl.key);
-    _snwprintf(partial, WPATH, L"%s.partial", dir);
-    _snwprintf(mark, WPATH, L"%s\\.nxstyle-complete", dir);
+    /* a relative runtime base means relative to the caller's folder, made absolute once here */
+    wchar_t abs_base[WPATH];
+    DWORD full = GetFullPathNameW(base, WPATH, abs_base, NULL);
+    if (!full || full >= WPATH) {
+        _snprintf(err, errn, "the runtime folder path is too long or invalid: %ls", base);
+        CloseHandle(pl.exe);
+        return -1;
+    }
+    if (_snwprintf(dir, WPATH, L"%s\\%hs", abs_base, pl.key) < 0 ||
+        _snwprintf(partial, WPATH, L"%s.partial", dir) < 0 ||
+        _snwprintf(mark, WPATH, L"%s\\.nxstyle-complete", dir) < 0 || wcslen(dir) >= outn) {
+        _snprintf(err, errn, "the runtime folder path is too long: %ls", abs_base);
+        CloseHandle(pl.exe);
+        return -1;
+    }
     dir[WPATH - 1] = partial[WPATH - 1] = mark[WPATH - 1] = 0;
 
     int rc = 1;
-    DWORD a = GetFileAttributesW(mark);
-    if (a == INVALID_FILE_ATTRIBUTES) {
+    if (!runtime_complete(dir)) {
         wchar_t mname[96];
         _snwprintf(mname, 96, L"Local\\FreeCAD-NXStyle-unpack-%hs", pl.key);
         mname[95] = 0;
         HANDLE mutex = CreateMutexW(NULL, FALSE, mname);
         if (mutex)
             WaitForSingleObject(mutex, INFINITE);
-        if (GetFileAttributesW(mark) == INVALID_FILE_ATTRIBUTES) { /* nobody unpacked it while we waited */
-            say("First start of NX-Style %s: unpacking FreeCAD and NX-Style into %ls\n", pl.key, dir);
-            remove_tree(partial);
-            remove_tree(dir);
-            wchar_t probe[WPATH];
-            _snwprintf(probe, WPATH, L"%s\\x", partial);
-            probe[WPATH - 1] = 0;
-            if (!ensure_dirs(probe)) {
-                _snprintf(err, errn, "cannot create %ls (error %lu)", partial, GetLastError());
+        if (!runtime_complete(dir)) { /* nobody unpacked it while we waited */
+            if (!payload_hash_ok(&pl)) {
+                _snprintf(err, errn, "the payload does not match its hash: the download is damaged, "
+                                     "download NX-Style again");
+                rc = -1;
+            } else if (GetFileAttributesW(dir) != INVALID_FILE_ATTRIBUTES && !is_reparse(dir) &&
+                       GetFileAttributesW(mark) == INVALID_FILE_ATTRIBUTES && !dir_is_empty(dir)) {
+                /* a folder we did not unpack (no marker) is never recursively deleted */
+                _snprintf(err, errn, "%ls already exists and was not unpacked by NX-Style; "
+                                     "move it aside or set NXSTYLE_RUNTIME_DIR elsewhere", dir);
                 rc = -1;
             } else {
-                if (gui)
-                    progress_open(pl.key);
-                DWORD t0 = GetTickCount();
-                int ok = unpack(&pl, partial, say, gui, err, errn);
-                progress_close();
-                if (!ok) {
-                    remove_tree(partial);
+                say("First start of NX-Style %s: unpacking FreeCAD and NX-Style into %ls\n", pl.key, dir);
+                remove_tree(partial);
+                remove_tree(dir);
+                wchar_t probe[WPATH];
+                _snwprintf(probe, WPATH, L"%s\\x", partial);
+                probe[WPATH - 1] = 0;
+                if (!ensure_dirs(probe)) {
+                    _snprintf(err, errn, "cannot create %ls (error %lu)", partial, GetLastError());
                     rc = -1;
                 } else {
-                    wchar_t pmark[WPATH];
-                    _snwprintf(pmark, WPATH, L"%s\\.nxstyle-complete", partial);
-                    pmark[WPATH - 1] = 0;
-                    HANDLE h = CreateFileW(pmark, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-                    if (h != INVALID_HANDLE_VALUE)
-                        CloseHandle(h);
-                    if (h == INVALID_HANDLE_VALUE || !MoveFileExW(partial, dir, 0)) {
-                        _snprintf(err, errn, "cannot finish unpacking into %ls (error %lu)", dir, GetLastError());
+                    if (gui)
+                        progress_open(pl.key);
+                    DWORD t0 = GetTickCount();
+                    int ok = unpack(&pl, partial, say, gui, err, errn);
+                    progress_close();
+                    if (!ok) {
                         remove_tree(partial);
                         rc = -1;
                     } else {
-                        say("unpacked in %lu s\n", (GetTickCount() - t0) / 1000);
+                        wchar_t pmark[WPATH];
+                        _snwprintf(pmark, WPATH, L"%s\\.nxstyle-complete", partial);
+                        pmark[WPATH - 1] = 0;
+                        HANDLE h = CreateFileW(pmark, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                                               FILE_ATTRIBUTE_NORMAL, NULL);
+                        if (h != INVALID_HANDLE_VALUE)
+                            CloseHandle(h);
+                        if (h == INVALID_HANDLE_VALUE || !MoveFileExW(partial, dir, 0)) {
+                            _snprintf(err, errn, "cannot finish unpacking into %ls (error %lu)", dir,
+                                      GetLastError());
+                            remove_tree(partial);
+                            rc = -1;
+                        } else {
+                            say("unpacked in %lu s\n", (GetTickCount() - t0) / 1000);
+                        }
                     }
                 }
             }

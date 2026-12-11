@@ -165,11 +165,15 @@ class File:
         import datetime
         ts = time_stamp or datetime.datetime.now().replace(microsecond=0).isoformat()
         multi = len(self.sections) > 1
+
+        def seq(v):
+            # a bare string is one value, not a sequence of characters
+            return [v] if isinstance(v, str) else list(v)
         self.header = [
-            Record("FILE_DESCRIPTION", [list(description), level or ("3;1" if multi else "2;1")]),
-            Record("FILE_NAME", [name, ts, list(author), list(organization), preprocessor, system,
+            Record("FILE_DESCRIPTION", [seq(description), level or ("3;1" if multi else "2;1")]),
+            Record("FILE_NAME", [name, ts, seq(author), seq(organization), preprocessor, system,
                                  authorization]),
-            Record("FILE_SCHEMA", [[s.upper() if "{" not in s else s for s in schemas]]),
+            Record("FILE_SCHEMA", [[s.upper() if "{" not in s else s for s in seq(schemas)]]),
         ]
 
     def header_record(self, name):
@@ -230,7 +234,9 @@ class File:
 
     def add_records(self, records, section=None, id=None):
         s = section or self.sections[-1]
-        i = id or self.next_id()
+        if id is not None and (not isinstance(id, int) or isinstance(id, bool) or id <= 0):
+            raise P21Error(f"#{id} is not an instance name (6.3.4)")
+        i = id if id is not None else self.next_id()
         if self.get(i) is not None:
             raise P21Error(f"#{i} is defined twice")
         s.instances[i] = Instance(i, records, s)
@@ -252,7 +258,7 @@ class File:
 def _refs(v, out):
     if isinstance(v, Ref):
         out.append(v)
-    elif isinstance(v, list):
+    elif isinstance(v, (list, tuple)):          # tuples are written as aggregates too
         for x in v:
             _refs(x, out)
     elif isinstance(v, Typed):
@@ -284,6 +290,8 @@ def decode_string(s):
         elif s.startswith("\\N\\", i) or s.startswith("\\F\\", i):
             i += 3                                   # print control: not part of the contents (11)
         elif s.startswith("\\S\\", i):
+            if i + 3 >= n or ord(s[i + 3]) > 127:
+                raise P21Error("\\S\\ without a following basic-alphabet character in string")
             ch = s[i + 3]
             out.append(bytes([ord(ch) + 128]).decode(f"iso8859-{_PAGES.index(page) + 1}", "replace"))
             i += 4
@@ -298,19 +306,32 @@ def decode_string(s):
             hexes = s[i + 4:j]
             if len(hexes) % width:
                 raise P21Error("\\X2\\ or \\X4\\ with a partial character")
+            def code(k):
+                try:
+                    return int(hexes[k:k + width], 16)
+                except ValueError:
+                    raise P21Error("\\X2\\ or \\X4\\ with non-hexadecimal digits in string") from None
             for k in range(0, len(hexes), width):
-                cp = int(hexes[k:k + width], 16)
+                cp = code(k)
                 if width == 4 and 0xD800 <= cp <= 0xDBFF and k + 8 <= len(hexes):
-                    lo = int(hexes[k + 4:k + 8], 16)          # tolerate UTF-16 surrogate pairs
+                    lo = code(k + 4)                          # tolerate UTF-16 surrogate pairs
                     if 0xDC00 <= lo <= 0xDFFF:
                         continue
                 if width == 4 and 0xDC00 <= cp <= 0xDFFF and k >= 4:
-                    hi = int(hexes[k - 4:k], 16)
-                    cp = 0x10000 + ((hi - 0xD800) << 10) + (cp - 0xDC00)
+                    hi = code(k - 4)
+                    if 0xD800 <= hi <= 0xDBFF:
+                        cp = 0x10000 + ((hi - 0xD800) << 10) + (cp - 0xDC00)
+                if cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF:
+                    raise P21Error(f"\\X{width // 4}\\ code point U+{cp:04X} is not a Unicode character")
                 out.append(chr(cp))
             i = j + 4
         elif s.startswith("\\X\\", i):
-            out.append(chr(int(s[i + 3:i + 5], 16)))
+            if len(s[i + 3:i + 5]) != 2:
+                raise P21Error("\\X\\ without two hexadecimal digits in string")
+            try:
+                out.append(chr(int(s[i + 3:i + 5], 16)))
+            except ValueError:
+                raise P21Error("\\X\\ without two hexadecimal digits in string") from None
             i += 5
         else:
             raise P21Error(f"unknown control directive {s[i:i + 4]!r} in string")
@@ -602,7 +623,80 @@ def format_instance(i):
     return f"#{i.id}={format_record(i.records[0])};"
 
 
+_KEYWORD = re.compile(r"!?[A-Z_][A-Z0-9_]*(?:-[A-Z0-9_]+)*\Z")
+_ENUM = re.compile(r"[A-Z_][A-Z0-9_]*\Z")
+
+
+def _validate_value(v):
+    """Raise P21Error when v cannot be written as a valid Part 21 parameter, so the writer
+    never emits a file its own reader (or another system) would refuse."""
+    if v is UNSET or v is DERIVED or v is None or isinstance(v, bool):
+        return
+    if isinstance(v, Ref):
+        if int(v) <= 0:
+            raise P21Error(f"#{int(v)} is not an instance name (6.3.4)")
+        return
+    if isinstance(v, Enum):
+        if not _ENUM.match(str(v).upper()):
+            raise P21Error(f"{v!r} is not an enumeration value (6.3.5)")
+        return
+    if isinstance(v, Binary):
+        if any(c not in "01" for c in str(v)):
+            raise P21Error(f"Binary({str(v)!r}) is not a bit string (6.3.6)")
+        return
+    if isinstance(v, str):
+        if len(encode_string(v)) > MAX_STRING:
+            raise P21Error("string longer than 32769 bytes as stored (6.3.3.4)")
+        return
+    if isinstance(v, Typed):
+        if not _KEYWORD.match(v.keyword):
+            raise P21Error(f"{v.keyword!r} is not a keyword (6.3.1)")
+        _validate_value(v.value)
+        return
+    if isinstance(v, (list, tuple)):
+        for x in v:
+            _validate_value(x)
+        return
+    if isinstance(v, (int, float)):
+        return
+    raise P21Error(f"cannot write {v!r} ({type(v).__name__})")
+
+
+def _validate(f):
+    names = [r.name for r in f.header]
+    if names[:3] != list(HEADER_ORDER):
+        raise P21Error(f"header must start {', '.join(HEADER_ORDER)} (8.1); it starts {names[:3]}")
+    for r in f.header:
+        if not _KEYWORD.match(r.name):
+            raise P21Error(f"{r.name!r} is not a keyword (6.3.1)")
+        _validate_value(r.params)
+    if not f.sections:
+        raise P21Error("no DATA section (9)")
+    if len(f.sections) > 1 and any(s.name is None for s in f.sections):
+        raise P21Error("several DATA sections need names and schemas: DATA('name',('SCHEMA')); (9)")
+    seen = set()
+    for s in f.sections:
+        if s.name is not None:
+            if not isinstance(s.name, str) or len(s.schemas) != 1:
+                raise P21Error("DATA parameters must be ('name', ('SCHEMA')) (9)")
+            _validate_value(s.name)
+            _validate_value(list(s.schemas))
+        for iid, inst in s.instances.items():
+            if not isinstance(iid, int) or isinstance(iid, bool) or iid <= 0 or inst.id != iid:
+                raise P21Error(f"#{iid} is not an instance name (6.3.4)")
+            if iid in seen:
+                raise P21Error(f"#{iid} is defined twice (9.1)")
+            seen.add(iid)
+            if not inst.records:
+                raise P21Error(f"#{iid} has no record")
+            for r in inst.records:
+                if not _KEYWORD.match(r.name):
+                    raise P21Error(f"{r.name!r} is not a keyword (6.3.1)")
+                _validate_value(r.params)
+
+
 def dumps(f):
+    _validate(f)
     out = [MAGIC, "HEADER;"]
     out += [format_record(r) + ";" for r in f.header]
     out.append("ENDSEC;")

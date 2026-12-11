@@ -132,7 +132,8 @@ TABLE = [
     Entry("Layer Settings", "Ctrl+L", "Draft_LayerManager", workbench="DraftWorkbench",
           note="FreeCAD's Draft layer manager"),
     Entry("Expressions", "Ctrl+E", "NXStyle_Expressions", note="a spreadsheet named Expressions"),
-    Entry("Touch Mode", "F4", "NXStyle_TouchMode", note="larger ribbon and bar icons"),
+    Entry("Repeat Command", "F4", "NXStyle_RepeatCommand",
+          note="runs the last modelling command again; Touch Mode (larger icons) has no key"),
     # ---- Keyboard access (NXStyle extensions, not claimed NX defaults). Keys no FreeCAD command holds: F10 is
     # Std_MacroStepOver and Ctrl+Space BIM's Arch_ToggleSubs, so the Finder is Alt+Q (Office's command search)
     # and the ribbon Alt+0, beside the other areas' Alt+1 to Alt+5. The smoke lists what any of these displaces.

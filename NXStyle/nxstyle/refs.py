@@ -52,12 +52,18 @@ def stable(sel_obj, subname):
     if body is None:
         return sel_obj, subname
     leaf = element_name(subname)
+    if leaf[:4] != "Face":
+        # edges, vertices, whole objects and unresolvable subnames stay as picked:
+        # Body.EdgeN/VertexN numbering can denote a different element altogether
+        return sel_obj, subname
     picked = sel_obj.getSubObject(subname) if subname else None
     try:
         mine = body.Shape.getElement(leaf)
     except Exception:
         mine = None
-    if picked is None or mine is None or leaf[:4] != "Face" or same_face(mine, picked):
+    if picked is None or mine is None:
+        return sel_obj, subname
+    if same_face(mine, picked):
         return body, leaf
     # the feature's face is a different one of the Body's: find it by geometry. With no match, or more than
     # one, keep the face as picked (right, though it will not follow later features) rather than guess: the

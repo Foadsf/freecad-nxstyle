@@ -13,6 +13,8 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "NXStyle"))
 from nxstyle import nxt_core  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_guard import require_vendor  # noqa: E402
 
 RES = ROOT / "NXStyle" / "nxstyle" / "resources" / "nxt"
 NXT = ROOT / "vendor" / "FreeCAD-Nxt" / "freecad" / "nxt"
@@ -79,17 +81,18 @@ class NxNames(unittest.TestCase):
             self.assertIn(translation.encode("utf-16-be"), qm, f"rebuild nx_names.qm: {translation!r} missing")
 
     def test_the_sources_are_nxts_own_words(self):
-        if not NXT.is_dir():
-            self.skipTest("vendor/FreeCAD-Nxt not checked out (git submodule update --init)")
+        require_vendor(self, NXT, "FreeCAD-Nxt")
         text = "\n".join(p.read_text(encoding="utf-8") for p in NXT.rglob("*.py"))
         for _ctx, src, _t in self.messages():
             self.assertIn(f'"{src}"', text, f"Nxt no longer says {src!r}: update nx_names.ts")
 
 
-@unittest.skipUnless(NXT.is_dir(), "vendor/FreeCAD-Nxt not checked out (git submodule update --init)")
 class PinnedNxt(unittest.TestCase):
     """What NXStyle uses of the pinned Nxt beyond its preferences: checked against its source, so a submodule
     update that moves them fails here rather than in FreeCAD."""
+
+    def setUp(self):
+        require_vendor(self, NXT, "FreeCAD-Nxt")
 
     def src(self, *parts):
         return (NXT.joinpath(*parts)).read_text(encoding="utf-8")

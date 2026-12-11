@@ -620,27 +620,37 @@ def roundtrip2(name, doc, obj, sheet_, changes, semantics=None, attach=()):
         change(name, doc, obj, sheet_, doc2, made, alias, new_value)
 
 
-doc, body, sh = holes()
-check(body.Shape.isValid() and len(body.Group) > 8, "holes builds")
-roundtrip2("holes", doc, body, sh, [("HX", "15 mm"), ("Thick", "24 mm")], semantics_holes,
-           [("Base", "App::Plane")] + [(f"HoleSketch{k}", "PartDesign::Pad") for k in range(4)])
-doc, body, sh = patterns()
-check(body.Shape.isValid(), "patterns builds")
-roundtrip2("patterns", doc, body, sh, [("BossR", "4 mm")], semantics_patterns,
-           [("BossSketch", "App::Plane"), ("PocketSketch", "PartDesign::Pad")])
-doc, body, sh = up_to()
-check(body.Shape.isValid(), "up_to builds")
-roundtrip2("upto", doc, body, sh, [("Thick", "25 mm")], None, [("Riser", "App::Plane"), ("Drill", "PartDesign::Pad")])
-doc, body, sh = sweeps()
-check(body.Shape.isValid() and all(o.isValid() for o in body.Group if hasattr(o, "isValid")), "sweeps builds")
-roundtrip2("sweeps", doc, body, sh, [("PipeR", "2.5 mm")], semantics_pipe, [("Path", "App::Plane")])
+def main():
+    doc, body, sh = holes()
+    check(body.Shape.isValid() and len(body.Group) > 8, "holes builds")
+    roundtrip2("holes", doc, body, sh, [("HX", "15 mm"), ("Thick", "24 mm")], semantics_holes,
+               [("Base", "App::Plane")] + [(f"HoleSketch{k}", "PartDesign::Pad") for k in range(4)])
+    doc, body, sh = patterns()
+    check(body.Shape.isValid(), "patterns builds")
+    roundtrip2("patterns", doc, body, sh, [("BossR", "4 mm")], semantics_patterns,
+               [("BossSketch", "App::Plane"), ("PocketSketch", "PartDesign::Pad")])
+    doc, body, sh = up_to()
+    check(body.Shape.isValid(), "up_to builds")
+    roundtrip2("upto", doc, body, sh, [("Thick", "25 mm")], None, [("Riser", "App::Plane"), ("Drill", "PartDesign::Pad")])
+    doc, body, sh = sweeps()
+    check(body.Shape.isValid() and all(o.isValid() for o in body.Group if hasattr(o, "isValid")), "sweeps builds")
+    roundtrip2("sweeps", doc, body, sh, [("PipeR", "2.5 mm")], semantics_pipe, [("Path", "App::Plane")])
 
-doc, body, sh = cup()
-check(body.Shape.isValid() and body.Shape.Volume > 0, "cup builds")
-roundtrip("cup", doc, body, sh, [("Wall", "3 mm")])
-doc, fuse, sh = csg()
-roundtrip("csg", doc, fuse, sh, [("CylR", "3 mm")])
-part112_and_curves()
-print(f"{len(failures)} failure(s); files in {OUT}")
-if failures:
-    sys.exit(1)
+    doc, body, sh = cup()
+    check(body.Shape.isValid() and body.Shape.Volume > 0, "cup builds")
+    roundtrip("cup", doc, body, sh, [("Wall", "3 mm")])
+    doc, fuse, sh = csg()
+    roundtrip("csg", doc, fuse, sh, [("CylR", "3 mm")])
+    part112_and_curves()
+
+
+try:
+    main()
+except Exception:                      # freecadcmd exits 0 on an uncaught exception: count it as a failure
+    import traceback
+    traceback.print_exc()
+    check(False, "the test ran to its end")
+
+print(f"{len(failures)} failure(s); files in {OUT}", flush=True)
+sys.stdout.flush()
+os._exit(1 if failures else 0)   # sys.exit may be swallowed by freecadcmd, like an uncaught exception

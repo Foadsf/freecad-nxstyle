@@ -42,9 +42,25 @@ FREECAD_STYLES = {
 
 def packed(hexstr):
     """'#RRGGBB' -> FreeCAD's packed 0xRRGGBBAA colour (AA = 0xFF opaque)."""
-    h = hexstr.lstrip("#")
+    import re
+    if not isinstance(hexstr, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", hexstr):
+        raise ValueError(f"expected a #RRGGBB colour, got {hexstr!r}")
+    h = hexstr[1:]
     r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     return (r << 24) | (g << 16) | (b << 8) | 0xFF
+
+
+def _colour(colors, key):
+    """packed() of colors[key], falling back to the default colour with a warning:
+    one bad colour must not disable the whole preferences step."""
+    value = colors.get(key) if isinstance(colors, dict) else None
+    try:
+        return packed(value)
+    except ValueError:
+        default = config.DEFAULTS["colors"][key]
+        App.Console.PrintWarning(
+            f"NXStyle: ignoring colour {key}={value!r}: expected #RRGGBB, using {default}\n")
+        return packed(default)
 
 
 def freecad_version():
@@ -170,14 +186,14 @@ def apply(cfg=None):
     cfg = cfg or config.get()
     apply_units(cfg)
     v = App.ParamGet(VIEW)
-    colors = cfg["colors"]
+    colors = cfg.get("colors") if isinstance(cfg.get("colors"), dict) else {}
     set_background(cfg.get("background", "light_gray_gradient"))
     v.SetBool("EnablePreselection", True)
     v.SetBool("EnableSelection", True)
-    v.SetUnsigned("HighlightColor", packed(colors["preselection"]))
-    v.SetUnsigned("SelectionColor", packed(colors["selection"]))
-    v.SetUnsigned("DefaultShapeColor", packed(colors["body"]))
-    v.SetUnsigned("DefaultShapeLineColor", packed(colors["edges"]))
+    v.SetUnsigned("HighlightColor", _colour(colors, "preselection"))
+    v.SetUnsigned("SelectionColor", _colour(colors, "selection"))
+    v.SetUnsigned("DefaultShapeColor", _colour(colors, "body"))
+    v.SetUnsigned("DefaultShapeLineColor", _colour(colors, "edges"))
     v.SetInt("DefaultShapeLineWidth", int(cfg.get("edge_width", 1)))
     v.SetBool("RandomColor", False)
     # NX shows a view triad in the lower-left corner and no view cube. FreeCAD

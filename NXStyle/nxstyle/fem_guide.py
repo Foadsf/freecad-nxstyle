@@ -41,7 +41,8 @@ def states(members):
 
     Returns {step: "done" | "next" | ""}: steps in order, the first unfinished one is next. Solve
     is done when the analysis has results (a solver alone has not solved anything); Results is
-    "next" once there are results to look at and stays so (looking at them is not tracked)."""
+    "next" once there are results to look at and no earlier step is unfinished, and stays so
+    (looking at them is not tracked)."""
     found = {classify(t, p) for t, p in (members or [])}
     if members is not None:
         found.add("analysis")
@@ -63,8 +64,8 @@ def states(members):
             next_given = True
         else:
             out[step] = ""
-    if "results" in found:
-        out["results"] = "next"
+    if "results" in found and not next_given:
+        out["results"] = "next"                 # exactly one step is next: the first unfinished one
     return out
 
 

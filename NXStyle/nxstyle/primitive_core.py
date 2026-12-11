@@ -68,7 +68,7 @@ class CommandError(ValueError):
 # ------------------------------------------------------------------ vectors
 def _unit(v):
     n = math.sqrt(sum(c * c for c in v))
-    if n < 1e-12:
+    if not math.isfinite(n) or n < 1e-12:
         raise CommandError("the vector has no length")
     return tuple(c / n for c in v)
 
@@ -119,7 +119,7 @@ def close(a, b, tol=1e-9):
 
 # ------------------------------------------------------------------ shapes
 def _positive(label, value):
-    if value is None or not value > 1e-9:
+    if value is None or not math.isfinite(value) or not value > 1e-9:
         raise CommandError(f"{label} must be greater than 0")
     return float(value)
 
@@ -139,12 +139,12 @@ def block_box(kind, origin, dims=None, point2=None):
         raise CommandError("specify the point from the origin corner")
     if kind == "Two Diagonal Points":
         size = tuple(abs(b - a) for a, b in zip(origin, point2))
-        if min(size) <= 1e-9:
+        if not all(math.isfinite(x) for x in size) or min(size) <= 1e-9:
             raise CommandError("the two diagonal points must differ in XC, YC and ZC")
         return tuple(min(a, b) for a, b in zip(origin, point2)), size
     if kind == "Height and Two Points":
         size = (abs(point2[0] - origin[0]), abs(point2[1] - origin[1]))
-        if min(size) <= 1e-9:
+        if not all(math.isfinite(x) for x in size) or min(size) <= 1e-9:
             raise CommandError("the two points must differ in XC and YC (they are opposite corners of the base)")
         return ((min(origin[0], point2[0]), min(origin[1], point2[1]), origin[2]),
                 size + (_positive("Height (ZC)", dims.get("height")),))
@@ -158,11 +158,13 @@ def check_dimensions(command, dims):
                 "Height": _positive("Height", dims.get("height"))}
     if command == "Cone":
         base, top = dims.get("baseDiameter"), dims.get("topDiameter")
-        if base is None or top is None or base < 0 or top < 0:
+        if base is None or top is None or not math.isfinite(base) or not math.isfinite(top) \
+                or base < 0 or top < 0:
             raise CommandError("the diameters cannot be negative")
         if base <= 1e-9 and top <= 1e-9:
             raise CommandError("Base Diameter and Top Diameter cannot both be 0")
-        return {"Radius1": base / 2.0, "Radius2": top / 2.0, "Height": _positive("Height", dims.get("height"))}
+        return {"Radius1": float(base) / 2.0, "Radius2": float(top) / 2.0,
+                "Height": _positive("Height", dims.get("height"))}
     if command == "Sphere":
         return {"Radius": _positive("Diameter", dims.get("diameter")) / 2.0}
     raise CommandError(f"unknown primitive '{command}'")

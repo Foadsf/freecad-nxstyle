@@ -171,7 +171,11 @@ class Client:
         for attempt in range(self.retries + 1):
             status, rh, data = self.transport("POST", f"{self.url}{API}/{module}/{op}", headers, body, self.timeout)
             if status == 429 and attempt < self.retries:
-                self.sleep(min(float(_header(rh, "Retry-After") or 2), 60))
+                try:
+                    wait = float(_header(rh, "Retry-After") or 2)
+                except (TypeError, ValueError):
+                    wait = 2.0                  # Retry-After may be an HTTP date, or junk
+                self.sleep(min(max(wait, 0.0), 60))
                 continue
             if status == 503 and attempt < self.retries:
                 self.sleep(2 * (attempt + 1))
@@ -273,10 +277,14 @@ def step_bom(folder, manifest):
 # ------------------------------------------------------------------ mapping NX-Style onto Carbon
 def _num(v, digits=6):
     s = f"{v:.{digits}f}".rstrip("0").rstrip(".")
-    return "0" if s in ("-0", "") else s
+    if s in ("-0", "", "0"):
+        # a non-zero value must never be sent as "0" (an impossible exact size in the QMS plan):
+        # fall back to the shortest round-trip form, however small the tolerance
+        return "0" if v == 0 else repr(float(v))
+    return s
 
 
-def characteristics(rows, digits=4):
+def characteristics(rows, digits=6):
     """Inspection plan rows -> Carbon inspection features: label (the characteristic's number, with its frame
     segment), description (the requirement), nominal, plus and minus tolerance, unit, type Measurement."""
     out = []
@@ -454,18 +462,30 @@ class Publisher:
         methods = (self.c.call("items.getMakeMethods", {"itemId": item["id"]}) or {}).get("results") or []
         if not methods:
             raise CarbonError(f"{label} has no make method in Carbon (is it a Buy item?)")
-        top = max(methods, key=lambda m: m.get("version") or 0)
+        # the newest Draft, else the Active one (push_bom copies it to a new Draft before
+        # editing); an Archived or otherwise released method is never edited, even when it is
+        # the newest version
+        drafts = [m for m in methods if m.get("status") == "Draft"]
+        actives = [m for m in methods if m.get("status") == "Active"]
+        chosen = drafts or actives
+        if not chosen:
+            statuses = ", ".join(sorted({str(m.get("status")) for m in methods}))
+            raise CarbonError(f"{label} has no Draft or Active make method in Carbon "
+                              f"(statuses: {statuses}); BOM changes are not written to a released method")
+        top = dict(max(chosen, key=lambda m: m.get("version") or 0),
+                   _max_version=max(m.get("version") or 0 for m in methods))
         lines = (self.c.call("items.getMethodMaterialsByMakeMethod", {"makeMethodId": top["id"]})
                  or {}).get("results") or []
         return top, lines
 
     def new_draft(self, item, active, label):
         v = active.get("version") or 1
-        r = self.write("items.createMethodVersion", {"copyFromId": active["id"], "version": v + 1,
+        new_v = max(v, active.get("_max_version") or v) + 1
+        r = self.write("items.createMethodVersion", {"copyFromId": active["id"], "version": new_v,
                                                      "activeVersionId": active["id"]},
-                       f"Draft version {v + 1} of {label}'s make method (version {v} is Active and stays live)")
+                       f"Draft version {new_v} of {label}'s make method (version {v} is Active and stays live)")
         if r.get("_dry"):
-            return {"id": f"(new: Draft of {label})", "status": "Draft", "version": v + 1}
+            return {"id": f"(new: Draft of {label})", "status": "Draft", "version": new_v}
         methods = (self.c.call("items.getMakeMethods", {"itemId": item["id"]}) or {}).get("results") or []
         drafts = [m for m in methods if m.get("status") == "Draft"]
         if not drafts:
@@ -539,8 +559,17 @@ class Publisher:
             docs = (self.c.call("quality.getInspectionDocumentsForItem", {"itemId": item["id"]}) or {}).get(
                 "results") or []
             mine = [d for d in docs if d.get("drawingNumber") == pn]
-            if mine:
-                doc_id = mine[0]["id"]
+            # the plan's name encodes the revision: match it, so publishing rev B cannot rewrite
+            # rev A's released plan when an item carries both. A lone document whose name does
+            # not encode another revision is the legacy fallback.
+            exact = [d for d in mine if d.get("name") == name]
+            if len(exact) > 1:
+                raise CarbonError(f"{pn} rev {rev}: {len(exact)} inspection documents are named "
+                                  f"'{name}'; refusing to guess which to update")
+            chosen = exact or [d for d in mine
+                               if not str(d.get("name") or "").startswith(f"{pn} rev ")]
+            if len(chosen) == 1:
+                doc_id = chosen[0]["id"]
                 for f in (self.c.call("quality.getInspectionFeatures", {"inspectionDocumentId": doc_id})
                           or {}).get("results") or []:
                     have[f.get("label")] = f

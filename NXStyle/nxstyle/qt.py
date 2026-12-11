@@ -46,3 +46,68 @@ def mouse_event(kind, local, button, buttons, modifiers):
 
 def color(hexstr):
     return QtGui.QColor(hexstr)
+
+
+def _ancestors(widget):
+    w = widget
+    while w is not None:
+        yield w
+        try:
+            w = w.parentWidget()
+        except (AttributeError, RuntimeError):
+            return
+
+
+def esc_cancels(obj, roots=()):
+    """Does Esc on obj mean "cancel the command" (NX), rather than "clear/close this field"?
+
+    Inside the command's own panel (roots), the Tasks dock or a 3D view it does. In a text
+    field elsewhere (the Command Finder, a quantity field outside the panel) the field
+    keeps the key. Everywhere else (navigator, ribbon, main window) NX's Esc cancels.
+    """
+    if not isinstance(obj, QtWidgets.QWidget):
+        return True
+    chain = list(_ancestors(obj))
+    for w in chain:
+        if any(w is r for r in roots if r is not None):
+            return True
+        try:
+            if w.objectName() == "Tasks" or w.inherits("Gui::View3DInventor"):
+                return True
+        except RuntimeError:
+            continue
+    text_types = tuple(t for t in (getattr(QtWidgets, n, None) for n in
+                                   ("QLineEdit", "QPlainTextEdit", "QTextEdit")) if t is not None)
+    return not isinstance(obj, text_types)
+
+
+def dialog_button(which, form=None):
+    """The OK/Apply/... button of the task dialog that holds form, not another dialog's.
+
+    FreeCAD puts the panel form and its button box under one Tasks-dock child; searching
+    that subtree keeps a second dialog's button box (or a stale one) out. Without a form,
+    the first visible button box in the Tasks dock wins.
+    """
+    try:
+        import FreeCADGui as Gui
+        dock = Gui.getMainWindow().findChild(QtWidgets.QDockWidget, "Tasks")
+    except Exception:
+        dock = None
+    if form is not None:
+        # the closest ancestor that holds a button box is this dialog's container;
+        # a foreign dialog's box only appears in a higher ancestor
+        for w in _ancestors(form):
+            if dock is not None and w is dock:
+                break
+            boxes = w.findChildren(QtWidgets.QDialogButtonBox) if hasattr(w, "findChildren") else []
+            for box in boxes:
+                b = box.button(which)
+                if b is not None:
+                    return b
+        return None
+    boxes = dock.findChildren(QtWidgets.QDialogButtonBox) if dock is not None else []
+    for box in sorted(boxes, key=lambda b: not b.isVisible()):
+        b = box.button(which)
+        if b is not None and (b.isVisible() or len(boxes) == 1):
+            return b
+    return None
