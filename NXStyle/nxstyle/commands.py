@@ -816,7 +816,8 @@ def _activate_body(body):
 
 
 class HoleFeature(SketchFirstFeature):
-    """Hole: validate the sketch (centres, attachment, Body) before stock PartDesign_Hole."""
+    """Hole: validate the sketch (centres, attachment, Body), then the NX Hole dialog
+    (hole_ui, Block UI kit) over PartDesign::Hole — not the stock dialog."""
 
     def Activated(self):
         sketch = _selected_sketch()
@@ -826,7 +827,8 @@ class HoleFeature(SketchFirstFeature):
                 _hole_status(problem)
                 return
             _activate_body(_body_of(sketch))
-            Gui.runCommand(self.target)
+            from . import hole_ui
+            hole_ui.start(sketch=sketch)
             return
         support = _picked_support()
         body = None
@@ -871,7 +873,8 @@ class ControlledFeature(SketchFirstFeature):
 
 class EditParameters:
     """NX Edit Parameters: a feature the controller has an adapter for opens in its command panel, a primitive
-    (Block, Cylinder, Cone, Sphere) in its NX dialog; any other feature opens FreeCAD's own dialog (Std_Edit)."""
+    (Block, Cylinder, Cone, Sphere), a Thread or a Hole in its NX dialog; any other feature opens FreeCAD's
+    own dialog (Std_Edit)."""
 
     @staticmethod
     def _feature():
@@ -891,17 +894,23 @@ class EditParameters:
         sel = Gui.Selection.getSelection()
         return thread_ui.editable(sel[0]) if len(sel) == 1 else None
 
+    @staticmethod
+    def _hole():
+        from . import hole_ui
+        sel = Gui.Selection.getSelection()
+        return hole_ui.editable(sel[0]) if len(sel) == 1 else None
+
     def GetResources(self):
         return {"MenuText": "Edit Parameters",
                 "ToolTip": "Reopen the selected feature's dialog; an Extrude or a Revolve opens in the NX command "
-                           "panel, a Block, Cylinder, Cone, Sphere or Thread in its NX dialog",
+                           "panel, a Block, Cylinder, Cone, Sphere, Thread or Hole in its NX dialog",
                 "Pixmap": _pixmap("Std_Edit", "Std_DlgParameter")}
 
     def IsActive(self):
         return _has_doc() and not Gui.Control.activeDialog() and bool(Gui.Selection.getSelection())
 
     def Activated(self):
-        from . import controller, primitive_ui, thread_ui
+        from . import controller, hole_ui, primitive_ui, thread_ui
         prim = self._primitive()
         if prim is not None:
             Gui.Selection.clearSelection()
@@ -911,6 +920,11 @@ class EditParameters:
         if thread is not None:
             Gui.Selection.clearSelection()
             thread_ui.start(thread)
+            return
+        hole = self._hole()
+        if hole is not None:
+            Gui.Selection.clearSelection()
+            hole_ui.start(feature=hole)
             return
         feat = self._feature()
         if feat is None:
@@ -942,6 +956,9 @@ def continue_pending_feature(sketch):
             Gui.Selection.addSelection(sketch)   # left selected, so it can be edited and retried
             return False
         _activate_body(_body_of(sketch))
+        Gui.Selection.clearSelection()
+        from . import hole_ui
+        return hole_ui.start(sketch=sketch) is not None
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(sketch)
     Gui.runCommand(cmd)
