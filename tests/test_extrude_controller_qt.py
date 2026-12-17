@@ -1,0 +1,357 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Mocked-host Qt for tranche 2 slice C: the Extrude CommandBox rows (target Body, Body Type, Limits,
+Draft), the Intersect tool + Boolean (Common) build, the Sheet Part::Extrusion build, and the Boolean
+swap on edit. Only FreeCAD's host is mocked; no geometry is computed, so shapes and panel behaviour on a
+real FreeCAD host remain unverified (see the slice report)."""
+import importlib
+import os
+from pathlib import Path
+import sys
+import types
+import unittest
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+try:
+    from PySide6 import QtCore, QtGui, QtWidgets
+except ImportError:
+    if os.environ.get("NXSTYLE_REQUIRE_QT") == "1":
+        raise
+    QtCore = None
+
+PACKAGE = Path(__file__).resolve().parents[1] / "NXStyle" / "nxstyle"
+PKG = "_nxstyle_extrude_qt"
+
+
+class Vec:
+    def __init__(self, x=0.0, y=0.0, z=0.0):
+        self.x, self.y, self.z = x, y, z
+
+    def multiply(self, k):
+        return Vec(self.x * k, self.y * k, self.z * k)
+
+
+class Rotation:
+    def multVec(self, v):
+        return v
+
+    def inverted(self):
+        return self
+
+
+class Quantity:
+    def __init__(self, value):
+        self.Value = float(value)
+
+
+class Shape:
+    def __init__(self, solids=1):
+        self.Solids = [types.SimpleNamespace(Volume=100.0)] * solids
+        self.Faces = [object()]
+
+    def isNull(self):
+        return False
+
+
+class FakeObj:
+    ENUMS = {"Type": ["Length", "TwoLengths", "ThroughAll"], "SideType": ["One side", "Two sides",
+                                                                           "Symmetric"]}
+
+    def __init__(self, doc, type_id, name):
+        self.Document, self.TypeId, self.Name, self.Label = doc, type_id, name, name
+        self.PropertiesList = ["Profile", "Base", "BaseFeature", "Type", "SideType", "Length", "Length2",
+                               "Midplane", "Reversed", "TaperAngle", "TaperAngle2", "Solid", "Support",
+                               "Group", "Tip", "UseCustomVector", "Direction"]
+        self.ViewObject = types.SimpleNamespace(Visibility=True)
+        self.Shape = Shape()
+        self.Group = []
+        self.Tip = None
+        self.BaseFeature = None
+        self.Profile = None
+        self.Solid = True
+        self._body = None
+        self.ExpressionEngine = []
+
+    def isDerivedFrom(self, kind):
+        return self.TypeId == kind
+
+    def getParentGeoFeatureGroup(self):
+        return self._body
+
+    def getEnumerationsOfProperty(self, name):
+        return self.ENUMS.get(name)
+
+    def getGlobalPlacement(self):
+        return types.SimpleNamespace(Rotation=Rotation(), Base=Vec())
+
+    def addObject(self, obj):
+        self.Group.append(obj)
+
+    def isValid(self):
+        return True
+
+    def getStatusString(self):
+        return ""
+
+
+class FakeBody(FakeObj):
+    def __init__(self, doc, type_id, name):
+        super().__init__(doc, type_id, name)
+
+    def newObject(self, type_id, name):
+        obj = self.Document.addObject(type_id, name)
+        obj._body = self
+        self.Group.append(obj)
+        if type_id.startswith("PartDesign::") and type_id != "PartDesign::SubShapeBinder":
+            obj.BaseFeature = self.Tip
+            self.Tip = obj
+        return obj
+
+
+class FakeDoc:
+    def __init__(self):
+        self.Name = "Doc"
+        self.objects = {}
+        self.UndoNames = []
+        self.recomputes = 0
+
+    @property
+    def Objects(self):
+        return list(self.objects.values())
+
+    def getObject(self, name):
+        return self.objects.get(name)
+
+    def addObject(self, type_id, name):
+        unique, n = name, 1
+        while unique in self.objects:
+            unique = f"{name}{n:03d}"
+            n += 1
+        cls = FakeBody if type_id == "PartDesign::Body" else FakeObj
+        obj = cls(self, type_id, unique)
+        self.objects[unique] = obj
+        return obj
+
+    def removeObject(self, name):
+        self.objects.pop(name, None)
+
+    def recompute(self):
+        self.recomputes += 1
+        return 1
+
+
+def fake_session(controller, doc, sketch, sketch_body, **over):
+    s = types.SimpleNamespace(
+        adapter=controller.ExtrudeAdapter(), doc=doc, sketch=sketch, sketch_body=sketch_body, edges=None,
+        mode="unite", edit=False, stage="parameterize", swapping=False, error=None, warnings=[],
+        notice=None, candidates=[(sketch_body.Name, sketch_body.Label, True)], target_name=sketch_body.Name,
+        body_type="solid", extrude_limits=(0.0, 25.0), extrude_typed=None, extrude_set=False,
+        draft=(5.0, 0.0), draft_set=False, draft_error=None, limit_error=None, axis_error=None,
+        has_body=True, has_solid=True,
+        feature_name=None, result_name=None, carried={}, key=None, base_volume=100.0, base_solids=1)
+    for k, v in over.items():
+        setattr(s, k, v)
+    s.feature = lambda: doc.getObject(s.feature_name) if s.feature_name else None
+    s.result = lambda: doc.getObject(s.result_name) if s.result_name else s.feature()
+    s.section_text = lambda: sketch.Label
+    return s
+
+
+@unittest.skipIf(QtCore is None, "PySide6 required for Extrude controller checks")
+class Harness(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        package = types.ModuleType(PKG)
+        package.__path__ = [str(PACKAGE)]
+        wrapper = types.ModuleType("PySide")
+        wrapper.QtCore, wrapper.QtGui, wrapper.QtWidgets = QtCore, QtGui, QtWidgets
+        cls.App = types.ModuleType("FreeCAD")
+        cls.Gui = types.ModuleType("FreeCADGui")
+        cls.host = mock.patch.dict(sys.modules, {
+            PKG: package, "PySide": wrapper, "FreeCAD": cls.App, "FreeCADGui": cls.Gui})
+        cls.host.start()
+        cls.reset_host()
+        cls.controller = importlib.import_module(PKG + ".controller")
+        cls.core = importlib.import_module(PKG + ".command_core")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.host.stop()
+        for name in list(sys.modules):
+            if name.startswith(PKG + ".") or name == PKG:
+                del sys.modules[name]
+
+    @classmethod
+    def reset_host(cls):
+        App, Gui = cls.App, cls.Gui
+        App.Console = types.SimpleNamespace(PrintWarning=lambda s: None, PrintMessage=lambda s: None,
+                                            PrintError=lambda s: None, PrintLog=lambda s: None)
+        App.ActiveDocument = None
+        App.Vector = Vec
+        App.listDocuments = lambda: {"Doc": cls.doc} if getattr(cls, "doc", None) else {}
+        App.getActiveTransaction = lambda: getattr(cls, "transaction", None)
+        App.setActiveTransaction = lambda name, _x=True: setattr(cls, "transaction", name)
+        App.closeActiveTransaction = lambda abort=False: setattr(cls, "transaction", None)
+        Gui.Selection = types.SimpleNamespace(
+            getSelectionEx=lambda *a: [], getSelection=lambda: [], clearSelection=lambda: None,
+            addSelection=lambda *a: None, addObserver=lambda o: None, removeObserver=lambda o: None)
+        Gui.Control = types.SimpleNamespace(activeDialog=lambda: False, closeDialog=lambda: None)
+        Gui.updateCommands = lambda: None
+        Gui.getMainWindow = lambda: None
+        Gui.getDocument = lambda name: types.SimpleNamespace(
+            setEdit=lambda f, i: setattr(cls, "edited", f.Name), getInEdit=lambda: None,
+            resetEdit=lambda: None)
+
+    def setUp(self):
+        self.doc = FakeDoc()
+        type(self).doc = self.doc
+        self.reset_host()
+        self.body = self.doc.addObject("PartDesign::Body", "Body")
+        self.sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        self.sketch._body = self.body
+        self.body.Group.append(self.sketch)
+        self.base = self.body.newObject("PartDesign::Pad", "Pad")
+        self.base.Length = Quantity(10)
+
+
+class CommandBoxRows(Harness):
+    def box(self, **over):
+        ctl = types.SimpleNamespace(calls=[],
+                                    change_boolean=lambda m: ctl.calls.append(("boolean", m)),
+                                    change_target=lambda n: ctl.calls.append(("target", n)),
+                                    change_body_type=lambda t: ctl.calls.append(("body_type", t)),
+                                    change_extrude_limits=lambda a, b: ctl.calls.append(("limits", a, b)),
+                                    change_draft=lambda a, b: ctl.calls.append(("draft", a, b)))
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, **over)
+        return self.controller.CommandBox(ctl, s), ctl, s
+
+    def test_rows_and_intersect_enabled(self):
+        box, _ctl, _s = self.box()
+        self.assertEqual([box.body.itemText(i) for i in range(box.body.count())], ["New body", "Body"])
+        self.assertEqual(box.body.currentData(), "Body")
+        intersect = box.boolean.findData("intersect")
+        self.assertTrue(box.boolean.model().item(intersect).isEnabled())
+        self.assertEqual(box.body_type.currentData(), "solid")
+        self.assertEqual((box.start.value(), box.end.value()), (0.0, 25.0))
+        self.assertEqual(box.draft.value(), 5.0)
+        self.assertIn("Offset", box.note.text())
+        self.assertNotIn("Intersect", box.note.text())
+
+    def test_edit_disables_target_body_type_and_wrapper_booleans(self):
+        box, _ctl, _s = self.box(edit=True, mode="subtract")
+        self.assertFalse(box.body.isEnabled())
+        self.assertFalse(box.body_type.isEnabled())
+        self.assertTrue(box.boolean.isEnabled())                 # Unite <-> Subtract swap stays open
+        for key in ("new_body", "intersect"):
+            self.assertFalse(box.boolean.model().item(box.boolean.findData(key)).isEnabled())
+        self.assertTrue(box.boolean.model().item(box.boolean.findData("unite")).isEnabled())
+
+
+class Builds(Harness):
+    def test_intersect_builds_tool_and_common_wrapper(self):
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, mode="intersect")
+        plan = self.core.plan_extrude("intersect", True, True)
+        feature, result = self.controller.ExtrudeAdapter().build(s, plan)
+        self.assertEqual(feature.TypeId, "PartDesign::Pad")
+        self.assertIsNot(feature._body, self.body)               # the tool lives in its own Body
+        self.assertEqual(result.TypeId, "PartDesign::Boolean")
+        self.assertEqual(result.Type, "Common")
+        self.assertEqual(result.Group, [feature._body])
+        self.assertIs(result._body, self.body)                   # wrapped into the target
+        self.assertFalse(feature._body.ViewObject.Visibility)
+        binder = feature.Profile[0]
+        self.assertEqual(binder.TypeId, "PartDesign::SubShapeBinder")
+
+    def test_unite_in_another_body_builds_there_through_a_binder(self):
+        other = self.doc.addObject("PartDesign::Body", "Body001")
+        other.newObject("PartDesign::Pad", "Pad")
+        s = fake_session(self.controller, self.doc, self.sketch, self.body)
+        plan = self.core.plan_extrude("unite", True, True, target="Body001", target_solid=True)
+        feature, result = self.controller.ExtrudeAdapter().build(s, plan)
+        self.assertIs(feature._body, other)
+        self.assertIs(result, feature)
+        self.assertEqual(feature.Profile[0].TypeId, "PartDesign::SubShapeBinder")
+
+    def test_sheet_builds_part_extrusion_with_solid_off(self):
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, mode="new_body",
+                         body_type="sheet")
+        plan = self.core.plan_extrude("new_body", True, True, body_type="sheet")
+        feature, result = self.controller.ExtrudeAdapter().build(s, plan)
+        self.assertIs(result, feature)
+        self.assertEqual(feature.TypeId, "Part::Extrusion")
+        self.assertFalse(feature.Solid)
+        self.assertEqual(feature.Base[0], self.sketch)
+        self.assertEqual(feature.Length, 25.0)
+        self.assertEqual(feature.TaperAngle, 5.0)
+        self.assertTrue(self.controller.ExtrudeAdapter().accepts(feature))
+
+
+class SwapOnEdit(Harness):
+    def test_swap_rewires_next_tip_and_group(self):
+        pad = self.body.newObject("PartDesign::Pad", "Pad")
+        pad.Profile = (self.sketch, [""])
+        pad.Length = Quantity(25)
+        following = self.body.newObject("PartDesign::Pocket", "Pocket")
+        ctl = self.controller.Controller()
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, edit=True, mode="unite",
+                         feature_name=pad.Name, result_name=pad.Name)
+        ctl.session = s
+        plan = self.core.swap_plan("PartDesign::Pad", "subtract")
+        ctl._do_swap("subtract", plan)
+        new = s.feature()
+        self.assertEqual(new.TypeId, "PartDesign::Pocket")
+        self.assertIs(following.BaseFeature, new)
+        self.assertIs(self.body.Tip, following)
+        self.assertEqual([o.Name for o in self.body.Group],
+                         ["Sketch", self.base.Name, new.Name, following.Name])
+        self.assertIsNone(self.doc.getObject(pad.Name))
+        self.assertEqual(s.mode, "subtract")
+        self.assertEqual(type(self).edited, new.Name)            # panel reopened on the replacement
+
+    def test_referencing_dressup_is_detected_and_refused(self):
+        pad = self.body.newObject("PartDesign::Pad", "Pad")
+        fillet = self.body.newObject("PartDesign::Fillet", "Fillet")
+        fillet.Base = (pad, ["Edge1"])
+        ctl = self.controller.Controller()
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, edit=True,
+                         feature_name=pad.Name, result_name=pad.Name)
+        ctl.session = s
+        ctl.validate = lambda force=False: None
+        self.assertEqual(ctl._referencing(s, pad), ["Fillet"])
+        self.assertFalse(ctl.change_boolean("subtract"))
+        self.assertIn("Fillet refers to this feature", s.notice)
+
+
+class ChangeRefusals(Harness):
+    def ctl_with(self, **over):
+        ctl = self.controller.Controller()
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, **over)
+        ctl.session = s
+        ctl.validate = lambda force=False: None
+        return ctl, s
+
+    def test_same_side_limits_stay_typed_with_the_reason(self):
+        ctl, s = self.ctl_with()
+        self.assertFalse(ctl.change_extrude_limits(5, 25))
+        self.assertIn("start limit off", s.limit_error)
+        self.assertEqual(s.extrude_typed, (5.0, 25.0))
+
+    def test_draft_out_of_range_refused(self):
+        ctl, s = self.ctl_with()
+        self.assertFalse(ctl.change_draft(95))
+        self.assertIn("outside", s.draft_error)
+
+    def test_target_and_body_type_refused_on_edit_and_sheet_boolean(self):
+        ctl, s = self.ctl_with(edit=True)
+        self.assertFalse(ctl.change_target("Body001"))
+        self.assertIn("not offered", s.notice)
+        self.assertFalse(ctl.change_body_type("sheet"))
+        ctl, s = self.ctl_with(mode="unite")
+        self.assertFalse(ctl.change_body_type("sheet"))          # Sheet is Boolean None only
+        self.assertEqual(s.body_type, "solid")
+        self.assertIn("Sheet body with Boolean Unite", s.notice)
+
+
+if __name__ == "__main__":
+    unittest.main()

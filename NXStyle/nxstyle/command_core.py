@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """What the command controller decides, without FreeCAD: typed lengths, the Boolean options of Extrude and
-Revolve, Revolve's axis and limits, and sections of picked curves.
+Revolve, Extrude's limits, draft and body type, Revolve's axis and limits, and sections of picked curves.
 
-NX's Extrude has one Boolean list: None (a new body), Unite, Subtract, Intersect. PartDesign has no Boolean
-property: a Pad adds to its Body, a Pocket removes from it, and a separate solid is a separate Body. The
-controller maps the NX choice onto those features (Revolution and Groove for Revolve) and states every choice
-it cannot map instead of approximating it.
+NX's Extrude has one Boolean list: None (a new body), Unite, Subtract, Intersect, and a target body to combine
+with. PartDesign has no Boolean property: a Pad adds to its Body, a Pocket removes from it, a separate solid is
+a separate Body, and Intersect is an additive tool feature in its own Body combined into the target by a
+PartDesign Boolean (Common), as the primitives do. The controller maps the NX choice onto those features
+(Revolution and Groove for Revolve, a Part::Extrusion with Solid off for a Sheet) and states every choice it
+cannot map instead of approximating it.
 
 A section is the curves NX's Section collector holds. FreeCAD's Profile names them as sub-elements of one sketch
 ('Edge3'); outside sketch edit those names follow the sketch shape's edge order, not the geometry index.
@@ -73,45 +75,58 @@ def read_back_issue(text, read_mm, decimal=".", tol=1e-6):
 # ------------------------------------------------------------------ Extrude
 BOOLEANS = [("new_body", "None"), ("unite", "Unite"), ("subtract", "Subtract"), ("intersect", "Intersect")]
 LABELS = dict(BOOLEANS)
+BODY_TYPES = [("solid", "Solid"), ("sheet", "Sheet")]
 
-UNSUPPORTED = {
-    "intersect": "Intersect is not offered: PartDesign has no intersecting extrude, and NX-Style does not "
-                 "approximate it.",
-}
+# No Boolean is refused outright any more; what cannot be built (a target without a solid, a Sheet combined
+# with a Boolean, a start limit off the sketch plane) is refused by the plan/limits functions with its reason.
+UNSUPPORTED = {}
 SECTION_ONE_SKETCH = "FreeCAD's Profile is one object: the section takes the curves of one sketch"
+SECTION_OFFSET = ("Section Offset (in-plane) is not offered: FreeCAD's Offset is the up-to-face offset, not "
+                  "NX's offset of the section")
+START_OFFSET = ("a start limit off the sketch plane is not offered: FreeCAD extrudes from the sketch plane, "
+                "so one limit must be 0 or the two must lie on opposite sides of it")
 
 # NX Extrude options and what this Extrude does with each (shown in the command panel and in the docs)
 EXTRUDE_OPTIONS = [
     ("Boolean None (a new body)", "supported", "a Pad that starts a Body: in the sketch's Body while it has no "
                                              "solid, otherwise in a new Body through a sub-shape binder"),
-    ("Boolean Unite", "supported", "a Pad in the sketch's Body"),
-    ("Boolean Subtract", "supported", "a Pocket in the sketch's Body"),
-    ("Boolean Intersect", "not supported", UNSUPPORTED["intersect"]),
-    ("Boolean target body", "sketch's Body only", "NX lets you pick the target body; here it is the Body that "
-                                                 "holds the sketch"),
+    ("Boolean Unite", "supported", "a Pad in the target Body (through a sub-shape binder when the sketch is "
+                                   "in another Body)"),
+    ("Boolean Subtract", "supported", "a Pocket in the target Body (through a sub-shape binder when the "
+                                      "sketch is in another Body)"),
+    ("Boolean Intersect", "supported", "a Pad in a new tool Body, combined into the target Body by a "
+                                       "PartDesign Boolean (Common); an Intersect that leaves nothing is an error"),
+    ("Boolean target body", "supported", "the Body list holds the bodies with a solid and the sketch's Body; "
+                                         "the sketch's Body, else the only solid body, is taken by itself"),
     ("Section of picked curves (Single, Tangent, Connected Curves)", "supported",
      "the picked curves of one sketch become the Profile; Inferred Curves takes the whole sketch"),
     ("Section from several sketches, or from edges of a solid", "not supported", SECTION_ONE_SKETCH),
     ("Limits Value, Symmetric Value, Until Next, Until Selected, Through All", "supported",
-     "the FreeCAD panel's Type list (Dimension, Symmetric, To first, Up to face, Through all)"),
+     "the FreeCAD panel's Type list (Dimension, Symmetric, To first, Up to face, Through all); the box's "
+     "Start and End fields set Dimension, Symmetric and Two sided"),
     ("Limits Start 0, End d, Reverse Direction", "supported", "Dimension d with Reversed ticked (NX: -ZC 0.5 in)"),
-    ("Limits Start -a, End b", "supported", "Two dimensions: Length b, 2nd length a"),
-    ("Start limit other than 0 on one side", "not supported", "FreeCAD extrudes from the sketch plane; Two "
-                                                            "sided gives a length each way"),
+    ("Limits Start -a, End b", "supported", "Two dimensions: Length b, 2nd length a; a = b is Symmetric"),
+    ("Start limit other than 0 on one side", "not supported", START_OFFSET),
     ("Until Extended", "not supported", "no FreeCAD equivalent"),
-    ("Draft from start limit", "supported", "the Pad's Taper angle"),
-    ("Draft from section, asymmetric or matched ends", "not supported", "FreeCAD has one taper angle"),
-    ("Offset (single, two-sided, symmetric)", "not supported", "FreeCAD's Offset is the up-to-face offset, "
-                                                               "not NX's section offset"),
-    ("Body type Sheet", "not supported", "a Pad makes solids"),
-    ("Change the Boolean when editing", "not supported", "it would replace the feature and break what refers "
-                                                         "to it; delete and extrude again"),
+    ("Draft from start limit", "supported", "the box's Draft angle is the Pad's or Pocket's Taper angle "
+                                            "(and its 2nd taper angle for a two-sided extrude, where the "
+                                            "feature has one)"),
+    ("Draft from section, asymmetric or matched ends", "not supported",
+     "FreeCAD has one taper angle per side, from the sketch plane; there is no draft-from-section, "
+     "asymmetric or matched-ends variant"),
+    ("Offset (single, two-sided, symmetric)", "not supported", SECTION_OFFSET),
+    ("Body type Sheet", "supported", "Boolean None only: a Part::Extrusion with Solid off, from the section; "
+                                     "a Sheet with Unite, Subtract or Intersect is refused"),
+    ("Change the Boolean when editing", "supported",
+     "Unite and Subtract swap the Pad for a Pocket (or the Revolution for a Groove) in place; None, "
+     "Intersect and a new target body on edit are not offered"),
 ]
 
-DIRECTION_NOTE = ("Subtract cuts into the part (against the sketch normal) and Unite or None build along "
-                  "it, unless Reversed is ticked; NX keeps one direction for every Boolean.")
-SHORT_NOTE = ("Subtract cuts into the part unless Reversed. Not offered: Intersect, target body, start limit, "
-              "Until Extended, section draft, Offset, Sheet.")
+DIRECTION_NOTE = ("Subtract cuts into the part (against the sketch normal) and Unite, Intersect or None build "
+                  "along it, unless Reversed is ticked; NX keeps one direction for every Boolean. The box's "
+                  "Start and End are measured along the direction the feature extrudes.")
+SHORT_NOTE = ("Subtract cuts into the part unless Reversed. Not offered: start limit off the sketch plane, "
+              "Until Extended, draft from section, section Offset, multi-sketch sections.")
 
 
 def unsupported_summary():
@@ -131,54 +146,232 @@ def infer_boolean(requested, has_body, has_solid):
     return "unite" if has_body and has_solid else "new_body"
 
 
-def plan_feature(mode, has_body, has_solid, body_label="the Body", add="PartDesign::Pad", cut="PartDesign::Pocket"):
-    """How a Boolean choice is built: {'feature': type id, 'body': 'sketch' or 'new'}, with add the feature that
-    adds material (Pad, Revolution) and cut the one that removes it (Pocket, Groove). Raises CommandError with
-    the reason when it cannot be built."""
+def infer_target(candidates, sketch_body=None):
+    """The target body NX takes by itself: the sketch's Body when it has a solid, else the only body with a
+    solid, else None (the user picks). candidates: (name, has_solid) pairs."""
+    solids = [name for name, has_solid in candidates if has_solid]
+    if sketch_body is not None and sketch_body in solids:
+        return sketch_body
+    return solids[0] if len(solids) == 1 else None
+
+
+def plan_feature(mode, has_body, has_solid, body_label="the Body", add="PartDesign::Pad", cut="PartDesign::Pocket",
+                 target=None, target_solid=None, target_label=None, body_type="solid"):
+    """How a Boolean choice is built: {'feature': type id, 'body': where the feature is made ('sketch', 'new',
+    'target', or 'none' for a Sheet), 'common': a PartDesign Boolean (Common) wraps it into the target,
+    'binder': the profile reaches the feature through a sub-shape binder, 'target': 'sketch', a body name or
+    None, 'body_type': 'solid' or 'sheet'}, with add the feature that adds material (Pad, Revolution) and cut
+    the one that removes it (Pocket, Groove). target is None (infer: the sketch's Body, or a new body for
+    None), 'sketch', 'new', or the name of another Body, whose solidity target_solid states. Raises
+    CommandError with the reason when it cannot be built."""
     if mode not in LABELS:
         raise CommandError(f"unknown Boolean '{mode}'")
-    if mode in UNSUPPORTED:
-        raise CommandError(UNSUPPORTED[mode])
+    if body_type not in dict(BODY_TYPES):
+        raise CommandError(f"unknown body type '{body_type}'")
+    if body_type == "sheet":
+        if add != "PartDesign::Pad":
+            raise CommandError("Body type Sheet is an Extrude option: a Revolution makes a solid")
+        if mode != "new_body":
+            raise CommandError(f"a Sheet body with Boolean {LABELS[mode]} is not offered: a sheet is not "
+                               "combined with a target body here; choose None, or Body type Solid")
+        if target not in (None, "new"):
+            raise CommandError("a Sheet body has no target body: choose None for its Boolean")
+        return {"feature": "Part::Extrusion", "body": "none", "common": False, "binder": False,
+                "target": None, "body_type": "sheet", "solid": False}
     if mode == "new_body":
-        if has_body and not has_solid:
-            return {"feature": add, "body": "sketch"}
-        return {"feature": add, "body": "new"}
-    if not has_body:
-        raise CommandError(f"{LABELS[mode]} needs a target body: the sketch is not in a Body")
-    if not has_solid:
-        raise CommandError(f"{LABELS[mode]} needs a solid in {body_label}, which has none yet: choose None for a new body")
-    return {"feature": add if mode == "unite" else cut, "body": "sketch"}
+        if target in (None, "new"):
+            body = "sketch" if has_body and not has_solid else "new"
+            return {"feature": add, "body": body, "common": False, "binder": body == "new",
+                    "target": None, "body_type": "solid"}
+        if target == "sketch":
+            if has_body and not has_solid:
+                return {"feature": add, "body": "sketch", "common": False, "binder": False,
+                        "target": None, "body_type": "solid"}
+            raise CommandError(f"None starts a new body, and {body_label} already has a solid: choose Unite, "
+                               "Subtract or Intersect to combine with it")
+        raise CommandError(f"None makes a new body, so {target_label or target} cannot be its target: choose "
+                           "Unite, Subtract or Intersect to combine with it")
+    feature = add if mode in ("unite", "intersect") else cut
+    if target in (None, "sketch"):
+        if not has_body:
+            raise CommandError(f"{LABELS[mode]} needs a target body: the sketch is not in a Body; pick a "
+                               "target body with a solid in Body")
+        if not has_solid:
+            raise CommandError(f"{LABELS[mode]} needs a solid in {body_label}, which has none yet: choose "
+                               "None for a new body, or pick another target body")
+        body = "new" if mode == "intersect" else "sketch"     # Intersect's tool lives in its own Body
+        return {"feature": feature, "body": body, "common": mode == "intersect",
+                "binder": mode == "intersect", "target": "sketch", "body_type": "solid"}
+    if target == "new":
+        raise CommandError(f"{LABELS[mode]} needs an existing target body with a solid: pick one in Body")
+    if not target_solid:
+        raise CommandError(f"{LABELS[mode]} needs a solid in {target_label or target}, which has none yet: "
+                           "choose None for a new body, or pick another target body")
+    body = "new" if mode == "intersect" else "target"
+    return {"feature": feature, "body": body, "common": mode == "intersect", "binder": True,
+            "target": target, "body_type": "solid"}
 
 
-def plan_extrude(mode, has_body, has_solid, body_label="the Body"):
-    return plan_feature(mode, has_body, has_solid, body_label)
+def plan_extrude(mode, has_body, has_solid, body_label="the Body", target=None, target_solid=None,
+                 target_label=None, body_type="solid"):
+    return plan_feature(mode, has_body, has_solid, body_label, target=target, target_solid=target_solid,
+                        target_label=target_label, body_type=body_type)
 
 
-def plan_revolve(mode, has_body, has_solid, body_label="the Body"):
-    return plan_feature(mode, has_body, has_solid, body_label, "PartDesign::Revolution", "PartDesign::Groove")
+def plan_revolve(mode, has_body, has_solid, body_label="the Body", target=None, target_solid=None,
+                 target_label=None, body_type="solid"):
+    return plan_feature(mode, has_body, has_solid, body_label, "PartDesign::Revolution", "PartDesign::Groove",
+                        target=target, target_solid=target_solid, target_label=target_label,
+                        body_type=body_type)
 
 
-def mode_of(type_id, has_base):
-    """The NX Boolean an existing Pad, Pocket, Revolution or Groove stands for."""
+def mode_of(type_id, has_base, common=False):
+    """The NX Boolean an existing Pad, Pocket, Revolution or Groove stands for. common: its Body is the tool
+    of a PartDesign Boolean (Common), so it is an Intersect; a sheet Part::Extrusion is a None."""
+    if common:
+        return "intersect"
     if type_id in ("PartDesign::Pocket", "PartDesign::Groove"):
         return "subtract"
+    if type_id == "Part::Extrusion":
+        return "new_body"
     return "unite" if has_base else "new_body"
 
 
-def result_warning(mode, base_volume, volume, rel=1e-9, noun="extrusion"):
-    """A Unite that adds nothing or a Subtract that removes nothing (the extrusion misses the part)."""
+def result_check(mode, base_volume, volume, base_solids=0, solids=0, noun="extrusion", rel=1e-9):
+    """('error' | 'warning', text) for a result that is not what the Boolean promises, else None: a Unite that
+    would leave a separate solid or adds nothing, a Subtract that removes nothing, an Intersect that leaves
+    nothing (an error: NX reports the tool missing the target)."""
     eps = rel * max(base_volume, volume, 1.0)
-    if mode == "unite" and volume <= base_volume + eps:
-        return f"Unite adds nothing: the {noun} lies inside the part"
-    if mode == "subtract" and volume >= base_volume - eps:
-        return f"Subtract removes nothing: the {noun} does not reach the part (Reversed?)"
+    if mode == "unite":
+        if solids > base_solids and base_solids:
+            return "error", (f"Unite would leave a separate solid: the {noun} does not touch the part "
+                             "(choose None for a new body)")
+        if volume <= base_volume + eps:
+            return "warning", f"Unite adds nothing: the {noun} lies inside the part"
+    elif mode == "subtract" and volume >= base_volume - eps:
+        return "warning", f"Subtract removes nothing: the {noun} does not reach the part (Reversed?)"
+    elif mode == "intersect" and (solids == 0 or volume <= eps):
+        return "error", f"Intersect leaves nothing: the {noun} does not meet the target body"
     return None
+
+
+def result_warning(mode, base_volume, volume, rel=1e-9, noun="extrusion"):
+    """The warning half of result_check (kept for callers that only warn)."""
+    check = result_check(mode, base_volume, volume, noun=noun, rel=rel)
+    return check[1] if check and check[0] == "warning" else None
+
+
+# ------------------------------------------------------------------ Extrude limits and draft
+DRAFT_MAX = 89.0                     # degrees; a taper at or past 90° folds the walls back on themselves
+
+
+def validate_draft(angle, angle2=None):
+    """The Draft angle(s) as floats, or CommandError: a taper angle must stay inside ±90°."""
+    out = []
+    for label, value in (("Draft angle", angle), ("2nd draft angle", angle2)):
+        if value is None:
+            out.append(None)
+            continue
+        value = float(value)
+        if not (-DRAFT_MAX <= value <= DRAFT_MAX):
+            raise CommandError(f"{label} {value:g}° is outside ±{DRAFT_MAX:g}°: the walls would fold back")
+        out.append(value)
+    return out[0], out[1]
+
+
+def extrude_limits(start, end, tol=1e-9):
+    """NX Start and End (mm, along the direction the feature extrudes) -> the Pad's or Pocket's
+    {'Type', 'Length', 'Length2', 'Midplane', 'SideType', 'Reversed'}. FreeCAD extrudes from the sketch
+    plane: Dimension one way, Two sided a length each way, Symmetric half each way. A pair on one side of
+    the plane, neither of them 0, is a start offset and is refused by name."""
+    lo, hi = min(float(start), float(end)), max(float(start), float(end))
+    if hi - lo <= tol:
+        raise CommandError("the Start and End limits are equal: nothing to extrude")
+    if abs(lo) <= tol:
+        return {"Type": "Length", "Length": hi, "Length2": 0.0, "Midplane": False,
+                "SideType": "One side", "Reversed": False}
+    if abs(hi) <= tol:
+        return {"Type": "Length", "Length": -lo, "Length2": 0.0, "Midplane": False,
+                "SideType": "One side", "Reversed": True}
+    if lo < 0 < hi:
+        if abs(hi + lo) <= tol * max(1.0, hi):
+            return {"Type": "Length", "Length": hi - lo, "Length2": 0.0, "Midplane": True,
+                    "SideType": "Symmetric", "Reversed": False}
+        return {"Type": "TwoLengths", "Length": hi, "Length2": -lo, "Midplane": False,
+                "SideType": "Two sides", "Reversed": False}
+    raise CommandError(f"Start {start:g} mm and End {end:g} mm are on the same side of the sketch plane: "
+                       + START_OFFSET)
+
+
+def extrude_limits_of(type_, length, length2=0.0, midplane=False, reversed_=False, side=None):
+    """The (Start, End) an existing Pad or Pocket shows, or None for a type set in FreeCAD's panel
+    (Through all, Up to face). side is the feature's SideType where it has one."""
+    if type_ not in ("Length", "TwoLengths"):
+        return None
+    if side == "Symmetric" or (side is None and midplane):
+        return (-length / 2.0, length / 2.0)
+    if side == "Two sides" or type_ == "TwoLengths":
+        return (-length, length2) if reversed_ else (-length2, length)
+    return (-length, 0.0) if reversed_ else (0.0, length)
+
+
+# ------------------------------------------------------------------ Boolean on edit
+# old feature type -> {NX Boolean: replacement type}; only the add/cut swap in the same Body is offered
+SWAPS = {
+    "PartDesign::Pad": {"subtract": "PartDesign::Pocket"},
+    "PartDesign::Pocket": {"unite": "PartDesign::Pad"},
+    "PartDesign::Revolution": {"subtract": "PartDesign::Groove"},
+    "PartDesign::Groove": {"unite": "PartDesign::Revolution"},
+}
+SWAP_COPY = {
+    "PartDesign::Pad": ("Profile", "BaseFeature", "Type", "SideType", "Length", "Length2", "Midplane",
+                        "Reversed", "UpToFace", "Offset", "TaperAngle", "TaperAngle2", "UseCustomVector",
+                        "Direction", "ReferenceAxis"),
+    "PartDesign::Revolution": ("Profile", "BaseFeature", "Type", "SideType", "Angle", "Angle2", "Midplane",
+                               "Reversed", "UpToFace", "Offset", "ReferenceAxis"),
+}
+SWAP_COPY["PartDesign::Pocket"] = SWAP_COPY["PartDesign::Pad"]
+SWAP_COPY["PartDesign::Groove"] = SWAP_COPY["PartDesign::Revolution"]
+
+
+def swap_plan(old_type, new_mode, referencing=(), target_change=False, common=False, has_base=True):
+    """Changing the Boolean of an existing feature: {'feature': replacement type, 'copy': properties carried
+    over, 'rewire': what must point at the replacement}. Only Unite <-> Subtract in the same Body: None and
+    Intersect would move the feature to another Body (or wrap it), and a new target body likewise; those, an
+    Intersect's tool, and a feature later features refer to (dressup Base links and the like, named in
+    referencing) are refused with the reason instead of breaking silently."""
+    if common:
+        raise CommandError("changing the Boolean of an Intersect is not offered: its tool feature is wrapped "
+                           "by a PartDesign Boolean (Common); delete it and extrude again")
+    if target_change:
+        raise CommandError("changing the target body of an existing feature is not offered: the feature "
+                           "would move to another Body; delete it and extrude again")
+    if new_mode not in LABELS:
+        raise CommandError(f"unknown Boolean '{new_mode}'")
+    if new_mode in ("new_body", "intersect"):
+        raise CommandError(f"changing an existing feature to {LABELS[new_mode]} is not offered: it would "
+                           "move the feature to another Body or wrap it in a Boolean; delete it and "
+                           "extrude again")
+    if old_type not in SWAPS:
+        raise CommandError(f"changing the Boolean of a {old_type.split('::')[-1]} is not offered")
+    if not has_base:
+        raise CommandError("changing the Boolean of the first solid in its Body is not offered: Unite and "
+                           "Subtract need a solid before it; delete it and extrude again")
+    if mode_of(old_type, True) == new_mode:
+        raise CommandError(f"it is already {LABELS[new_mode]}")
+    if referencing:
+        raise CommandError(f"{', '.join(referencing)} refer{'s' if len(referencing) == 1 else ''} to this "
+                           "feature: changing its Boolean would break that reference; delete the referring "
+                           "feature first, or delete this one and extrude again")
+    return {"feature": SWAPS[old_type][new_mode], "copy": SWAP_COPY[old_type],
+            "rewire": ("BaseFeature of the next feature", "Body Tip", "Body group order")}
 
 
 # ------------------------------------------------------------------ Revolve
 REVOLVE_OPTIONS = [
-    ("Boolean None, Unite, Subtract", "supported", "a Revolution (None, Unite) or a Groove (Subtract), as Extrude"),
-    ("Boolean Intersect", "not supported", UNSUPPORTED["intersect"]),
+    ("Boolean None, Unite, Subtract, Intersect with a target body", "supported",
+     "a Revolution (None, Unite), a Groove (Subtract), or a Revolution in a tool Body combined into the "
+     "target by a PartDesign Boolean (Common) for Intersect, as Extrude"),
     ("Section of picked curves (Single, Tangent, Connected Curves)", "supported",
      "the picked curves of one sketch become the Profile; Inferred Curves takes the whole sketch"),
     ("Section from several sketches, or from edges of a solid", "not supported", SECTION_ONE_SKETCH),
@@ -191,10 +384,11 @@ REVOLVE_OPTIONS = [
      "FreeCAD revolves from the sketch plane"),
     ("Limits Until Selected", "supported", "the FreeCAD panel's Type list (Up to face)"),
     ("Offset, Draft, Body type Sheet", "not supported", "no FreeCAD equivalent in a Revolution"),
-    ("Change the Boolean when editing", "not supported", "it would replace the feature and break what refers "
-                                                         "to it; delete and revolve again"),
+    ("Change the Boolean when editing", "supported",
+     "Unite and Subtract swap the Revolution for a Groove in place; None, Intersect and a new target body "
+     "on edit are not offered"),
 ]
-REVOLVE_NOTE = ("Not offered: Intersect, Start and End on one side of the sketch plane, Offset, Draft, Sheet. "
+REVOLVE_NOTE = ("Not offered: Start and End on one side of the sketch plane, Offset, Draft, Sheet. "
                 "An axis off the origin is kept as a datum line.")
 
 # Specify Vector: (key, label, the Body axis, reversed)

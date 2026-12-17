@@ -81,6 +81,19 @@ def esc_cancels(obj, roots=()):
     return not isinstance(obj, text_types)
 
 
+def _alive_button(box, which):
+    """box.button(which), or None when Qt has already deleted the box or the button
+    (the Tasks dock's first button box is replaced while the shell settles at
+    startup; handing back the deleted button crashed the first dialog's _show)."""
+    try:
+        b = box.button(which)
+        if b is not None:
+            b.objectName()          # raises RuntimeError on a deleted C++ object
+        return b
+    except RuntimeError:
+        return None
+
+
 def dialog_button(which, form=None):
     """The OK/Apply/... button of the task dialog that holds form, not another dialog's.
 
@@ -101,13 +114,14 @@ def dialog_button(which, form=None):
                 break
             boxes = w.findChildren(QtWidgets.QDialogButtonBox) if hasattr(w, "findChildren") else []
             for box in boxes:
-                b = box.button(which)
+                b = _alive_button(box, which)
                 if b is not None:
                     return b
         return None
     boxes = dock.findChildren(QtWidgets.QDialogButtonBox) if dock is not None else []
-    for box in sorted(boxes, key=lambda b: not b.isVisible()):
-        b = box.button(which)
-        if b is not None and (b.isVisible() or len(boxes) == 1):
+    alive = [(box, _alive_button(box, which)) for box in boxes]
+    alive = [(box, b) for box, b in alive if b is not None]
+    for box, b in sorted(alive, key=lambda pair: not pair[0].isVisible()):
+        if b.isVisible() or len(alive) == 1:
             return b
     return None

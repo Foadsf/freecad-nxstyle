@@ -14,10 +14,13 @@ command by its name; the command hands over to this controller. The controller o
 - validation and error state: what cannot be built is shown in the panel and OK is unavailable until it can;
 - typed lengths read back from the backend's fields (a misread decimal separator is reported).
 
-The geometry is made by a backend adapter. Extrude is FreeCAD's PartDesign Pad and Pocket, Revolve its
-Revolution and Groove; their own parameter panel stays the place where limits are typed. The controller adds
-the NX command box above it with the section, the body and the Boolean (New Body, Unite, Subtract; Intersect
-shown and refused), and for Revolve the axis (Specify Vector, Specify Point) and the Start and End angle.
+The geometry is made by a backend adapter. Extrude is FreeCAD's PartDesign Pad and Pocket (a Part::Extrusion
+with Solid off for Body type Sheet), Revolve its Revolution and Groove; Intersect is an additive tool feature
+in its own Body wrapped into the target Body by a PartDesign Boolean (Common), as the primitives do. Their own
+parameter panel stays open below the NX command box, which holds the section, the target Body and the Boolean
+(None, Unite, Subtract, Intersect); for Extrude also the Body type, the Start and End limits and the Draft
+angle, and for Revolve the axis (Specify Vector, Specify Point) and the Start and End angle. The box's values
+are driven into FreeCAD's panel fields where those are known, because the panel's OK writes its own fields.
 
 The section is NX's Section collector: a whole sketch, or curves of one sketch picked with the Selection bar's
 Curve Rule (Single, Tangent or Connected Curves; Inferred Curves takes the whole sketch). Curves can be picked
@@ -79,6 +82,27 @@ def _solids(obj):
 
 def _volume(obj):
     return sum(s.Volume for s in _solids(obj))
+
+
+def _common_of(body):
+    """The PartDesign Boolean (Common) that consumes body as its tool, else None (the primitives' pattern)."""
+    if body is None:
+        return None
+    return next((o for o in getattr(body, "InList", [])
+                 if o.TypeId == "PartDesign::Boolean" and getattr(o, "Type", "") == "Common"), None)
+
+
+def _candidates(doc, sketch_body=None):
+    """Bodies the Boolean can target: those with a solid, plus the sketch's Body (shown even while empty).
+    [(name, label, has_solid)] in document order."""
+    out = []
+    for o in doc.Objects:
+        if not o.isDerivedFrom("PartDesign::Body"):
+            continue
+        has_solid = solid_tip(o) is not None
+        if has_solid or o is sketch_body:
+            out.append((o.Name, o.Label, has_solid))
+    return out
 
 
 def _update_commands():
@@ -250,7 +274,8 @@ class SectionAdapter:
         return section_of_selection()
 
     def mode_of(self, feature):
-        return core.mode_of(feature.TypeId, getattr(feature, "BaseFeature", None) is not None)
+        return core.mode_of(feature.TypeId, getattr(feature, "BaseFeature", None) is not None,
+                            common=_common_of(body_of(feature)) is not None)
 
     def carry(self, feature):
         out = {}
@@ -260,7 +285,8 @@ class SectionAdapter:
                 out[p] = getattr(v, "Value", v)
         return out
 
-    def plan(self, mode, has_body, has_solid, label):
+    def plan(self, mode, has_body, has_solid, label, target=None, target_solid=None, target_label=None,
+             body_type="solid"):
         raise NotImplementedError
 
     def setup(self, s, feature, body, profile):
@@ -291,28 +317,48 @@ class SectionAdapter:
         return [(body, tuple(f"{sk.Name}.{e}" for e in s.edges))] if body is not None else [(sk, tuple(s.edges))]
 
     def build(self, s, plan):
-        """Make the feature for plan inside the open transaction; returns it."""
+        """Make the feature for plan inside the open transaction; returns (feature, result): the feature
+        FreeCAD's panel edits, and the feature that holds the result (the Boolean (Common) wrapper for
+        Intersect, else the feature itself)."""
         doc = s.doc
+        if plan.get("body_type") == "sheet":
+            feature = self._build_sheet(s, plan)
+            return feature, feature
         if plan["body"] == "new":
             body = doc.addObject("PartDesign::Body", "Body")
+        elif plan["body"] == "target":
+            body = doc.getObject(plan["target"])
+        else:
+            body = s.sketch_body
+        if plan["binder"] or body is not s.sketch_body:
             profile = body.newObject("PartDesign::SubShapeBinder", "Section")
             profile.Support = self.binder_support(s)
         else:
-            body = s.sketch_body
             profile = s.sketch
-        prev = solid_tip(body)
+        target = s.sketch_body if plan["target"] == "sketch" else \
+            doc.getObject(plan["target"]) if plan["target"] else body
+        prev = solid_tip(target) if plan["target"] else solid_tip(body)
         feature = body.newObject(plan["feature"], plan["feature"].split("::")[-1])
         feature.Profile = (profile, list(s.edges) if profile is s.sketch and s.edges else [""])
         self.setup(s, feature, body, profile)
         for k, v in s.carried.items():
             if k not in feature.PropertiesList:
                 continue
-            if k == "Type" and v not in feature.getEnumerationsOfProperty("Type"):
+            if k in ("Type", "SideType") and v not in (feature.getEnumerationsOfProperty(k) or ()):
                 continue
             try:
                 setattr(feature, k, v)
             except Exception:
                 pass
+        result = feature
+        if plan["common"]:
+            # Intersect: the tool Body is combined into the target, as the primitives build it
+            wrapper = target.newObject("PartDesign::Boolean", "Intersect")
+            wrapper.Type = "Common"
+            wrapper.addObject(body)
+            result = wrapper
+            if getattr(body, "ViewObject", None) is not None:
+                body.ViewObject.Visibility = False
         # a whole sketch goes out of sight, as FreeCAD's commands do; a sketch used in part stays shown (NX keeps
         # it, and its other curves are still to be picked)
         hide = [profile] if profile is not s.sketch else []
@@ -324,15 +370,64 @@ class SectionAdapter:
         if prev is not None and getattr(prev, "ViewObject", None) is not None:
             for prop in ("ShapeAppearance", "LineColor", "PointColor", "Transparency", "DisplayMode"):
                 try:
-                    setattr(feature.ViewObject, prop, getattr(prev.ViewObject, prop))
+                    setattr(result.ViewObject, prop, getattr(prev.ViewObject, prop))
                 except Exception:
                     pass
             prev.ViewObject.Visibility = False
+        doc.recompute()
+        return feature, result
+
+    def _build_sheet(self, s, plan):
+        """Body type Sheet: a Part::Extrusion with Solid off. Its property names differ between FreeCAD
+        versions (Length/Length2/SideType beside LengthFwd/LengthRev/SymmetricToPlane, Dir beside
+        Direction), so each is set only where the feature has it; a host check must confirm the result."""
+        doc = s.doc
+        feature = doc.addObject("Part::Extrusion", "Extrusion")
+        props = feature.PropertiesList
+        lim = core.extrude_limits(*s.extrude_limits)
+        if "Base" in props:
+            try:
+                feature.Base = (s.sketch, list(s.edges) if s.edges else [""])
+            except Exception:
+                feature.Base = s.sketch
+        values = {"Solid": False, "Length": lim["Length"], "Length2": lim["Length2"],
+                  "LengthFwd": lim["Length"], "LengthRev": lim["Length2"],
+                  "Midplane": lim["Midplane"], "SymmetricToPlane": lim["Midplane"],
+                  "Reversed": lim["Reversed"], "TaperAngle": s.draft[0], "TaperAngle2": s.draft[1]}
+        for k, v in values.items():
+            if k in props and v is not None:
+                try:
+                    setattr(feature, k, v)
+                except Exception:
+                    pass
+        for k in ("Type", "SideType"):
+            if k in props and lim[k] in (feature.getEnumerationsOfProperty(k) or ()):
+                try:
+                    setattr(feature, k, lim[k])
+                except Exception:
+                    pass
+        normal = s.sketch.getGlobalPlacement().Rotation.multVec(App.Vector(0, 0, 1))
+        if "Dir" in props:
+            # Dir carries the direction; where there is no Length property its length is the extent
+            feature.Dir = normal if "Length" in props or "LengthFwd" in props \
+                else normal.multiply(lim["Length"])
+        if "Direction" in props and "UseCustomVector" in props:
+            feature.UseCustomVector = True
+            feature.Direction = normal
+        if s.edges is None and getattr(s.sketch, "ViewObject", None) is not None:
+            s.sketch.ViewObject.Visibility = False
         doc.recompute()
         return feature
 
     def apply_section(self, s, feature):
         """The section changed while the panel is open: the Profile (or the new Body's binder) follows."""
+        if feature.TypeId == "Part::Extrusion":
+            try:
+                feature.Base = (s.sketch, list(s.edges) if s.edges else [""])
+            except Exception:
+                feature.Base = s.sketch
+            s.doc.recompute()
+            return
         prof = feature.Profile[0] if feature.Profile else None
         if prof is not None and prof.TypeId == "PartDesign::SubShapeBinder":
             prof.Support = self.binder_support(s)
@@ -342,15 +437,29 @@ class SectionAdapter:
 
 
 class ExtrudeAdapter(SectionAdapter):
+    """NX Extrude on PartDesign Pad (None, Unite, Intersect's tool) and Pocket (Subtract), and on a
+    Part::Extrusion with Solid off for Body type Sheet. The box's Start, End and Draft drive FreeCAD's panel
+    fields (lengthEdit, lengthEdit2, taperEdit, checkBoxReversed, the sidesmode list -- the names the
+    tutorial replay types into), whose OK writes its own values; a property set behind the panel would be
+    overwritten. For a Sheet the panel is Part's, whose fields are not known here, so the properties are set
+    and the overwrite risk is stated in the panel instead."""
     name = "Extrude"
     TYPES = ("PartDesign::Pad", "PartDesign::Pocket")
-    CARRY = ("Type", "Length", "Length2", "Midplane")
+    CARRY = ("Type", "SideType", "Length", "Length2", "Midplane", "Reversed", "TaperAngle", "TaperAngle2")
     LENGTH_FIELDS = ("length", "offset")
-    KEY_PROPS = ("Type", "Length", "Length2", "Midplane", "Reversed", "UpToFace", "TaperAngle")
+    KEY_PROPS = ("Type", "SideType", "Length", "Length2", "Midplane", "Reversed", "UpToFace", "TaperAngle",
+                 "TaperAngle2", "Solid")
     NOUN = "extrusion"
 
-    def plan(self, mode, has_body, has_solid, label):
-        return core.plan_extrude(mode, has_body, has_solid, label)
+    def accepts(self, obj):
+        if super().accepts(obj):
+            return True
+        return obj is not None and obj.TypeId == "Part::Extrusion" and not getattr(obj, "Solid", True)
+
+    def plan(self, mode, has_body, has_solid, label, target=None, target_solid=None, target_label=None,
+             body_type="solid"):
+        return core.plan_extrude(mode, has_body, has_solid, label, target=target,
+                                 target_solid=target_solid, target_label=target_label, body_type=body_type)
 
     def setup(self, s, feature, body, profile):
         if profile is not s.sketch:
@@ -359,6 +468,213 @@ class ExtrudeAdapter(SectionAdapter):
             normal = s.sketch.getGlobalPlacement().Rotation.multVec(App.Vector(0, 0, 1))
             feature.UseCustomVector = True
             feature.Direction = body.getGlobalPlacement().Rotation.inverted().multVec(normal)
+        if s.extrude_set:
+            self._apply_limits(feature, core.extrude_limits(*s.extrude_limits))
+        if s.draft_set:
+            self._apply_draft(feature, s.draft)
+
+    @staticmethod
+    def _apply_limits(feature, lim):
+        for k in ("Type", "SideType"):
+            if k in feature.PropertiesList and lim[k] in (feature.getEnumerationsOfProperty(k) or ()):
+                try:
+                    setattr(feature, k, lim[k])
+                except Exception:
+                    pass
+        for k in ("Length", "Length2", "Midplane", "Reversed"):
+            if k in feature.PropertiesList:
+                try:
+                    setattr(feature, k, lim[k])
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _apply_draft(feature, draft):
+        for k, v in (("TaperAngle", draft[0]), ("TaperAngle2", draft[1])):
+            if k in feature.PropertiesList and v is not None:
+                try:
+                    setattr(feature, k, v)
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _limits_of(feature):
+        props = feature.PropertiesList
+        length = feature.Length.Value if "Length" in props else \
+            feature.LengthFwd.Value if "LengthFwd" in props else 0.0
+        length2 = feature.Length2.Value if "Length2" in props else \
+            feature.LengthRev.Value if "LengthRev" in props else 0.0
+        side = getattr(feature, "SideType", None)
+        if side is None and getattr(feature, "SymmetricToPlane", False):
+            side = "Symmetric"
+        return core.extrude_limits_of(getattr(feature, "Type", "Length"), length, length2,
+                                      bool(getattr(feature, "Midplane", False)),
+                                      bool(getattr(feature, "Reversed", False)), side)
+
+    def read(self, s, feature):
+        s.body_type = "sheet" if feature.TypeId == "Part::Extrusion" else "solid"
+        s.draft = tuple(getattr(feature, k).Value if k in feature.PropertiesList else 0.0
+                        for k in ("TaperAngle", "TaperAngle2"))
+        s.extrude_limits = self._limits_of(feature) or s.extrude_limits
+
+    def sync(self, s, feature):
+        """FreeCAD's panel may have changed the limits or the draft: the box follows (typed values that are
+        not a valid pair yet stay as typed, as Revolve's do)."""
+        if not s.limit_error:
+            s.extrude_limits = self._limits_of(feature) or s.extrude_limits
+        if not s.draft_error:
+            s.draft = tuple(getattr(feature, k).Value if k in feature.PropertiesList else s.draft[i]
+                            for i, k in enumerate(("TaperAngle", "TaperAngle2")))
+
+    def problem(self, s):
+        return s.limit_error or s.draft_error
+
+    # ------------------------------------------------------------ the box
+    def rows(self, box, form, s):
+        box.body_type = QtWidgets.QComboBox(box)
+        box.body_type.setObjectName("nxBodyType")
+        box.body_type.setToolTip("Body Type: Solid, or Sheet (Boolean None only, a surface body)")
+        for key, label in core.BODY_TYPES:
+            box.body_type.addItem(label, key)
+        form.addRow("Body Type", box.body_type)
+        box.start, box.end = QtWidgets.QDoubleSpinBox(box), QtWidgets.QDoubleSpinBox(box)
+        for sb, name, tip in ((box.start, "nxExtrudeStart", "Start limit"), (box.end, "nxExtrudeEnd", "End limit")):
+            sb.setObjectName(name)
+            sb.setRange(-1e7, 1e7)
+            sb.setDecimals(6)
+            sb.setSuffix(" mm")
+            sb.setKeyboardTracking(False)
+            sb.setToolTip(f"{tip}, mm from the sketch plane along the extrusion direction; one limit must "
+                          "be 0 or the two on opposite sides (a start offset is not offered)")
+        lrow = QtWidgets.QHBoxLayout()
+        lrow.addWidget(QtWidgets.QLabel("Start", box))
+        lrow.addWidget(box.start, 1)
+        lrow.addWidget(QtWidgets.QLabel("End", box))
+        lrow.addWidget(box.end, 1)
+        form.addRow("Limits", lrow)
+        box.draft, box.draft2 = QtWidgets.QDoubleSpinBox(box), QtWidgets.QDoubleSpinBox(box)
+        for sb, name, tip in ((box.draft, "nxDraftAngle", "Draft angle"),
+                              (box.draft2, "nxDraftAngle2", "2nd draft angle (two-sided)")):
+            sb.setObjectName(name)
+            sb.setRange(-core.DRAFT_MAX, core.DRAFT_MAX)
+            sb.setDecimals(6)
+            sb.setSuffix(" °")
+            sb.setKeyboardTracking(False)
+            sb.setToolTip(f"{tip}: the taper of the walls from the sketch plane, degrees; draft from the "
+                          "section, asymmetric and matched ends are not offered")
+        drow = QtWidgets.QHBoxLayout()
+        drow.addWidget(box.draft, 1)
+        drow.addWidget(box.draft2, 1)
+        form.addRow("Draft", drow)
+        ctl = box.ctl
+        box.body_type.activated.connect(lambda i: ctl.change_body_type(box.body_type.itemData(i)))
+        box.start.editingFinished.connect(lambda: ctl.change_extrude_limits(box.start.value(), box.end.value()))
+        box.end.editingFinished.connect(lambda: ctl.change_extrude_limits(box.start.value(), box.end.value()))
+        box.draft.editingFinished.connect(lambda: ctl.change_draft(box.draft.value(), box.draft2.value()))
+        box.draft2.editingFinished.connect(lambda: ctl.change_draft(box.draft.value(), box.draft2.value()))
+        if s.edit:
+            box.body_type.setEnabled(False)
+            box.body_type.setToolTip("Changing the Body type of an existing Extrude is not offered: delete "
+                                     "it and extrude again")
+
+    def refresh(self, box, s):
+        start, end = s.extrude_typed or s.extrude_limits
+        f = s.feature()
+        two_sided = f is not None and "TaperAngle2" in f.PropertiesList
+        box.draft2.setEnabled(two_sided)
+        box.draft2.setToolTip("2nd draft angle (two-sided)" if two_sided else
+                              "No 2nd taper angle on this feature: one draft angle for both sides")
+        for w, value in ((box.body_type, None), (box.start, start), (box.end, end),
+                         (box.draft, s.draft[0]), (box.draft2, s.draft[1])):
+            w.blockSignals(True)
+            if value is None:
+                i = w.findData(s.body_type)
+                if i >= 0:
+                    w.setCurrentIndex(i)
+            elif not w.hasFocus():
+                w.setValue(value)
+            w.blockSignals(False)
+
+    # ------------------------------------------------------------ FreeCAD's panel
+    @staticmethod
+    def _panel_widgets():
+        """FreeCAD's Pad/Pocket panel fields, by the object names the tutorial replay types into; the Type
+        list has no known name, so it is found by its entries (Dimension / Two dimensions)."""
+        a = _tasks_dock()
+        if a is None:
+            return None
+        found = {"length": a.findChild(QtWidgets.QAbstractSpinBox, "lengthEdit"),
+                 "length2": a.findChild(QtWidgets.QAbstractSpinBox, "lengthEdit2"),
+                 "taper": a.findChild(QtWidgets.QAbstractSpinBox, "taperEdit")
+                 or a.findChild(QtWidgets.QAbstractSpinBox, "taper"),
+                 "taper2": a.findChild(QtWidgets.QAbstractSpinBox, "taperEdit2")
+                 or a.findChild(QtWidgets.QAbstractSpinBox, "taper2"),
+                 "reversed": a.findChild(QtWidgets.QCheckBox, "checkBoxReversed"),
+                 "sides": a.findChild(QtWidgets.QComboBox, "sidesmode"),
+                 "type": None}
+        for combo in a.findChildren(QtWidgets.QComboBox):
+            if combo.objectName().startswith("nx") or combo is found["sides"]:
+                continue
+            texts = [combo.itemText(i).lower() for i in range(combo.count())]
+            if any("two dimension" in t for t in texts) and any(t.strip() == "dimension" for t in texts):
+                found["type"] = combo
+                break
+        return found
+
+    @staticmethod
+    def _set_combo(combo, text_part):
+        for i in range(combo.count()):
+            if text_part.lower() in combo.itemText(i).lower():
+                if combo.currentIndex() != i:
+                    combo.setCurrentIndex(i)
+                    try:
+                        combo.activated.emit(i)          # FreeCAD 1.1 dialogs react to 'activated'
+                    except Exception:
+                        combo.activated[int].emit(i)
+                return True
+        return False
+
+    @staticmethod
+    def _show(field, value, unit):
+        from . import precise_input
+        from .quantity_core import decimals_needed
+        q = App.Units.Quantity(f"{value!r} {unit}")
+        precise_input.show_with(field, q, max(decimals_needed(value), precise_input.preference_decimals()))
+
+    def drive_limits(self, s, feature, lim):
+        """Start/End into FreeCAD's panel, as typed there; False when its fields are not found (the caller
+        then says so instead of setting properties the panel's OK would overwrite)."""
+        w = self._panel_widgets()
+        if w is None or w["length"] is None or w["reversed"] is None:
+            return False
+        if w["type"] is not None:
+            self._set_combo(w["type"], "two dimensions" if lim["Type"] == "TwoLengths" else "dimension")
+        if w["sides"] is not None:
+            self._set_combo(w["sides"], {"One side": "one side", "Two sides": "two side",
+                                         "Symmetric": "symmetric"}[lim["SideType"]])
+        self._show(w["length"], lim["Length"], "mm")
+        if w["length2"] is not None:
+            self._show(w["length2"], lim["Length2"], "mm")
+        if w["reversed"].isChecked() != lim["Reversed"]:
+            w["reversed"].setChecked(lim["Reversed"])
+        return True
+
+    def drive_draft(self, s, feature, draft):
+        """Draft angle(s) into FreeCAD's panel; False when its taper field is not found. A 2nd angle with
+        no field of its own is set on the property and named in the returned note."""
+        w = self._panel_widgets()
+        if w is None or w["taper"] is None:
+            return False, ""
+        self._show(w["taper"], draft[0], "deg")
+        note = ""
+        if "TaperAngle2" in feature.PropertiesList and draft[1] is not None:
+            if w["taper2"] is not None:
+                self._show(w["taper2"], draft[1], "deg")
+            else:
+                feature.TaperAngle2 = draft[1]
+                note = ("the 2nd draft angle has no field in FreeCAD's panel: it is set on the feature and "
+                        "its OK may overwrite it")
+        return True, note
 
 
 class RevolveAdapter(SectionAdapter):
@@ -375,8 +691,10 @@ class RevolveAdapter(SectionAdapter):
     NOTE = core.REVOLVE_NOTE
     TIP_NOTE = ""
 
-    def plan(self, mode, has_body, has_solid, label):
-        return core.plan_revolve(mode, has_body, has_solid, label)
+    def plan(self, mode, has_body, has_solid, label, target=None, target_solid=None, target_label=None,
+             body_type="solid"):
+        return core.plan_revolve(mode, has_body, has_solid, label, target=target,
+                                 target_solid=target_solid, target_label=target_label, body_type=body_type)
 
     # ------------------------------------------------------------ axis
     def reference(self, s, body, ref):
@@ -593,7 +911,15 @@ ADAPTERS = {"Extrude": ExtrudeAdapter(), "Revolve": RevolveAdapter()}
 
 
 def adapter_for(obj):
-    return next((a for a in ADAPTERS.values() if a.accepts(obj)), None)
+    found = next((a for a in ADAPTERS.values() if a.accepts(obj)), None)
+    if found is not None:
+        return found
+    # the Boolean (Common) wrapper of an Intersect: its tool feature's adapter
+    if obj is not None and getattr(obj, "TypeId", None) == "PartDesign::Boolean" \
+            and getattr(obj, "Type", "") == "Common" and len(getattr(obj, "Group", [])) == 1:
+        tip = getattr(obj.Group[0], "Tip", None)
+        return next((a for a in ADAPTERS.values() if a.accepts(tip)), None)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -616,6 +942,16 @@ class Session:
         self.limits_typed = None         # Revolve: Start and End as typed while they are no valid pair (kept, as NX does)
         self.axis_pick = False           # Revolve: the next sketch line picked is the axis
         self.limit_error = self.axis_error = None
+        self.target_name = None          # the Boolean's target Body; None: a new body (Boolean None)
+        self.candidates = []             # [(name, label, has_solid)] the Body list offers
+        self.body_type = "solid"         # Extrude: 'solid' or 'sheet'
+        self.extrude_limits = (0.0, 10.0)   # Extrude Start, End (mm); FreeCAD's Pad default length
+        self.extrude_typed = None        # Start and End as typed while they are no valid pair
+        self.extrude_set = False         # the box's limits were typed (setup applies them on a rebuild)
+        self.draft = (0.0, 0.0)          # Extrude Draft angle and 2nd draft angle (degrees)
+        self.draft_set = False
+        self.draft_error = None
+        self.result_name = None          # the result feature (the Boolean wrapper for Intersect)
         self.has_body = self.has_solid = False
         self.feature_name = feature.Name if feature is not None else None
         self.mode = None
@@ -653,6 +989,12 @@ class Session:
             return self.doc.getObject(self.feature_name) if self.feature_name else None
         except Exception:
             return None
+
+    def result(self):
+        try:
+            return self.doc.getObject(self.result_name) if self.result_name else self.feature()
+        except Exception:
+            return self.feature()
 
     def section_text(self):
         if self.sketch is None:
@@ -733,22 +1075,31 @@ class CommandBox(QtWidgets.QGroupBox):
         self.curves = SectionLine(self.collector, self)
         self.curves.rule.activated.connect(
             lambda i: selection_filter.manager().set_curve_rule(self.curves.rule.itemData(i)))
-        self.body = QtWidgets.QLabel()
+        self.body = QtWidgets.QComboBox()
         self.body.setObjectName("nxBody")
+        self.body.setToolTip("Body: the target body the Boolean combines with (None makes a new body)")
+        self.body.activated.connect(lambda i: self.ctl.change_target(self.body.itemData(i)))
+        if s.edit:
+            self.body.setEnabled(False)
+            self.body.setToolTip("Changing the target body of an existing feature is not offered: delete "
+                                 "it and extrude again")
         self.boolean = QtWidgets.QComboBox()
         self.boolean.setObjectName("nxBoolean")
         for i, (key, label) in enumerate(core.BOOLEANS):
             self.boolean.addItem(label, key)
-            if key in core.UNSUPPORTED:
-                self.boolean.setItemData(i, core.UNSUPPORTED[key], Qt.ToolTipRole)
+            if s.edit and key in ("new_body", "intersect"):
+                # on edit only Unite <-> Subtract swap in place (command_core.swap_plan)
+                self.boolean.setItemData(i, f"Changing an existing feature to {label} is not offered: it "
+                                            "would move it to another Body or wrap it in a Boolean",
+                                         Qt.ToolTipRole)
                 try:
                     self.boolean.model().item(i).setEnabled(False)
                 except Exception:
                     self.boolean.setItemData(i, 0, Qt.UserRole - 1)
-        if s.edit:
+        if s.edit and (s.mode == "intersect" or s.body_type == "sheet"):
             self.boolean.setEnabled(False)
-            self.boolean.setToolTip(dict((n, why) for n, _, why in s.adapter.OPTIONS)[
-                "Change the Boolean when editing"])
+            self.boolean.setToolTip("Changing the Boolean of an Intersect or a Sheet is not offered: delete "
+                                    "it and extrude again")
         self.boolean.activated.connect(self._activated)
         self.note = QtWidgets.QLabel(s.adapter.NOTE)
         self.note.setToolTip(core.options_tooltip(s.adapter.OPTIONS, s.adapter.TIP_NOTE))
@@ -782,10 +1133,23 @@ class CommandBox(QtWidgets.QGroupBox):
                                                    label=label))
         self.curves.set_rule(selection_filter.manager().curve_rule)
         self.curves.refresh()
-        f = s.feature()
+        f = s.result()
         body = body_of(f) if f is not None else None
-        new = " (new)" if s.mode == "new_body" and body is not None and body is not s.sketch_body else ""
-        self.body.setText((body.Label if body is not None else "-") + new)
+        items = [(None, "New body")] + [(name, label) for name, label, _solid in s.candidates]
+        if body is not None and body.Name not in [name for name, _label in items]:
+            items.append((body.Name, body.Label + " (new)"))
+        if [(self.body.itemData(i), self.body.itemText(i)) for i in range(self.body.count())] != items:
+            self.body.blockSignals(True)
+            self.body.clear()
+            for name, label in items:
+                self.body.addItem(label, name)
+            self.body.blockSignals(False)
+        chosen = s.target_name if s.mode != "new_body" else (body.Name if body is not None else None)
+        i = self.body.findData(chosen)
+        if i >= 0 and self.body.currentIndex() != i:
+            self.body.blockSignals(True)
+            self.body.setCurrentIndex(i)
+            self.body.blockSignals(False)
         i = self.boolean.findData(s.mode)
         if i >= 0 and self.boolean.currentIndex() != i:
             self.boolean.setCurrentIndex(i)
@@ -862,7 +1226,7 @@ class _Observer:
     def slotRecomputedObject(self, obj):
         s = self.ctl.session
         try:
-            if s is not None and s.stage == "parameterize" and obj.Name == s.feature_name \
+            if s is not None and s.stage == "parameterize" and obj.Name in (s.feature_name, s.result_name) \
                     and obj.Document.Name == s.doc.Name:
                 self.ctl.validate(force=True)
         except Exception:
@@ -1053,23 +1417,41 @@ class Controller:
             return False
         return self._guarded(self.session, lambda s: self._parameterize(sketch))
 
+    def _plan(self, s, mode):
+        """The plan for mode with the session's target body and body type (command_core.plan_feature)."""
+        label = s.sketch_body.Label if s.sketch_body is not None else "the Body"
+        target = target_label = None
+        target_solid = None
+        if mode != "new_body" and s.target_name is not None:
+            if s.sketch_body is not None and s.target_name == s.sketch_body.Name:
+                target = "sketch"
+            else:
+                body = s.doc.getObject(s.target_name)
+                target, target_label = s.target_name, body.Label if body is not None else s.target_name
+                target_solid = solid_tip(body) is not None
+        return s.adapter.plan(mode, s.has_body, s.has_solid, label, target=target,
+                              target_solid=target_solid, target_label=target_label, body_type=s.body_type)
+
     def _parameterize(self, sketch, edges=None):
         s = self.session
         s.sketch, s.doc, s.edges = sketch, sketch.Document, (list(edges) if edges is not None else None)
         s.sketch_body = body_of(sketch)
         s.has_body = s.sketch_body is not None
         s.has_solid = solid_tip(s.sketch_body) is not None
+        s.candidates = _candidates(s.doc, s.sketch_body)
+        s.target_name = core.infer_target([(name, solid) for name, _label, solid in s.candidates],
+                                          s.sketch_body.Name if s.sketch_body is not None else None)
         s.remember_visibility(sketch, solid_tip(s.sketch_body))
-        s.mode = core.infer_boolean(s.requested, s.has_body, s.has_solid)
-        label = s.sketch_body.Label if s.sketch_body is not None else "the Body"
+        inferred = "unite" if s.target_name is not None else "new_body"
+        s.mode = core.infer_boolean(s.requested, s.target_name is not None, s.target_name is not None)
         try:
-            plan = s.adapter.plan(s.mode, s.has_body, s.has_solid, label)
+            plan = self._plan(s, s.mode)
         except core.CommandError as e:
             # the requested Boolean cannot be built (Subtract with nothing to cut): start with what NX would
             # infer, and say so in the panel
-            s.notice = f"{e}; started as {core.LABELS[core.infer_boolean(None, s.has_body, s.has_solid)]}"
-            s.mode = core.infer_boolean(None, s.has_body, s.has_solid)
-            plan = s.adapter.plan(s.mode, s.has_body, s.has_solid, label)
+            s.notice = f"{e}; started as {core.LABELS[inferred]}"
+            s.mode = inferred
+            plan = self._plan(s, s.mode)
         return self._build(plan)
 
     def _build(self, plan):
@@ -1083,14 +1465,14 @@ class Controller:
         App.setActiveTransaction(s.adapter.name, True)
         s.transaction = App.getActiveTransaction()
         try:
-            feature = s.adapter.build(s, plan)
+            feature, result = s.adapter.build(s, plan)
         except Exception as e:
             self._close_own_transaction(s, True)
             self._end("failed", f"{s.adapter.name} could not start: {e}")
             return False
-        s.feature_name = feature.Name
-        s.body = body_of(feature)
-        base = getattr(feature, "BaseFeature", None)
+        s.feature_name, s.result_name = feature.Name, result.Name
+        s.body = body_of(result)
+        base = getattr(result, "BaseFeature", None) or getattr(feature, "BaseFeature", None)
         s.base_volume, s.base_solids = _volume(base), len(_solids(base))
         s.stage = "parameterize"
         s.key = None
@@ -1100,10 +1482,17 @@ class Controller:
         return True
 
     def edit(self, adapter, feature):
-        """edit: reopen an existing feature in the same panel, in its own undo transaction."""
+        """edit: reopen an existing feature in the same panel, in its own undo transaction. The Boolean
+        (Common) wrapper of an Intersect opens its tool feature, as the primitives' editable() does."""
         self._settle()
         if self.session is not None:
             return False
+        if feature is not None and feature.TypeId == "PartDesign::Boolean" \
+                and getattr(feature, "Type", "") == "Common" and len(getattr(feature, "Group", [])) == 1:
+            tool = feature.Group[0]
+            tip = getattr(tool, "Tip", None)
+            if tip is not None and adapter.accepts(tip):
+                feature = tip
         s = Session(adapter, feature=feature)
         self.session = s
         return self._guarded(s, lambda s: self._edit(s, feature))
@@ -1111,8 +1500,9 @@ class Controller:
     def _edit(self, s, feature):
         adapter = s.adapter
         s.body = s.sketch_body = body_of(feature)
-        prof = feature.Profile[0] if getattr(feature, "Profile", None) else None
-        subs = [e for e in (feature.Profile[1] if prof is not None else []) if e]
+        link = getattr(feature, "Profile", None) or getattr(feature, "Base", None)
+        prof = link[0] if link else None
+        subs = [e for e in (link[1] if prof is not None else []) if e]
         s.sketch = prof
         if prof is not None and prof.TypeId == "PartDesign::SubShapeBinder" and prof.Support:
             try:
@@ -1124,10 +1514,20 @@ class Controller:
                 pass
         s.edges = core.sort_edges(subs) if subs else None
         s.mode = adapter.mode_of(feature)
+        wrapper = _common_of(body_of(feature))
+        s.result_name = wrapper.Name if wrapper is not None else feature.Name
+        target = body_of(wrapper) if wrapper is not None else body_of(feature)
+        s.target_name = target.Name if target is not None and s.mode != "new_body" else None
+        s.candidates = _candidates(s.doc, s.sketch_body)
+        if target is not None and target.Name not in [name for name, _l, _s in s.candidates]:
+            s.candidates.append((target.Name, target.Label, solid_tip(target) is not None))
+        s.has_body = s.sketch_body is not None
+        s.has_solid = solid_tip(s.sketch_body) is not None
         adapter.read(s, feature)
-        base = getattr(feature, "BaseFeature", None)
+        result = s.result()
+        base = getattr(result, "BaseFeature", None) or getattr(feature, "BaseFeature", None)
         s.base_volume, s.base_solids = _volume(base), len(_solids(base))
-        s.remember_visibility(feature, base, prof, s.sketch)
+        s.remember_visibility(feature, result, base, prof, s.sketch)
         self._suspend_gate()
         self._start_timer()
         self._listen()
@@ -1293,18 +1693,19 @@ class Controller:
 
     # ---------------------------------------------------------- Boolean, axis, limits
     def change_boolean(self, mode):
-        """New Body, Unite or Subtract chosen in the box: rebuild with the matching backend feature, in a new
-        transaction (the first one is aborted, so nothing of it is left)."""
+        """A Boolean chosen in the box. While creating: rebuild with the matching backend feature, in a new
+        transaction (the first one is aborted, so nothing of it is left). On edit: Unite and Subtract swap
+        the feature in place (command_core.swap_plan); None and Intersect are refused with the reason."""
         s = self.session
         if s is None or s.stage != "parameterize" or s.swapping or mode == s.mode:
             return False
         if s.edit:
-            s.error = f"Changing the Boolean of an existing {s.adapter.name} is not supported"
-            self._show()
-            return False
-        label = s.sketch_body.Label if s.sketch_body is not None else "the Body"
+            return self._swap_boolean(mode)
+        if mode != "new_body" and s.target_name is None:
+            s.target_name = core.infer_target([(n, solid) for n, _l, solid in s.candidates],
+                                              s.sketch_body.Name if s.sketch_body is not None else None)
         try:
-            plan = s.adapter.plan(mode, s.has_body, s.has_solid, label)
+            plan = self._plan(s, mode)
         except core.CommandError as e:
             s.notice = f"{core.LABELS.get(mode, mode)} refused: {e}"
             s.key = None
@@ -1313,9 +1714,219 @@ class Controller:
         self._restart(mode, plan)
         return True
 
+    def change_target(self, name):
+        """Another target Body chosen in the box: rebuild in it, as for a change of Boolean. New body is
+        Boolean None. On edit a new target is refused (the feature would move to another Body)."""
+        s = self.session
+        if s is None or s.stage != "parameterize" or s.swapping:
+            return False
+        if name is None:
+            return self.change_boolean("new_body")
+        if s.edit:
+            s.notice = ("Changing the target body of an existing feature is not offered: delete it and "
+                        "extrude again")
+            s.key = None
+            self.validate(force=True)
+            return False
+        if name == s.target_name and s.mode != "new_body":
+            return False
+        mode = s.mode if s.mode != "new_body" else "unite"
+        old, s.target_name = s.target_name, name
+        try:
+            plan = self._plan(s, mode)
+        except core.CommandError as e:
+            s.target_name = old
+            s.notice = f"Target refused: {e}"
+            s.key = None
+            self.validate(force=True)
+            return False
+        self._restart(mode, plan)
+        return True
+
+    def change_body_type(self, body_type):
+        """Extrude Body Type Solid/Sheet chosen in the box: rebuild (Sheet is Boolean None only)."""
+        s = self.session
+        if s is None or s.stage != "parameterize" or s.swapping or body_type == s.body_type:
+            return False
+        if s.edit:
+            s.notice = "Changing the Body type of an existing Extrude is not offered: delete it and extrude again"
+            s.key = None
+            self.validate(force=True)
+            return False
+        old, s.body_type = s.body_type, body_type
+        try:
+            plan = self._plan(s, s.mode)
+        except core.CommandError as e:
+            s.body_type = old
+            s.notice = f"Body Type refused: {e}"
+            s.key = None
+            self.validate(force=True)
+            return False
+        self._restart(s.mode, plan)
+        return True
+
+    def change_extrude_limits(self, start, end):
+        """Extrude Start or End typed in the box; they go into FreeCAD's panel as typed there. An invalid
+        pair (both on one side of the sketch plane) stays in the box as typed, with the error blocking OK,
+        until the other limit makes it valid. A Sheet's properties are set directly, with the panel
+        overwrite risk stated, because Part's panel fields are not known here."""
+        s = self.session
+        if s is None or s.stage != "parameterize" or s.swapping:
+            return False
+        if (start, end) == tuple(s.extrude_limits) and not s.limit_error:
+            return False
+        try:
+            lim = core.extrude_limits(start, end)
+        except core.CommandError as e:
+            s.limit_error, s.extrude_typed = str(e), (float(start), float(end))
+            s.key = None
+            self.validate(force=True)
+            return False
+        s.limit_error, s.extrude_limits, s.extrude_typed = None, (float(start), float(end)), None
+        s.extrude_set = True
+        f = s.feature()
+        if f is not None and s.body_type == "sheet":
+            s.adapter._apply_limits(f, lim)
+            s.doc.recompute()
+            s.notice = ("Sheet limits are set on the feature: Part's panel below may overwrite them on OK; "
+                        "check its length fields before committing")
+        elif f is None or not s.adapter.drive_limits(s, f, lim):
+            s.limit_error = "FreeCAD's length fields were not found: type the limits in its panel below"
+        self.log(f"extrude limits: {start:g}..{end:g} -> {lim}")
+        s.key = None
+        self.validate(force=True)
+        return True
+
+    def change_draft(self, angle, angle2=None):
+        """Extrude Draft angle typed in the box: into FreeCAD's taper field, as typed there."""
+        s = self.session
+        if s is None or s.stage != "parameterize" or s.swapping:
+            return False
+        f = s.feature()
+        if angle2 is None:
+            angle2 = s.draft[1]
+        try:
+            draft = core.validate_draft(angle, angle2)
+        except core.CommandError as e:
+            s.draft_error = str(e)
+            s.key = None
+            self.validate(force=True)
+            return False
+        s.draft_error, s.draft, s.draft_set = None, draft, True
+        if f is not None and s.body_type == "sheet":
+            s.adapter._apply_draft(f, draft)
+            s.doc.recompute()
+            s.notice = ("Sheet draft is set on the feature: Part's panel below may overwrite it on OK; "
+                        "check its taper field before committing")
+        elif f is not None:
+            driven, note = s.adapter.drive_draft(s, f, draft)
+            if not driven:
+                s.draft_error = "FreeCAD's taper field was not found: type the draft angle in its panel below"
+            elif note:
+                s.notice = note
+        self.log(f"draft: {draft}")
+        s.key = None
+        self.validate(force=True)
+        return True
+
+    @staticmethod
+    def _referencing(s, feature):
+        """Labels of objects that refer to feature other than through the Body chain (group, tip, the next
+        feature's BaseFeature): a dressup's Base link and the like, which a Boolean swap would break."""
+        body = body_of(feature)
+        out = []
+        for o in s.doc.Objects:
+            if o is feature or o is body:
+                continue
+            for prop in getattr(o, "PropertiesList", []):
+                if prop == "BaseFeature":
+                    continue
+                try:
+                    value = getattr(o, prop)
+                except Exception:
+                    continue
+                links = []
+                if hasattr(value, "TypeId"):
+                    links = [value]
+                elif isinstance(value, (list, tuple)):
+                    links = [v[0] if isinstance(v, (list, tuple)) and v else v for v in value]
+                if any(link is feature for link in links):
+                    out.append(o.Label)
+                    break
+            else:
+                for _path, expr in getattr(o, "ExpressionEngine", []) or []:
+                    if feature.Name in expr:
+                        out.append(o.Label)
+                        break
+        return sorted(set(out))
+
+    def _swap_boolean(self, mode):
+        """Edit: Unite <-> Subtract by replacing the feature in the same Body and transaction, rewiring the
+        next feature, the Tip and the group order, then reopening the panel on the replacement. Cancel
+        afterwards aborts the edit transaction, which restores the old feature."""
+        s = self.session
+        f = s.feature()
+        if f is None:
+            return False
+        try:
+            plan = core.swap_plan(f.TypeId, mode, referencing=self._referencing(s, f),
+                                  common=_common_of(body_of(f)) is not None,
+                                  has_base=getattr(f, "BaseFeature", None) is not None)
+        except core.CommandError as e:
+            s.notice = f"{core.LABELS.get(mode, mode)} refused: {e}"
+            s.key = None
+            self.validate(force=True)
+            return False
+        s.swapping = True
+        self._remove_box()
+        self._close_panel()
+        self._after_panel(lambda: self._do_swap(mode, plan))
+        return True
+
+    def _do_swap(self, mode, plan):
+        s = self.session
+        if s is None:
+            return
+        old = s.feature()
+        body = body_of(old)
+        try:
+            group = list(body.Group)
+            tip = body.Tip
+            following = [o for o in group if getattr(o, "BaseFeature", None) is old]
+            new = body.newObject(plan["feature"], plan["feature"].split("::")[-1])
+            new.Label = old.Label
+            for prop in plan["copy"]:
+                if prop in old.PropertiesList and prop in new.PropertiesList:
+                    try:
+                        setattr(new, prop, getattr(old, prop))
+                    except Exception:
+                        pass
+            for o in following:
+                o.BaseFeature = new
+            body.Group = [new if o is old else o for o in group]
+            body.Tip = new if tip is old else tip
+            s.feature_name = s.result_name = new.Name
+            s.mode, s.notice, s.error, s.warnings = mode, None, None, []
+            s.doc.removeObject(old.Name)
+            s.doc.recompute()
+            base = getattr(new, "BaseFeature", None)
+            s.base_volume, s.base_solids = _volume(base), len(_solids(base))
+        except Exception as e:
+            s.error = f"changing the Boolean failed: {e}; Cancel restores the feature as it was"
+            self.log(s.error)
+        s.swapping = False
+        s.stage = "parameterize"
+        s.key = None
+        f = s.feature()
+        if f is not None:
+            Gui.getDocument(s.doc.Name).setEdit(f, 0)
+            QtCore.QTimer.singleShot(0, self._attach)
+
     def _restart(self, mode, plan):
         s = self.session
         f = s.feature()
+        if f is not None:
+            s.adapter.sync(s, f)                 # the box's limits/draft follow the panel into the rebuild
         s.carried = s.adapter.carry(f) if f is not None else {}
         s.swapping = True
         self._remove_box()
@@ -1341,8 +1952,7 @@ class Controller:
             return False
         s.axis, s.axis_error, s.axis_pick = axis, None, False
         self.log(f"axis: {axis}")
-        self._restart(s.mode, s.adapter.plan(s.mode, s.has_body, s.has_solid,
-                                             s.sketch_body.Label if s.sketch_body is not None else "the Body"))
+        self._restart(s.mode, self._plan(s, s.mode))
         return True
 
     def change_limits(self, start, end):
@@ -1538,9 +2148,11 @@ class Controller:
         f = s.feature()
         if f is None:
             return
-        props = s.adapter.KEY_PROPS + ("Profile",)
-        key = (tuple(str(getattr(f, p, "")) for p in props), str(f.State), tuple(s.edges or ()), s.limit_error,
-               s.axis_error)
+        result = s.result() or f
+        props = s.adapter.KEY_PROPS + ("Profile", "Base")
+        key = (tuple(str(getattr(f, p, "")) for p in props), str(f.State), str(getattr(result, "State", "")),
+               tuple(s.edges or ()), s.limit_error, s.axis_error, s.draft_error, s.mode, s.target_name,
+               s.body_type)
         if key == s.key and not force:
             self._show()
             return
@@ -1554,15 +2166,27 @@ class Controller:
             error = s.adapter.problem(s)
         elif not f.isValid() or "Invalid" in f.State:
             error = f"FreeCAD cannot build it: {f.getStatusString() or 'invalid parameters'}"
-        elif s.mode in ("unite", "subtract"):
-            solids = _solids(f)
-            if s.mode == "unite" and len(solids) > s.base_solids:
-                error = (f"Unite would leave a separate solid: the {s.adapter.NOUN} does not touch the part "
-                         "(choose None for a new body)")
+        elif result is not f and (not result.isValid() or "Invalid" in result.State):
+            # an Intersect whose tool misses the target often lands here, before the volume check below
+            if s.mode == "intersect":
+                error = core.result_check("intersect", s.base_volume, 0.0, s.base_solids, 0,
+                                          noun=s.adapter.NOUN)[1]
             else:
-                w = core.result_warning(s.mode, s.base_volume, _volume(f), noun=s.adapter.NOUN)
-                if w:
-                    warnings.append(w)
+                error = f"FreeCAD cannot build it: {result.getStatusString() or 'invalid parameters'}"
+        elif s.body_type == "sheet":
+            try:
+                faces = result.Shape.Faces if not result.Shape.isNull() else []
+            except Exception:
+                faces = []
+            if not faces:
+                error = "Sheet leaves nothing: the section does not make a surface"
+        elif s.mode in ("unite", "subtract", "intersect"):
+            check = core.result_check(s.mode, s.base_volume, _volume(result), s.base_solids,
+                                      len(_solids(result)), noun=s.adapter.NOUN)
+            if check and check[0] == "error":
+                error = check[1]
+            elif check:
+                warnings.append(check[1])
         if s.notice:
             warnings.insert(0, s.notice)
         warnings += list(s.field_issues.values())
@@ -1695,7 +2319,7 @@ class Controller:
         self._remove_box(s)
         s.stage = outcome
         doc_open = s.doc is not None and s.doc.Name in App.listDocuments()
-        f = s.feature() if doc_open else None
+        f = (s.result() if hasattr(s, "result") else s.feature()) if doc_open else None
         if outcome == "committed" and f is not None:
             # The active Body stays the one the user works in: a New Body is a result, not a change of the
             # work body (making it active left no active Body once its extrude was undone, and FreeCAD then
@@ -1729,7 +2353,9 @@ class Controller:
         self._restore_gate(s)
         result = {"command": s.adapter.name, "edit": s.edit, "outcome": outcome, "mode": s.mode,
                   "document": s.doc.Name if doc_open else None, "body": s.result_body,
-                  "feature": s.feature_name if f is not None else None,
+                  "feature": getattr(s, "result_name", s.feature_name) if f is not None else None,
+                  "tool_feature": s.feature_name if f is not None else None,
+                  "target": getattr(s, "target_name", None), "body_type": getattr(s, "body_type", "solid"),
                   "section": (s.sketch.Name if s.sketch is not None and doc_open else None,
                               list(s.edges) if s.edges is not None else None),
                   "undo": (s.doc.UndoNames[0] if doc_open and s.doc.UndoNames else None),
@@ -1794,17 +2420,20 @@ CONTROLLER = Controller()
 # Part Navigator / graphics window MB3 menu
 # --------------------------------------------------------------------------
 class ContextMenu:
-    """Adds Edit Parameters (through the controller, or the primitives' or Thread's NX dialog) to the MB3 menu of a
+    """Adds Edit Parameters (through the controller, or an NX dialog) to the MB3 menu of a
     feature it can edit."""
 
     def modifyContextMenu(self, recipient):
-        from . import primitive_ui, thread_ui
+        from . import dressup_ui, hole_ui, pattern_ui, primitive_ui, rib_ui, thread_ui
         try:
             sel = Gui.Selection.getSelection()
         except Exception:
             return []
         if len(sel) == 1 and (adapter_for(sel[0]) is not None or primitive_ui.editable(sel[0]) is not None
-                              or thread_ui.editable(sel[0]) is not None) and not CONTROLLER.busy():
+                              or thread_ui.editable(sel[0]) is not None or hole_ui.editable(sel[0]) is not None
+                              or rib_ui.editable(sel[0]) is not None or dressup_ui.editable(sel[0]) is not None
+                              or pattern_ui.editable(sel[0]) is not None
+                              or pattern_ui.mirror_editable(sel[0]) is not None) and not CONTROLLER.busy():
             return [{"insert": "NXStyle_EditParameters", "menuItem": "Std_ToggleVisibility"}]
         return []
 

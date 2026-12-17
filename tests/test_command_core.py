@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""The command controller's decisions: typed lengths and Extrude's Boolean options (no FreeCAD needed)."""
+"""The command controller's decisions: typed lengths, Extrude's and Revolve's Boolean, target body, limits,
+draft, body type and Boolean-on-edit plans (no FreeCAD needed)."""
 
 import os
 import sys
@@ -55,16 +56,22 @@ class ExtrudeBoolean(unittest.TestCase):
         self.assertEqual(cc.infer_boolean("subtract", True, True), "subtract")
 
     def test_plans(self):
-        self.assertEqual(cc.plan_extrude("new_body", True, False), {"feature": "PartDesign::Pad", "body": "sketch"})
-        self.assertEqual(cc.plan_extrude("new_body", True, True), {"feature": "PartDesign::Pad", "body": "new"})
-        self.assertEqual(cc.plan_extrude("new_body", False, False), {"feature": "PartDesign::Pad", "body": "new"})
-        self.assertEqual(cc.plan_extrude("unite", True, True), {"feature": "PartDesign::Pad", "body": "sketch"})
-        self.assertEqual(cc.plan_extrude("subtract", True, True),
-                         {"feature": "PartDesign::Pocket", "body": "sketch"})
+        self.assertEqual(cc.plan_extrude("new_body", True, False),
+                         {"feature": "PartDesign::Pad", "body": "sketch", "common": False, "binder": False,
+                          "target": None, "body_type": "solid"})
+        self.assertEqual(cc.plan_extrude("new_body", True, True)["body"], "new")
+        self.assertEqual(cc.plan_extrude("new_body", True, True)["binder"], True)
+        self.assertEqual(cc.plan_extrude("new_body", False, False)["body"], "new")
+        self.assertEqual(cc.plan_extrude("unite", True, True),
+                         {"feature": "PartDesign::Pad", "body": "sketch", "common": False, "binder": False,
+                          "target": "sketch", "body_type": "solid"})
+        self.assertEqual(cc.plan_extrude("subtract", True, True)["feature"], "PartDesign::Pocket")
+        # Intersect: a Pad tool in a new Body, wrapped into the target by a Boolean (Common)
+        self.assertEqual(cc.plan_extrude("intersect", True, True),
+                         {"feature": "PartDesign::Pad", "body": "new", "common": True, "binder": True,
+                          "target": "sketch", "body_type": "solid"})
 
     def test_refusals_say_why(self):
-        with self.assertRaisesRegex(cc.CommandError, "Intersect"):
-            cc.plan_extrude("intersect", True, True)
         with self.assertRaisesRegex(cc.CommandError, "Body001.*choose None"):
             cc.plan_extrude("unite", True, False, "Body001")
         with self.assertRaisesRegex(cc.CommandError, "not in a Body"):
@@ -74,18 +81,20 @@ class ExtrudeBoolean(unittest.TestCase):
 
     def test_every_boolean_is_planned_or_refused(self):
         """No Boolean falls through to an approximation: each one builds, or names its reason."""
+        self.assertEqual(cc.UNSUPPORTED, {})
         for key, _ in cc.BOOLEANS:
             with self.subTest(key=key):
-                if key in cc.UNSUPPORTED:
-                    with self.assertRaises(cc.CommandError):
-                        cc.plan_extrude(key, True, True)
-                else:
-                    self.assertIn(cc.plan_extrude(key, True, True)["feature"], ("PartDesign::Pad", "PartDesign::Pocket"))
+                self.assertIn(cc.plan_extrude(key, True, True)["feature"],
+                              ("PartDesign::Pad", "PartDesign::Pocket"))
 
     def test_mode_of_existing_features(self):
         self.assertEqual(cc.mode_of("PartDesign::Pocket", True), "subtract")
         self.assertEqual(cc.mode_of("PartDesign::Pad", True), "unite")
         self.assertEqual(cc.mode_of("PartDesign::Pad", False), "new_body")
+        # a Pad whose Body a Boolean (Common) consumes is an Intersect's tool
+        self.assertEqual(cc.mode_of("PartDesign::Pad", False, common=True), "intersect")
+        self.assertEqual(cc.mode_of("PartDesign::Revolution", False, common=True), "intersect")
+        self.assertEqual(cc.mode_of("Part::Extrusion", False), "new_body")
 
     def test_result_warnings(self):
         self.assertIsNone(cc.result_warning("unite", 100.0, 150.0))
@@ -93,28 +102,167 @@ class ExtrudeBoolean(unittest.TestCase):
         self.assertIsNone(cc.result_warning("subtract", 100.0, 80.0))
         self.assertIn("removes nothing", cc.result_warning("subtract", 100.0, 100.0))
         self.assertIsNone(cc.result_warning("new_body", 0.0, 0.0))
+        # Intersect leaving nothing is an error, not a warning; a disjoint Unite likewise
+        kind, text = cc.result_check("intersect", 100.0, 0.0, 1, 0)
+        self.assertEqual(kind, "error")
+        self.assertIn("Intersect leaves nothing", text)
+        self.assertIsNone(cc.result_check("intersect", 100.0, 40.0, 1, 1))
+        self.assertEqual(cc.result_check("unite", 100.0, 150.0, 1, 2)[0], "error")
+        self.assertEqual(cc.result_check("unite", 100.0, 100.0, 1, 1)[0], "warning")
 
     def test_unsupported_options_are_listed(self):
         names = cc.unsupported_summary()
-        for option in ("Intersect", "Offset", "Until Extended"):
+        for option in ("Offset", "Until Extended", "Start limit"):
             self.assertIn(option, names)
-        self.assertTrue(all(status in ("supported", "not supported", "sketch's Body only")
+        for option in ("Intersect", "target body", "Sheet", "Draft from start", "Change the Boolean"):
+            self.assertNotIn(option, names)
+        self.assertTrue(all(status in ("supported", "not supported")
                             for _, status, _ in cc.EXTRUDE_OPTIONS))
         tip = cc.options_tooltip()
         self.assertTrue(all(name in tip for name, _, _ in cc.EXTRUDE_OPTIONS))
-        for word in ("Intersect", "Offset", "Until Extended", "Sheet"):      # the panel's one-line note
+        for word in ("Offset", "Until Extended", "start limit"):             # the panel's one-line note
             self.assertIn(word, cc.SHORT_NOTE)
+        self.assertNotIn("Intersect", cc.SHORT_NOTE)
+        self.assertNotIn("Sheet", cc.SHORT_NOTE)
+
+
+class TargetBody(unittest.TestCase):
+    def test_inferred_target(self):
+        bodies = [("Body", True), ("Body001", True)]
+        self.assertEqual(cc.infer_target(bodies, "Body001"), "Body001")   # the sketch's Body first
+        self.assertEqual(cc.infer_target([("Body", False), ("Body001", True)], "Body"), "Body001")
+        self.assertIsNone(cc.infer_target(bodies, None))                  # several: the user picks
+        self.assertIsNone(cc.infer_target([("Body", False)], "Body"))
+
+    def test_unite_subtract_intersect_in_another_body_use_a_binder(self):
+        for mode, feature, body in (("unite", "PartDesign::Pad", "target"),
+                                    ("subtract", "PartDesign::Pocket", "target"),
+                                    ("intersect", "PartDesign::Pad", "new")):
+            with self.subTest(mode=mode):
+                plan = cc.plan_extrude(mode, True, False, target="Body001", target_solid=True,
+                                       target_label="Body001")
+                self.assertEqual((plan["feature"], plan["body"], plan["binder"], plan["target"]),
+                                 (feature, body, True, "Body001"))
+                self.assertEqual(plan["common"], mode == "intersect")
+
+    def test_target_refusals_say_why(self):
+        with self.assertRaisesRegex(cc.CommandError, "solid in Body001"):
+            cc.plan_extrude("unite", True, True, target="Body001", target_solid=False,
+                            target_label="Body001")
+        with self.assertRaisesRegex(cc.CommandError, "existing target body"):
+            cc.plan_extrude("subtract", True, True, target="new")
+        with self.assertRaisesRegex(cc.CommandError, "cannot be its target"):
+            cc.plan_extrude("new_body", True, True, target="Body001", target_solid=True,
+                            target_label="Body001")
+        with self.assertRaisesRegex(cc.CommandError, "already has a solid"):
+            cc.plan_extrude("new_body", True, True, "Body", target="sketch")
+        # a sketch outside any Body can still combine with a picked target
+        self.assertEqual(cc.plan_extrude("unite", False, False, target="Body001",
+                                         target_solid=True)["body"], "target")
+        with self.assertRaisesRegex(cc.CommandError, "pick a target body"):
+            cc.plan_extrude("unite", False, False)
+
+
+class SheetBody(unittest.TestCase):
+    def test_sheet_plan(self):
+        plan = cc.plan_extrude("new_body", True, True, body_type="sheet")
+        self.assertEqual(plan, {"feature": "Part::Extrusion", "body": "none", "common": False,
+                                "binder": False, "target": None, "body_type": "sheet", "solid": False})
+
+    def test_sheet_refusals_say_why(self):
+        for mode in ("unite", "subtract", "intersect"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(cc.CommandError, "Sheet body with Boolean"):
+                cc.plan_extrude(mode, True, True, body_type="sheet")
+        with self.assertRaisesRegex(cc.CommandError, "Extrude option"):
+            cc.plan_revolve("new_body", True, False, body_type="sheet")
+        with self.assertRaisesRegex(cc.CommandError, "unknown body type"):
+            cc.plan_extrude("new_body", True, False, body_type="wire")
+
+
+class ExtrudeLimits(unittest.TestCase):
+    def test_mapping(self):
+        self.assertEqual(cc.extrude_limits(0, 25),
+                         {"Type": "Length", "Length": 25.0, "Length2": 0.0, "Midplane": False,
+                          "SideType": "One side", "Reversed": False})
+        rev = cc.extrude_limits(-25, 0)
+        self.assertEqual((rev["Length"], rev["Reversed"], rev["SideType"]), (25.0, True, "One side"))
+        two = cc.extrude_limits(-10, 25)
+        self.assertEqual((two["Type"], two["Length"], two["Length2"], two["SideType"], two["Midplane"]),
+                         ("TwoLengths", 25.0, 10.0, "Two sides", False))
+        sym = cc.extrude_limits(-12.5, 12.5)
+        self.assertEqual((sym["Type"], sym["Length"], sym["SideType"], sym["Midplane"]),
+                         ("Length", 25.0, "Symmetric", True))
+        self.assertEqual(cc.extrude_limits(25, 0), cc.extrude_limits(0, 25))   # order does not matter
+
+    def test_refusals_say_why(self):
+        with self.assertRaisesRegex(cc.CommandError, "equal"):
+            cc.extrude_limits(10, 10)
+        for start, end in ((5, 25), (-25, -5)):                    # a start offset, either side
+            with self.subTest(start=start), self.assertRaisesRegex(cc.CommandError, "start limit off"):
+                cc.extrude_limits(start, end)
+
+    def test_read_back_round_trips(self):
+        for start, end in ((0, 25), (-25, 0), (-10, 25), (-12.5, 12.5)):
+            lim = cc.extrude_limits(start, end)
+            shown = cc.extrude_limits_of(lim["Type"], lim["Length"], lim["Length2"], lim["Midplane"],
+                                         lim["Reversed"], lim["SideType"])
+            self.assertEqual(shown, (float(start), float(end)))
+        self.assertEqual(cc.extrude_limits_of("Length", 25, midplane=True), (-12.5, 12.5))
+        self.assertIsNone(cc.extrude_limits_of("ThroughAll", 25))
+        self.assertIsNone(cc.extrude_limits_of("UpToFace", 25))
+
+    def test_draft_range(self):
+        self.assertEqual(cc.validate_draft(5), (5.0, None))
+        self.assertEqual(cc.validate_draft(-89, 89), (-89.0, 89.0))
+        for bad in (90, -120):
+            with self.subTest(bad=bad), self.assertRaisesRegex(cc.CommandError, "outside"):
+                cc.validate_draft(bad)
+        with self.assertRaisesRegex(cc.CommandError, "2nd draft"):
+            cc.validate_draft(0, 95)
+
+
+class BooleanOnEdit(unittest.TestCase):
+    def test_swap_plans(self):
+        plan = cc.swap_plan("PartDesign::Pad", "subtract")
+        self.assertEqual(plan["feature"], "PartDesign::Pocket")
+        self.assertIn("Profile", plan["copy"])
+        self.assertIn("TaperAngle", plan["copy"])
+        self.assertEqual(cc.swap_plan("PartDesign::Pocket", "unite")["feature"], "PartDesign::Pad")
+        self.assertEqual(cc.swap_plan("PartDesign::Revolution", "subtract")["feature"],
+                         "PartDesign::Groove")
+        self.assertEqual(cc.swap_plan("PartDesign::Groove", "unite")["feature"],
+                         "PartDesign::Revolution")
+
+    def test_swap_refusals_say_why(self):
+        for mode in ("new_body", "intersect"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(cc.CommandError, "not offered"):
+                cc.swap_plan("PartDesign::Pad", mode)
+        with self.assertRaisesRegex(cc.CommandError, "already Unite"):
+            cc.swap_plan("PartDesign::Pad", "unite")
+        with self.assertRaisesRegex(cc.CommandError, "target body"):
+            cc.swap_plan("PartDesign::Pad", "subtract", target_change=True)
+        with self.assertRaisesRegex(cc.CommandError, "Intersect"):
+            cc.swap_plan("PartDesign::Pad", "subtract", common=True)
+        with self.assertRaisesRegex(cc.CommandError, "Fillet refers to this feature"):
+            cc.swap_plan("PartDesign::Pad", "subtract", referencing=["Fillet"])
+        with self.assertRaisesRegex(cc.CommandError, "not offered"):
+            cc.swap_plan("PartDesign::Hole", "subtract")
+        with self.assertRaisesRegex(cc.CommandError, "first solid"):
+            cc.swap_plan("PartDesign::Pad", "subtract", has_base=False)
+
 
 
 class RevolveOptions(unittest.TestCase):
     def test_plans(self):
-        self.assertEqual(cc.plan_revolve("new_body", True, False),
-                         {"feature": "PartDesign::Revolution", "body": "sketch"})
-        self.assertEqual(cc.plan_revolve("new_body", True, True), {"feature": "PartDesign::Revolution", "body": "new"})
-        self.assertEqual(cc.plan_revolve("unite", True, True), {"feature": "PartDesign::Revolution", "body": "sketch"})
-        self.assertEqual(cc.plan_revolve("subtract", True, True), {"feature": "PartDesign::Groove", "body": "sketch"})
-        with self.assertRaisesRegex(cc.CommandError, "Intersect"):
-            cc.plan_revolve("intersect", True, True)
+        self.assertEqual(cc.plan_revolve("new_body", True, False)["feature"], "PartDesign::Revolution")
+        self.assertEqual(cc.plan_revolve("new_body", True, False)["body"], "sketch")
+        self.assertEqual(cc.plan_revolve("new_body", True, True)["body"], "new")
+        self.assertEqual(cc.plan_revolve("unite", True, True)["body"], "sketch")
+        self.assertEqual(cc.plan_revolve("subtract", True, True)["feature"], "PartDesign::Groove")
+        # Revolve Intersect falls out of the same tool + Common plan as Extrude
+        plan = cc.plan_revolve("intersect", True, True)
+        self.assertEqual((plan["feature"], plan["body"], plan["common"], plan["target"]),
+                         ("PartDesign::Revolution", "new", True, "sketch"))
         with self.assertRaisesRegex(cc.CommandError, "choose None"):
             cc.plan_revolve("subtract", True, False)
         self.assertEqual(cc.mode_of("PartDesign::Groove", True), "subtract")
@@ -179,8 +327,9 @@ class RevolveOptions(unittest.TestCase):
         tip = cc.options_tooltip(cc.REVOLVE_OPTIONS, "")
         self.assertTrue(all(name in tip for name, _, _ in cc.REVOLVE_OPTIONS))
         self.assertTrue(all(status in ("supported", "not supported") for _, status, _ in cc.REVOLVE_OPTIONS))
-        for word in ("Intersect", "Offset", "Sheet"):
+        for word in ("Offset", "Sheet"):
             self.assertIn(word, cc.REVOLVE_NOTE)
+        self.assertNotIn("Intersect", cc.REVOLVE_NOTE)
 
 
 # The impeller casing sketch (book 3.5.2 / 4.4) reduced to its topology: vertex keys at the curve ends. The casing

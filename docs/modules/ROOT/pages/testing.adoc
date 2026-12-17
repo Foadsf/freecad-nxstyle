@@ -27,7 +27,7 @@ ruff check --select F,E9 .
 
 The unit tests cover the engineering computations, checked against the books' worked examples: the tolerance stack-up (Fischer's pin and ground plate, Drake's MRSS factor, Cogorno's fastener and boundary formulas), ISO 286 limits and fits (against the ISO 286-1 formulas and published values) and ISO 2768, the PMI semantics (ISO 8015 and ASME Y14.5 checks, inspection plan, gauge sizes), the release package manifest and its verification, the clearance classification, the AP242 mapping of the PMI (and the correction of OpenCASCADE's IT grade), sheet metal bend allowance and flat length (Shih's actuator bracket), pin location (Drake ch. 24, Fischer's lever), composite position frames and the pattern evaluation (its fit checked against a brute-force search), measurement capability (Drake's gauge study example, 42.6 %; TUR and ISO 14253-1 acceptance limits), and the title block values and revision block.
 They cover the selection rules too: the scope verdict on occurrence paths (a look-alike sibling outside the work part is refused), collector counts and refusal reasons, the tangent and connected chains, and the select-through choice.
-They cover the command controller's decisions as well (`nxstyle/command_core.py`). Typed lengths are read with their units and the field's decimal separator; `3.175` in a field whose separator is a comma is refused, not guessed. Every Extrude Boolean is either built (None for a new body, Unite, Subtract) or refused with a reason (Intersect), and the Boolean NX would infer is checked.
+They cover the command controller's decisions as well (`nxstyle/command_core.py`). Typed lengths are read with their units and the field's decimal separator; `3.175` in a field whose separator is a comma is refused, not guessed. Every Extrude Boolean is built (None for a new body, Unite, Subtract, Intersect as a tool body with a Common Boolean in the target), and the Boolean NX would infer is checked.
 So are Revolve's: its Boolean, its axis (a vector through the origin is the Body's axis, elsewhere a datum line) and its Start and End angles, refused where FreeCAD cannot revolve them.
 A section's picked curves must close: the impeller casing's three loops do, a loop with a curve missing is open, and the whole casing branches.
 Picked geometry is matched to the sketch shape's edge names, which follow another order.
@@ -166,7 +166,7 @@ Tutorials AA to AC check the composite frame's plan rows and gauges, the evaluat
 Tutorial AE is the acceptance case for the command controller (xref:modeling.adoc#extrude[Extrude]). It does New, Sketch, then Extrude four times through the real UI: None (a new body), Unite, Subtract chosen in the Boolean list, and a separate new body.
 It also checks what must not happen:
 
-* choosing Intersect changes nothing and the dialog gives the reason;
+* choosing Intersect builds the tool body and Common wrapper, and switching back to Unite rebuilds the plain Pad;
 * a Unite that misses the part leaves OK unavailable, and MB2 does not close the dialog;
 * changing the Boolean adds no undo step.
 
