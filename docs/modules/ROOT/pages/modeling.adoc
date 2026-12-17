@@ -415,12 +415,18 @@ Both work command-then-select or select-then-command, and *Edit Parameters* reop
 
 Later features follow a change, including a fillet added to the first sketch afterwards (xref:tutorials/e.adoc[Tutorial E]).
 
-== Expressions
+== Expressions [[expressions]]
 
-kbd:[Ctrl+E] opens the *Expressions* sheet: a FreeCAD spreadsheet named `Expressions`, with names in one column and values in the next.
+kbd:[Ctrl+E] (also *Tools › Expressions*) opens the *Expressions* dialog: the part's expressions listed by name, formula, value and unit/type, edited in place with *OK*/*Apply*/*Cancel* as in NX.
+Search filters the list; renaming an expression rewrites every reference to it.
 A dimension uses a name as `=Expressions.L`.
-Change the value in the sheet and the part follows (xref:tutorials/k.adoc[Tutorial K]).
+Under the dialog the storage is still a FreeCAD spreadsheet named `Expressions` (the dialog's *Settings › Open Spreadsheet* shows the grid), so existing parts and references keep working.
+Change a value and the part follows (xref:tutorials/k.adoc[Tutorial K]).
 
+The dialog also holds NX's neighbours of expressions: *Interpart Expressions* links a name to another open part's expression (the linked part must be saved first; the host refuses links to an unsaved document), *Driven Dimensions* lists the dimensions expressions drive with their p-names, and *Suppression by Expression* drives a feature's suppressed state from a flag expression (1 suppresses, 0 does not).
+Not offered, and named in the dialog: a persistent p-number identity for every parameter (p-names here label the driven dimensions in timeline order), measured/geometric expressions, list expressions, and part families/KF rules.
+
+A circular definition, a unit mismatch, or a name the host refuses is reported in the dialog with the reason before anything is committed; *Cancel* leaves the part unchanged.
 FreeCAD refuses names that are unit symbols: the newton `N` becomes `N_holes`, for example.
 
 == Materials and mass

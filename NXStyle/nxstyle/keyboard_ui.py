@@ -107,7 +107,7 @@ class KeyboardAccess(QtCore.QObject):
         dock.window().activateWindow()
 
         def enter():
-            widgets = dock.findChildren(QtWidgets.QTreeWidget) if name == "Model" else []
+            widgets = dock.findChildren(QtWidgets.QTreeWidget) if name in ("Model", "NXPartNavigator") else []
             widgets += self.dock_controls(dock)
             for widget in widgets:
                 if widget.isVisible() and widget.isEnabled() and widget.focusPolicy() & Qt.TabFocus:
@@ -515,7 +515,9 @@ def select_geometry(_access):
 COMMANDS = {
     "NXStyle_CommandFinder": AccessCommand("Command Finder", lambda a: a.focus_finder()),
     "NXStyle_FocusRibbon": AccessCommand("Focus Ribbon", lambda a: a.focus_ribbon()),
-    "NXStyle_FocusNavigator": AccessCommand("Focus Part Navigator", lambda a: a.focus_dock("Model")),
+    "NXStyle_FocusNavigator": AccessCommand("Focus Part Navigator",
+        lambda a: a.focus_dock("NXPartNavigator" if a.shell.mw.findChild(
+            QtWidgets.QDockWidget, "NXPartNavigator") is not None else "Model")),
     "NXStyle_FocusTasks": AccessCommand("Focus Task Panel", lambda a: a.focus_dock("Tasks")),
     "NXStyle_FocusView": AccessCommand("Focus Graphics View", lambda a: a.focus_view(), True),
     "NXStyle_FocusResourceBar": AccessCommand("Focus Resource Bar", lambda a: a.focus_bar(a.shell.resource_bar)),

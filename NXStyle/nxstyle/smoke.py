@@ -2348,6 +2348,13 @@ class Smoke:
 
     def s_expressions(self):
         Gui.runCommand("NXStyle_Expressions")
+        from . import expressions_ui
+        panel = expressions_ui.current()
+        self.check("Expressions dialog (Ctrl+E) opens over the sheet",
+                   panel is not None and panel.open,
+                   type(panel).__name__ if panel else None)
+        if panel is not None:
+            panel.cancel()
 
     def s_final(self):
         self.info["Strata PanelVisible at the end"] = App.ParamGet(
@@ -2369,7 +2376,7 @@ class Smoke:
         self.check("Strata's own toolbar stays hidden (no fight with NXStyle)", shown == 0,
                    f"seen visible in {shown} of 30 samples over 3 s")
         doc = App.ActiveDocument
-        self.check("Expressions sheet (Ctrl+E)", doc is not None and doc.getObject("Expressions") is not None)
+        self.check("Expressions sheet behind the dialog (Ctrl+E)", doc is not None and doc.getObject("Expressions") is not None)
         self.check("back to Modeling", self.shell.ribbon.tab_names() == expected_tabs(),
                    self.shell.ribbon.tab_names())
         self.shell.ribbon.select("Application")

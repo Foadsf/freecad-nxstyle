@@ -79,6 +79,7 @@ DEFAULTS = {
     "laser_cut": "lcinterlocking",     # Laser Cut: the "lcinterlocking" add-on (bundled), or "none"
     "dfm": "dfm",                      # Molded Part Validation: the "dfm" add-on (bundled; needs OCP), or "none"
     "nxt": False,                      # the FreeCAD-Nxt add-on (model panel, Property Inspector), trial: off by default
+    "part_navigator": True,            # NXStyle's own Part Navigator; false = FreeCAD's tree renamed (with --nxt, Nxt's panel is the Part Navigator either way)
     "manufacturing": "carbon",         # manufacturing ERP/MES/quality: "carbon" (a Carbon server), or "none"
     "carbon": {                        # The Carbon connection; PLM › Manufacturing Connection sets it, never the API key.
         "url": "",                     # url: https://app.carbon.ms (Carbon Cloud) or your own server.

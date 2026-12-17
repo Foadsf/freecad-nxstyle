@@ -2,7 +2,17 @@
 :description: Recent additions: selected sections, Extrude and Revolve command boxes, primitives, precise sketching and parametric STEP exchange.
 
 The recent work focuses on the path from a sketch to an editable part, and on carrying more of that intent through STEP.
-This page highlights the additions through 27 October 2026; the {repo}/commits/main/[commit history] has the full record.
+This page highlights the additions through December 2026; the {repo}/commits/main/[commit history] has the full record.
+
+== Expressions dialog and NXStyle's own Part Navigator
+
+kbd:[Ctrl+E] opens the *Expressions* dialog: name, formula, value and unit/type, edited in place with search, interpart links to saved parts, driven dimensions with p-names, and suppression by expression.
+The storage is still the spreadsheet named `Expressions`, so `=Expressions.name` keeps working.
+
+The *Part Navigator* is now NX-Style's own: the Body history with Name/Type/Status, a rollback bar, *Dependencies* and *Details* panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*.
+FreeCAD's tree stays beside it as the *FreeCAD Tree* tab.
+
+xref:modeling.adoc#expressions[Read about expressions] and xref:user-interface.adoc#resource-bar-and-navigators[the navigators].
 
 == Extrude and Revolve from picked curves
 
