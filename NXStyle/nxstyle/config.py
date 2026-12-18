@@ -69,6 +69,18 @@ DEFAULTS = {
         "horizontal_vertical": True, "parallel": True, "perpendicular": True,
         "equal": True, "symmetric": True,
     },
+    # NX Drafting Preferences / customer defaults (Drafting tab > Drafting Preferences
+    # writes these; a sheet can override them for itself). standard: ISO/ASME/JIS/DIN;
+    # projection follows the standard unless set; arrow_style: filled/open/tick/dot/none.
+    "drafting": {
+        "standard": "ISO",
+        "projection": "First angle",
+        "decimals": 2,
+        "tolerance_type": "none",
+        "text_height": 3.5,
+        "arrow_style": "filled",
+        "arrow_size": 3.5,
+    },
     "nx_shortcuts": True,              # bind the NX keys (see Keyboard shortcuts); false keeps FreeCAD's
     # preferences the launcher copies from your normal FreeCAD at every start, which it only reads: "navigation"
     # (style, orbit style, zoom; the NX-Style settings navigation, zoom_at_cursor and invert_wheel_zoom you set

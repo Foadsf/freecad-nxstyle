@@ -3,20 +3,23 @@
   "title": "Drafting",
   "workbench": "TechDrawWorkbench",
   "preload": [],
-  "essential": ["TechDraw_PageDefault", "TechDraw_View", "NXStyle_ProjectedView", "TechDraw_SectionView"],
+  "essential": ["TechDraw_PageDefault", "TechDraw_View", "NXStyle_ProjectedView", "TechDraw_SectionView", "NXStyle_RapidDimension"],
   "tabs": [
     {"name": "Home", "groups": [
       {"name": "Drawing", "items": [
         {"cmd": "TechDraw_PageDefault", "label": "New Sheet", "size": "large"},
         {"cmd": "TechDraw_PageTemplate", "label": "Sheet from Template"},
         {"cmd": "NXStyle_PopulateTitleBlock", "label": "Populate Title Block", "size": "large"},
-        {"cmd": "TechDraw_RedrawPage", "label": "Update Views"}
+        {"cmd": "TechDraw_RedrawPage", "label": "Update Views"},
+        {"cmd": "NXStyle_DraftingPreferences", "label": "Drafting Preferences"}
       ]},
       {"name": "View", "items": [
         {"cmd": "TechDraw_View", "label": "Base View", "size": "large"},
         {"cmd": "NXStyle_ProjectedView", "label": "Projected View", "size": "large"},
         {"cmd": "TechDraw_ProjectionGroup", "label": "Projection Group"},
         {"cmd": "TechDraw_SectionView", "label": "Section View"},
+        {"cmd": "NXStyle_AuxiliaryView", "label": "Auxiliary View"},
+        {"cmd": "NXStyle_RevolvedView", "label": "Revolved Section"},
         {"cmd": "TechDraw_ComplexSection", "label": "Stepped Section"},
         {"cmd": "TechDraw_DetailView", "label": "Detail View"},
         {"cmd": "TechDraw_BrokenView", "label": "Broken View"},
@@ -25,13 +28,17 @@
         {"cmd": "TechDraw_Symbol", "label": "Symbol"}
       ]},
       {"name": "Dimension", "items": [
-        {"cmd": ["TechDraw_Dimension", "TechDraw_LengthDimension"], "label": "Rapid Dimension", "size": "large"},
-        {"cmd": "TechDraw_LengthDimension", "label": "Linear"},
-        {"cmd": "TechDraw_HorizontalDimension", "label": "Horizontal"},
-        {"cmd": "TechDraw_VerticalDimension", "label": "Vertical"},
-        {"cmd": "TechDraw_RadiusDimension", "label": "Radial"},
-        {"cmd": "TechDraw_DiameterDimension", "label": "Diameter"},
-        {"cmd": "TechDraw_AngleDimension", "label": "Angular"}
+        {"cmd": "NXStyle_RapidDimension", "label": "Rapid Dimension", "size": "large"},
+        {"cmd": "NXStyle_LinearDimension", "label": "Linear"},
+        {"cmd": "NXStyle_HorizontalDimension", "label": "Horizontal"},
+        {"cmd": "NXStyle_VerticalDimension", "label": "Vertical"},
+        {"cmd": "NXStyle_AngularDimension", "label": "Angular"},
+        {"cmd": "NXStyle_RadialDimension", "label": "Radial"},
+        {"cmd": "NXStyle_DiameterDimension", "label": "Diameter"},
+        {"cmd": "NXStyle_ChamferDimension", "label": "Chamfer"},
+        {"cmd": "NXStyle_OrdinateDimension", "label": "Ordinate"},
+        {"cmd": "NXStyle_BaselineDimension", "label": "Baseline"},
+        {"cmd": "NXStyle_ChainDimension", "label": "Chain"}
       ]},
       {"name": "Annotation", "items": [
         {"cmd": "NXStyle_DraftingNote", "label": "Note", "size": "large"},
@@ -42,7 +49,10 @@
         {"cmd": "TechDraw_SurfaceFinishSymbols", "label": "Surface Finish"},
         {"cmd": "NXStyle_FeatureControlFrame", "label": "Feature Control Frame", "size": "large"},
         {"cmd": "NXStyle_DatumFeatureSymbol", "label": "Datum Feature Symbol"},
-        {"cmd": "NXStyle_InheritPMI", "label": "Inherit PMI", "size": "large"}
+        {"cmd": "NXStyle_InheritPMI", "label": "Inherit PMI", "size": "large"},
+        {"cmd": "NXStyle_PartsList", "label": "Parts List", "size": "large"},
+        {"cmd": "NXStyle_HoleCallout", "label": "Hole Callout"},
+        {"cmd": "NXStyle_UpdateCallouts", "label": "Update Callouts"}
       ]},
       {"name": "Centerline and Hatch", "items": [
         {"cmd": ["TechDraw_ExtensionCircleCenterLines", "TechDraw_FaceCenterLine"], "label": "Center Mark", "size": "large"},

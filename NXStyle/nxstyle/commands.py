@@ -1069,6 +1069,7 @@ def register(apps):
     table.update(dressup_ui.COMMANDS)
     table.update(pattern_ui.COMMANDS)
     table.update(drafting_ui.COMMANDS)
+    drafting_ui._dim_ui.install_balloon_observer()
     table.update(primitive_ui.COMMANDS)
     table.update(thread_ui.COMMANDS)
     table.update(move_ui.COMMANDS)

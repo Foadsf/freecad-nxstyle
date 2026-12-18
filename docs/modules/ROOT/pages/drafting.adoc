@@ -61,6 +61,8 @@ xref:tutorials/ac.adoc[Tutorial AC] fills the guide bush's sheet after its two r
 | Projection Group | FreeCAD's own projected views: a group made from the part, with its own anchor view.
 | Section View | Select the base view, click *Section View*, pick the direction in the dialog, *MB2*. The new view lands on the base view; move it afterwards.
 | Detail View | *Detail View* magnifies an area of a selected view.
+| Auxiliary View | Select the inclined edge in a view, click *Auxiliary View*, *MB2*. The view looks normal to the edge: the edge at true length, its face in true shape, at the parent scale. It stays where placed when the parent is dragged.
+| Revolved Section | Select the hole or shaft wall edge (parallel to the axis) in a view, click *Revolved Section*, *MB2*. The section plane contains the axis, recovered from the cylindrical face. The host cut is planar: a feature off the section plane is cut where the plane meets it, not revolved from its own angular position.
 |===
 
 *MB2* presses OK in the open drawing dialog, as in the graphics window; MB2 drag still pans the sheet.
@@ -70,18 +72,49 @@ Hidden lines (*Hard Hidden*), line widths and smooth edges (*Smooth Visible*) ar
 
 == Dimensions
 
-The Dimension group has Rapid Dimension, Linear, Horizontal, Vertical, Radial, Diameter and Angular.
+The Dimension group has Rapid Dimension, Linear, Horizontal, Vertical, Angular, Radial, Diameter, Chamfer, Ordinate, Baseline and Chain.
+Select the vertices or edges in a view first, then the command: NX-Style's dimension dialog asks for the method, tolerance type and values, decimals, prefix and suffix, and the presentation.
+Select a dimension and click *Rapid Dimension* to edit it in the same dialog.
+Each command is one undo step.
 
-* TechDraw dimensions attach to vertices, edges and circles.
-  To dimension to a hole's centre, add a *cosmetic vertex* there first; NX snaps to arc centres.
-* A basic dimension is the dimension's *Theoretical Exact* property; it draws the box.
-* Tolerances and a count such as `4X` go in the dimension's properties.
-* Decimals are the dimension's *Format Spec* (`%.2f` for two).
+* An arc or circle pick snaps to its centre for point methods, as in NX; no cosmetic vertex is needed.
+  The centre dimension attaches to the view's centre geometry and follows model edits.
+  Radial and Diameter take the arc itself.
+* Rapid Dimension infers the method from the picks: one circle is a diameter, two points linear, two edges (or three points) angular.
+* Tolerance types are None, Symmetric (±), Bilateral (+/−, rendered stacked) and Limit.
+  Limit stores the host tolerances and the limit values; the host renders bilateral tolerances, not a stacked max-over-min limit display.
+* Presentation is Driving (plain), Reference (parenthesised) or Basic (the theoretical-exact box; a basic dimension carries no tolerance).
+* A chamfer dimension measures the longer leg and states the angle in the suffix, as in `10.00 x 45°`.
+* Ordinate, Baseline and Chain make a set from a datum origin: select the origin first, then the points.
+  Members are associative dimensions; delete or edit a member without dissolving the set.
+  An ordinate member still draws its dimension line and arrows; ordinate text without a line is not offered.
+* Decimals are stored in the dimension's *Format Spec* and reopen in the dialog; rendered decimals follow the host Units preference.
 * Arrows out (NX's *Arrow Out*) is the dimension's *FlipArrowheads* property.
-* The drafting standard (ISO, ASME) is in *Preferences › TechDraw › Dimensions › Standard and Style*. Set *ASME Inlined* for ANSI's horizontal text.
 
-TechDraw has no *Feature Parameters*: it cannot bring a feature's sketch dimensions onto a view.
-Its dimensions are reference dimensions measured from the view; they follow the model but do not drive it.
+TechDraw has no *Feature Parameters*: it cannot bring a feature's sketch dimensions onto a view, and its dimensions cannot drive the model.
+They are reference dimensions measured from the view; they follow the model but do not drive it.
+The dialog's Driving choice is therefore the unparenthesised presentation, named as such in the dialog, not a model-driving dimension.
+Arc length and thickness dimensions are not offered: no host dimension type measures them associatively.
+
+== Parts list and balloons
+
+*Home › Annotation › Parts List* puts the parts list table on the sheet, generated from the assembly components: item, quantity (every occurrence of the same part counts), part name, material and note.
+A balloon is placed for each component occurrence, numbered from the parts list rows.
+Reorder the rows in the dialog to renumber; the table and the balloons renumber together.
+Clicking a balloon highlights its component and names its row.
+The table is a spreadsheet shown on the sheet, so its cells stay editable; regenerate the list after components are added (new components get no balloon until then).
+
+== Hole callouts
+
+*Home › Annotation › Hole Callout* writes a callout from a Hole feature: diameter, depth and thread spec (for example `Ø6.00 ↧8.00`, `4X Ø6.00 THRU`, or a counterbore on a second line), with a leader to the selected view edge.
+The live diameter rides in the note's caption, which follows hole edits by itself; the callout text itself cannot carry an expression on this host, so *Update Callouts* regenerates it from the Hole features.
+
+== Drafting Preferences
+
+*Home › Drawing › Drafting Preferences* is NX's customer defaults: drafting standard (ISO, ASME, JIS, DIN), projection angle, dimension defaults (decimals, tolerance type), text height and arrow style and size.
+Save them as customer defaults for this profile (`nxstyle.json`: `drafting`), or as an override for this sheet only; a sheet override wins for that sheet and sets its projection.
+Defaults apply to new dimensions, balloons and callouts.
+JIS and DIN have no separate host dimension style; they use the ISO style, named in the dialog rather than pretended.
 
 == GD&T
 
