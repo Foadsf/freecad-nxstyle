@@ -43,15 +43,15 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Mirror Feature: select the feature first, then the command.
 * Patterns are separate buttons (Pattern Feature for linear, Circular Pattern, Multi-Transform); NX's negative pitch is spacing with *Reverse*; Direction 2 is a tick box.
 * Design changes reopen the feature's dialog (*Edit Parameters*) rather than editing a dimension shown on the model.
-* The Part Navigator is NX-Style's own: timeline with Name/Type/Status, rollback bar, Dependencies and Details panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*. FreeCAD's tree stays as the *FreeCAD Tree* tab. There is no Assembly or Constraint Navigator, reference set, arrangement or lightweight representation. Unsuppressing a child does not bring its parent back.
+* The Part Navigator is NX-Style's own: timeline with Name/Type/Status, rollback bar, Dependencies and Details panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*. FreeCAD's tree stays as the *FreeCAD Tree* tab. The Assembly and Constraint Navigators are NX-Style's own (quantity, computed DOF, constraint status with reasons); there is no reference set, arrangement or lightweight representation. Unsuppressing a child does not bring its parent back.
 * Expressions have NX's dialog (kbd:[Ctrl+E]: name, formula, value, unit/type; interpart links to saved parts; suppression by expression), over a spreadsheet named `Expressions`; a dimension uses `=Expressions.name`. Names that are unit symbols (`N`, the newton) are refused. P-names label the driven dimensions in timeline order; there is no persistent p-number for every parameter, and no measured, list, part-family or KF expressions.
 * Assign Material applies at once and closes with *Close*; FreeCAD 1.1 gives the body the material's colour.
 
 == Assemblies
 
-* One FreeCAD joint can do the work of two NX constraints (Touch Align plus an axis).
-* No *Show Degrees of Freedom*; drag the part to see what moves.
-* New Explosion moves parts by dragging a 3D handle only.
+* One FreeCAD joint can do the work of two NX constraints (Touch/Align plus an axis). Touch/Align removes the normal separation only; add Parallel for the tilts. Concentric seats the faces; Align Axes plus Touch/Align (Fit) leaves the axial position to you.
+* Degrees of freedom are computed from the constraint graph (the solver exposes none) and shown per component in the Assembly Navigator; constraint status is measured from the placements, because the solver reports success even when it drops a constraint.
+* Exploded View has a distance field and tracelines and is saved in the assembly; on a drawing it is a saved shape, not a live explosion. Arrangements, reference sets and lightweight loading are not offered.
 * The parts list is a spreadsheet (Bill of Materials), not a table on the drawing.
 * NX names a new assembly in the New dialog, FreeCAD at the first save.
 

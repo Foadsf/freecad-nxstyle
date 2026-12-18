@@ -246,7 +246,7 @@ class Reorder(unittest.TestCase):
                          ["Sketch", "Pad", "Sketch2", "Boss"])
 
     def test_not_offered_named(self):
-        self.assertIn("Assembly / Constraint Navigator", nc.not_offered_note())
+        self.assertNotIn("Assembly / Constraint Navigator", nc.not_offered_note())  # tranche 6 built it
 
 
 if __name__ == "__main__":

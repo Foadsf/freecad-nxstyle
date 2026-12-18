@@ -224,7 +224,9 @@ class Harness(unittest.TestCase):
 
     def test_not_offered_named(self):
         note = self.nav.findChild(QtWidgets.QLabel, "nxNavNotOffered")
-        self.assertIn("Assembly / Constraint Navigator", note.text())
+        # tranche 6 built the Assembly/Constraint Navigators: no longer not-offered
+        self.assertNotIn("Assembly / Constraint Navigator", note.text())
+        self.assertIn("Reference sets", note.text())
 
 
 if __name__ == "__main__":
