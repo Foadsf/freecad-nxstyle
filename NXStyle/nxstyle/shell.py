@@ -4,7 +4,7 @@
 Layout (top to bottom, left to right), following the NX textbooks:
     ribbon row     File button, Quick Access Toolbar, tabs, Command Finder
     ribbon page    groups of large / small buttons
-    top border bar Menu button, Type Filter, Selection Scope, selection tools
+    top border bar Menu button, Type Filter, Selection Scope, Curve/Face Rule, Snap Point, tools
     resource bar   vertical strip on the left: Part Navigator, History, ...
     graphics area  FreeCAD 3D view with NX colours and mouse behaviour
     status bar     cue line on the left
@@ -23,7 +23,7 @@ from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,
                      provide_actions, resolve, spec_commands, spec_groups, sub_actions)
-from .selection_filter import CurveRule, ScopeFilter, TypeFilter
+from .selection_filter import CurveRule, FaceRule, ScopeFilter, SnapPoint, TypeFilter
 
 OUR_TOOLBARS = {"NXRibbonBar", "NXTopBorderBar", "NXResourceBar"}
 GLOBAL_TOOLBARS = {"File", "Edit", "Clipboard", "Workbench", "Macro", "View", "Individual views",
@@ -551,6 +551,10 @@ class Shell(QtCore.QObject):
         tb.addWidget(self.scope_filter)
         self.curve_rule = CurveRule(tb)
         tb.addWidget(self.curve_rule)
+        self.face_rule = FaceRule(tb)
+        tb.addWidget(self.face_rule)
+        self.snap_point = SnapPoint(tb)
+        tb.addWidget(self.snap_point)
         tb.addSeparator()
         known = known_commands()
         for name, label in BORDER_TOOLS:
@@ -762,6 +766,11 @@ class Shell(QtCore.QObject):
 
     # ------------------------------------------------------------ cue line
     def _build_cue_line(self):
+        # General selection honours the Face/Curve Rule (one pick takes the rule's set)
+        try:
+            selection_filter.manager().start_intent_observer()
+        except Exception as e:
+            App.Console.PrintWarning(f"NXStyle selection intent observer: {e}\n")
         self.cue = QtWidgets.QLabel(CUE_IDLE)
         self.cue.setObjectName("NXCueLine")
         self.cue.setStyleSheet(f"QLabel#NXCueLine {{ color: {theme.color('accent')}; padding-left: 6px; }}")
@@ -957,6 +966,11 @@ class Shell(QtCore.QObject):
         except Exception as e:
             App.Console.PrintWarning(f"NXStyle selection: {e}\n")
         text = CUE_SKETCH if sketch else CUE_DIALOG if dialog else CUE_IDLE
+        command_cue = gates.cue_text()
+        if command_cue:
+            # The open command's own step ("Select edge to blend (2 selected …)"),
+            # following its collectors as they fill.
+            text = command_cue
         refused = gates.recent_rejection()
         if commands.immediate_hide.active:
             text = CUE_IMMEDIATE_HIDE

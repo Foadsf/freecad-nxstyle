@@ -380,8 +380,43 @@ class PartNavigator(QtWidgets.QWidget):
             return
         name = self._selected_name()
         if name and not name.startswith(ROLLBACK):
+            refusal = self._selection_refusal(name)
+            if refusal:
+                # The Type Filter (or the collecting command) refuses this row too, as
+                # it refuses the same pick in the graphics window: say why on the cue
+                # line and put the tree back on what is actually selected.
+                self.status.setText(refusal)
+                self._sync_selection()
+                if self._selected_name() == name:
+                    self._syncing = True
+                    try:
+                        self.tree.clearSelection()
+                        self.tree.setCurrentItem(None)
+                    finally:
+                        self._syncing = False
+                self._fill_panels()
+                return
             self.adapter.select(self.doc, name)
         self._fill_panels()
+
+    def _selection_refusal(self, name):
+        """Why selecting navigator row name is refused (Type Filter / scope / the open
+        command's collector), or ''. Only the real host adapter is judged; the fake
+        adapter in the Qt tests has no selection gate behind it."""
+        if not isinstance(self.adapter, _HostAdapter):
+            return ""
+        try:
+            from . import selection_filter as sf
+            m = sf.manager()
+            if not m.needed():
+                return ""
+            ok, reason, pick = m.verdict(self.doc.Name, name, "")
+            if ok:
+                return ""
+            m.note_rejection(pick, reason)
+            return f"Cannot select {pick.label}: {reason}"
+        except Exception:
+            return ""
 
     def _host_selection_changed(self):
         QtCore.QTimer.singleShot(0, self._sync_selection)
@@ -445,6 +480,10 @@ class PartNavigator(QtWidgets.QWidget):
     def _dep_double_clicked(self, item, _col=0):
         name = item.data(0, Qt.UserRole)
         if name and self.doc is not None:
+            refusal = self._selection_refusal(name)
+            if refusal:
+                self.status.setText(refusal)
+                return
             self.adapter.select(self.doc, name)
             if name in self._items:
                 self.tree.setCurrentItem(self._items[name])

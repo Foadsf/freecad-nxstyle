@@ -103,8 +103,9 @@ image::ui-studio-results.png[Command Finder with two-line results and shortcuts,
 == Top Border Bar
 
 * *Menu* opens every FreeCAD menu (File, Edit, View, Tools, Macro, Windows, Help and the workbench's own).
-* The *Type Filter* (No Selection Filter, Curve, Datums, Edge, Face, Feature, Point, Sketch, Solid Body) restricts what you can pick in the graphics window, as in NX.
+* The *Type Filter* is a dropdown checklist (Curve, Datums, Edge, Face, Feature, Point, Sketch, Solid Body): kinds combine, and it restricts what you can pick in the graphics window and the Part Navigator, as in NX.
 * The *Selection Scope* (Entire Assembly, Within Work Part and Components, Within Work Part Only) limits picks to the work part. See xref:selection.adoc[].
+* The *Curve Rule* and *Face Rule* say what one picked curve or face adds (Tangent Curves, Boss Faces, Blend Faces …), remembered per command; the *Snap Point* says what a point pick snaps to. See xref:selection.adoc[].
 * *Previous Selection*, *Next Selection*, *Rectangle* selection, *Select All*, *Find in Navigator* and *Deselect All*.
 
 == Resource Bar and navigators [[resource-bar-and-navigators]]
@@ -143,7 +144,7 @@ image::ui-radial-menu.png[Radial menu with Fit, Snap View, Trimetric, Isometric 
 
 == Cue line
 
-The bottom-left of the window tells you what the current tool expects, like NX's cue line: for example "Sketch: choose a curve or constraint tool, or select curves. Ctrl+Q = Finish Sketch".
+The bottom-left of the window tells you what the current tool expects, like NX's cue line: the open command's active step ("Select edge to blend (2 selected — select more, or OK)"), or "Sketch: choose a curve or constraint tool, or select curves. Ctrl+Q = Finish Sketch".
 When a pick is refused it says why, in red (xref:selection.adoc#_why_a_pick_is_refused[]).
 
 == Show and Hide

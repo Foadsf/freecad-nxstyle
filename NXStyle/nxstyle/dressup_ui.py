@@ -287,8 +287,9 @@ class DraftPanel(_DressupPanel):
 
     def collectors(self):
         return [
-            CollectorSpec("faces", "Select Face", ["face"], minimum=1,
-                          hint="The faces to draft"),
+            CollectorSpec("faces", "Select Face", ["face"], minimum=1, rule="face",
+                          hint="The faces to draft. Face Rule: Tangent/Boss/Pocket/Blend "
+                               "Faces add the whole set from one pick"),
             CollectorSpec("neutral", "Select Neutral Plane", ["face", "datum"],
                           minimum=1, maximum=1,
                           hint="A planar face or datum plane the draft is measured from"),
@@ -331,8 +332,9 @@ class ShellPanel(_DressupPanel):
     MAIN = "faces"
 
     def collectors(self):
-        return [CollectorSpec("faces", "Select Face", ["face"], minimum=1,
-                              hint="The faces to remove (the shell's openings)")]
+        return [CollectorSpec("faces", "Select Face", ["face"], minimum=1, rule="face",
+                              hint="The faces to remove (the shell's openings). Face Rule: "
+                                   "Tangent/Boss/Pocket/Blend Faces add the whole set")]
 
     def build_form(self, dlg):
         section = dlg.add_section("Faces to Remove")

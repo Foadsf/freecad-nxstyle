@@ -13,7 +13,8 @@ navigation style (MB1 select, wheel zoom, MB3 click context menu).
     hold MB3                    radial menu (view, or object under cursor)
     rest the pointer, MB1 click QuickPick (NX 2212): the cursor shows three dots over overlapping
                                 objects; the click opens the list of everything under it
-    hold MB1 still              QuickPick too
+    hold MB1 still              QuickPick too, in sketch edit as well (not while a sketch
+                                tool is placing geometry: MB1 belongs to the tool then)
     MB1 click                   selects through what the selection filter refuses
 
 An MB1 press is held back until the button is released, the mouse moves or the hold time passes, and
@@ -386,14 +387,18 @@ class NxMouse(QtCore.QObject):
 
     # ------------------------------------------------------------ MB1: QuickPick
     def _defer_lmb(self, ev):
-        """Hold an MB1 press back (for QuickPick and select-through)? Not in sketches, dialogs that edit
-        an object in the view (draggers), with a modifier or with QuickPick switched off."""
+        """Hold an MB1 press back (for QuickPick and select-through)? Not with a modifier,
+        QuickPick switched off, an object being edited in the view (a dragger), or a sketch
+        tool running (its MB1 clicks place geometry). Sketch edit itself defers, as NX's
+        QuickPick works there: overlapping sketch elements list like solid geometry."""
         if self.cfg.get("quickpick_hold_ms", 500) <= 0 or ev.modifiers() != Qt.NoModifier or self.mode:
             return False
         try:
             gdoc = Gui.ActiveDocument
-            if gdoc is None or gdoc.getInEdit() is not None:
+            if gdoc is None:
                 return False
+            if gdoc.getInEdit() is not None:
+                return in_sketch_edit() and not self.sketch_tool_active()
         except Exception:
             return False
         return True

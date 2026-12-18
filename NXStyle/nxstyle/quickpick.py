@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """NX QuickPick: hold MB1 still over overlapping geometry and pick from the list of everything under the
 cursor, nearest first. Each row names the element and the occurrence it belongs to, so two links to the
-same part are told apart; a row the selection filter or the command refuses is greyed with the reason."""
+same part are told apart; a row the selection filter or the command refuses is greyed with the reason.
+In sketch edit the rows name the sketch elements (Line 3, Arc 2 (construction), Point of
+Circle 1) alongside whatever solid geometry lies under them, as NX's QuickPick does there."""
 
 import FreeCAD as App
 import FreeCADGui as Gui
@@ -36,7 +38,7 @@ class QuickPick(QtWidgets.QMenu):
         self.addSeparator()
         self.row_actions = []
         for i, r in enumerate(rows):
-            text = r["label"] if r["ok"] else f"{r['label']}   (refused)"
+            text = r["label"] if r["ok"] else f"{r['label']}   (refused: {r['reason']})"
             act = self.addAction(text)
             act.setData(i)
             act.setEnabled(bool(r["ok"]))
@@ -66,7 +68,17 @@ class QuickPick(QtWidgets.QMenu):
             return False
         self.chosen = r
         self.hide()
-        return sf.select_row(r)
+        # In sketch edit a plain pick replaces the selection (the sketch task dialog
+        # being open must not turn the choice into an addition); a collecting dialog
+        # keeps collecting.
+        clear = None
+        try:
+            edited = Gui.ActiveDocument.getInEdit() if Gui.ActiveDocument else None
+            if edited is not None and edited.Object.isDerivedFrom("Sketcher::SketchObject"):
+                clear = True
+        except Exception:
+            pass
+        return sf.select_row(r, clear=clear)
 
 
 def open_at(view, xy, global_pos=None):

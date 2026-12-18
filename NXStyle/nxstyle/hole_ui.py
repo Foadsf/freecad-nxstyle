@@ -17,7 +17,7 @@ FreeCAD refuses is named in the status line instead of being silently dropped.
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import hole_core as core, selection_filter as sf
+from . import hole_core as core, selection_core, selection_filter as sf
 from .block_ui import (AngleField, BlockDialog, DirectionBlock, LengthField, LimitsBlock,
                        SelectionBlock)
 from .qt import QtCore, QtWidgets, dialog_button, esc_cancels
@@ -122,7 +122,8 @@ class HolePanel:
         self.placement = SelectionBlock("placement", "Specify Point", minimum=1)
         self.placement.setToolTip(
             "Hole centres are the sketch's circles/arcs; dimension them in the sketch "
-            "(NX places points with location dimensions — see Not offered)")
+            "(NX places points with location dimensions — see Not offered). Snap Point "
+            "does not move a centre: there is no graphics point pick in this dialog")
         section.add_widget(self.placement)
 
         section = dlg.add_section("Dimensions")
@@ -372,9 +373,22 @@ class HolePanel:
                 button.setEnabled(self.error is None)
                 button.setToolTip(self.error or "")
 
+    def cue_text(self):
+        if not self.open:
+            return ""
+        centres = centres_of(self.sketch) if self.sketch is not None else []
+        if not centres:
+            return selection_core.cue_for("Hole", "placement", 0, 1)
+        if self.error:
+            return selection_core.cue_for("Hole", "placement", len(centres), 1,
+                                          error=self.error)
+        return selection_core.cue_for("Hole", "placement", len(centres), 1, ready=True)
+
     # ------------------------------------------------------------ life cycle
     def begin(self):
         self.open = True
+        sf.manager().activate_command("Hole")
+        sf.manager().push_cue(self.cue_text)
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
@@ -487,6 +501,8 @@ class HolePanel:
             except Exception as e:
                 note = (note + "; " if note else "") + f"abort failed: {e}"
         self.open = False
+        sf.manager().pop_cue(self.cue_text)
+        sf.manager().deactivate_command("Hole")
         if self.timer is not None:
             self.timer.stop()
         if self.esc is not None:
