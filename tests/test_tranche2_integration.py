@@ -10,7 +10,9 @@ These fail on the tranche 0+1 tree, where none of this wiring exists.
 """
 
 import json
+import os
 import pathlib
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -84,9 +86,12 @@ class CommandWiring(unittest.TestCase):
         self.assertLess(pattern, mirror)
 
     def test_modelling_commands_are_repeatable(self):
+        # tranche 9: F4 repeats generally; the policy lives in customize_core.repeatable
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "NXStyle"))
+        from nxstyle import customize_core
         for name in ("Chamfer", "Draft", "Shell", "Rib", "PatternFeature",
                      "PatternCircular", "MirrorFeature"):
-            self.assertIn(f'"{name}"', self.source.split("REPEATABLE_NXSTYLE")[1].split("))")[0])
+            self.assertTrue(customize_core.repeatable("NXStyle_" + name), name)
 
 
 if __name__ == "__main__":

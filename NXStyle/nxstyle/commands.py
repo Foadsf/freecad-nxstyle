@@ -7,38 +7,20 @@ import FreeCADGui as Gui
 
 from . import config, prefs
 
-last_command = {"name": None}
-
-# Commands that should not become the "Repeat Command" target
-NOT_REPEATABLE_PREFIXES = (
-    "Std_View", "Std_DrawStyle", "Std_Undo", "Std_Redo", "Std_Workbench", "Std_Toggle",
-    "Std_Show", "Std_Hide", "Std_Select", "Std_Sel", "Std_Tree", "Std_Save", "Std_Open",
-    "Std_New", "Std_Close", "Std_Quit", "Std_Cut", "Std_Copy", "Std_Paste", "Std_Delete",
-    "Std_Activate", "Std_Main", "Std_Tile", "Std_Cascade", "Std_Refresh", "Std_Recent",
-    "Std_Dlg", "Std_Python", "Std_Report", "Sketcher_LeaveSketch",
-    "Std_Measure", "Std_Window", "Std_Edit", "Std_Panel", "Std_Dock", "Std_Bookmark",
-)
-
-# NXStyle's own modelling commands are repeatable (F4 repeats the last one, as in NX);
-# its UI toggles, application switches and view commands are not, so they never
-# replace the modelling command F4 would run.
-REPEATABLE_NXSTYLE = frozenset(
-    "NXStyle_" + name for name in (
-        "Extrude", "ExtrudeSubtract", "Revolve", "RevolveSubtract", "Hole",
-        "Block", "Cylinder", "Cone", "Sphere", "MoveObject", "EdgeBlend", "Thread",
-        "Chamfer", "Draft", "Shell", "Rib", "PatternFeature", "PatternCircular",
-        "MirrorFeature", "ToggleSuppress", "TouchAlign", "Fit", "Center",
-        "PatternComponent", "WaveLinker", "ExplodedView"))
+last_command = {"name": None, "history": []}
 
 
 def remember(name):
-    if not name:
-        return
-    if name.startswith("NXStyle_"):
-        if name in REPEATABLE_NXSTYLE:
-            last_command["name"] = name
-    elif not name.startswith(NOT_REPEATABLE_PREFIXES):
+    """Track the last repeatable command (F4). The policy — everything except view/file/
+    shell work — is customize_core.repeatable, so NXStyle and host commands alike repeat
+    and reopen their dialog with remembered values."""
+    from . import customize_core
+    if customize_core.repeatable(name):
         last_command["name"] = name
+        history = last_command["history"]
+        if not history or history[-1] != name:
+            history.append(name)
+            del history[:-20]
 
 
 def _pixmap(*candidates):
@@ -229,7 +211,7 @@ class Expressions:
 class RepeatCommand:
     def GetResources(self):
         return {"MenuText": "Repeat Command",
-                "ToolTip": "Run the last modelling command again (NX: F4)",
+                "ToolTip": "Run the last command again, with its remembered values (NX: F4)",
                 "Pixmap": _pixmap("Std_Redo")}
 
     def IsActive(self):
@@ -242,8 +224,13 @@ class RepeatCommand:
             return False
 
     def Activated(self):
-        if last_command["name"]:
-            Gui.runCommand(last_command["name"])
+        name = last_command["name"]
+        if name:
+            try:
+                Gui.getMainWindow().statusBar().showMessage(f"Repeat: {name}", 2500)
+            except Exception:
+                pass
+            Gui.runCommand(name)
 
 
 class Background:
@@ -554,16 +541,68 @@ def density_of(obj):
             continue
         try:
             q = App.Units.Quantity(rho) if isinstance(rho, str) else rho
-            return getattr(mat, "Name", "?"), float(q.getValueAs("kg/m^3"))
+            name, density = getattr(mat, "Name", "?"), float(q.getValueAs("kg/m^3"))
+            if name == "Default" and density == 1.0:
+                # FreeCAD's placeholder material (1 kg/m^3) is not an assigned material:
+                # NX reports unit-density properties instead of a meaningless mass
+                continue
+            return name, density
         except Exception:
             continue
     return None, None
 
 
-def measure_bodies(objs):
-    """NX Measure Bodies: volume, area, mass (from the assigned material), centre of mass.
+def _expand_bodies(objs):
+    """Solid objects to measure: an assembly/part container expands to the solid
+    components under it (the assembly roll-up), a solid object stands for itself."""
+    out, seen = [], set()
 
-    Returns (text, rows); each row is a dict of the numbers for one solid object."""
+    def visit(o, depth=0):
+        if id(o) in seen or depth > 8:
+            return
+        seen.add(id(o))
+        shape = getattr(o, "Shape", None)
+        if shape is not None and not shape.isNull() and shape.Solids \
+                and not o.isDerivedFrom("App::Part"):
+            out.append(o)
+            return
+        for child in getattr(o, "Group", None) or []:
+            visit(child, depth + 1)
+
+    for o in objs:
+        visit(o)
+    return out
+
+
+def _tensor_of(shape, com=None):
+    """Inertia tensor about the centre of mass at unit density. A solid's
+    MatrixOfInertia is exactly that (host-verified against analytic values); a
+    compound has no MatrixOfInertia in FreeCAD 1.1.4, so compose it from its solids
+    by the parallel-axis theorem."""
+    from . import measure_core
+    if hasattr(shape, "MatrixOfInertia"):
+        m = shape.MatrixOfInertia
+        return tuple(tuple(getattr(m, f"A{i + 1}{j + 1}") for j in range(3)) for i in range(3))
+    centre = com or shape.CenterOfGravity
+    tensor = [[0.0] * 3 for _ in range(3)]
+    for solid in shape.Solids:
+        own = solid.CenterOfMass
+        offset = (centre.x - own.x, centre.y - own.y, centre.z - own.z)
+        shifted = measure_core.shift_tensor(_tensor_of(solid), solid.Volume, offset)
+        for i in range(3):
+            for j in range(3):
+                tensor[i][j] += shifted[i][j]
+    return tuple(tuple(row) for row in tensor)
+
+
+def measure_bodies(objs):
+    """NX Measure Bodies: volume, area, mass (from the assigned material), centre of mass,
+    inertia tensor, principal moments/axes and radii of gyration per body, plus the
+    assembly roll-up when more than one body (or an assembly) is measured.
+
+    Returns (text, rows); each row is a dict of the numbers for one solid object, and
+    ``last_measure_rollup`` holds the roll-up dict (or None)."""
+    from . import measure_core
     rows, lines = [], []
     U = App.Units
     from . import prefs
@@ -580,34 +619,75 @@ def measure_bodies(objs):
             return f"{value:,.{digits}f} {label}"
         return U.Quantity(value, unit).UserString
 
-    for o in objs:
-        shape = getattr(o, "Shape", None)
-        if shape is None or shape.isNull() or not shape.Solids:
-            continue
+    def inertia_lines(props, indent="  "):
+        unit = props["inertia_unit"]
+        factor = 1e-6 if unit == "kg·mm²" else 1.0    # report kg·m² (NX) when a density is known
+        shown = "kg·m²" if factor != 1.0 else unit
+        out = [f"{indent}Inertia tensor about centre of mass ({shown}):"]
+        for row in props["inertia"]:
+            out.append(indent + "  " + "  ".join(f"{v * factor:,.6g}" for v in row))
+        out.append(f"{indent}Principal moments ({shown}): "
+                   + ", ".join(f"{v * factor:,.6g}" for v in props["principal_moments"]))
+        for i, axis in enumerate(props["principal_axes"], 1):
+            out.append(f"{indent}Principal axis {i}: "
+                       + ", ".join(f"{c:+.4f}" for c in axis))
+        out.append(f"{indent}Radii of gyration: "
+                   + ", ".join(q(v, "length") for v in props["radii_of_gyration_mm"]))
+        return out
+
+    for o in _expand_bodies(objs):
+        shape = o.Shape
         name, rho = density_of(o)
         vol = shape.Volume                         # mm^3
-        mass = vol * 1e-9 * rho if rho else None   # kg
         com = shape.Solids[0].CenterOfMass if len(shape.Solids) == 1 else shape.CenterOfGravity
-        rows.append({"object": o.Name, "volume_mm3": vol, "area_mm2": shape.Area, "material": name,
-                     "density_kg_m3": rho, "mass_kg": mass, "com": (com.x, com.y, com.z)})
+        props = measure_core.mass_properties(vol, (com.x, com.y, com.z), _tensor_of(shape, com), rho)
+        row = {"object": o.Name, "volume_mm3": vol, "area_mm2": shape.Area, "material": name,
+               "density_kg_m3": rho, "mass_kg": props["mass_kg"], "com": props["com"],
+               "inertia": props["inertia"], "inertia_unit": props["inertia_unit"],
+               "principal_moments": props["principal_moments"],
+               "principal_axes": props["principal_axes"],
+               "radii_of_gyration_mm": props["radii_of_gyration_mm"]}
+        rows.append(row)
         lines += [f"{o.Label}  ({o.Name})",
                   f"  Volume          {q(vol, 'volume')}",
                   f"  Surface area    {q(shape.Area, 'area')}",
                   f"  Material        {name or 'none assigned (Tools > Assign Material)'}"]
         if rho:
             lines += [f"  Density         {rho:g} kg/m³",
-                      f"  Mass            {q(mass, 'mass')}"]
-        lines += [f"  Centre of mass  {q(com.x, 'length')}, {q(com.y, 'length')}, {q(com.z, 'length')}", ""]
+                      f"  Mass            {q(props['mass_kg'], 'mass')}"]
+        lines.append(f"  Centre of mass  {q(com.x, 'length')}, {q(com.y, 'length')}, {q(com.z, 'length')}")
+        lines += inertia_lines(props)
+        lines.append("")
+    global last_measure_rollup
+    last_measure_rollup = measure_core.roll_up(rows) if len(rows) > 1 else None
+    if last_measure_rollup:
+        r = last_measure_rollup
+        lines += [f"Assembly roll-up ({r['bodies']} bodies)",
+                  f"  Volume          {q(r['volume_mm3'], 'volume')}",
+                  f"  Surface area    {q(r['area_mm2'], 'area')}"]
+        if r["mass_kg"] is not None:
+            lines.append(f"  Mass            {q(r['mass_kg'], 'mass')}")
+        if r["without_density"]:
+            lines.append(f"  Note            {r['without_density']} body(ies) without a material "
+                         "are left out of mass, centre and inertia")
+        if r["unit_density"]:
+            lines.append("  Note            no material assigned: centre and inertia are "
+                         "volume-weighted at unit density")
+        lines.append("  Centre of mass  " + ", ".join(q(c, "length") for c in r["com"]))
+        lines += inertia_lines(r)
+        lines.append("")
     return "\n".join(lines).rstrip() or "Select a solid body to measure.", rows
 
 
 last_measure = []
+last_measure_rollup = None
 
 
 class MeasureBodies:
     def GetResources(self):
         return {"MenuText": "Measure Bodies",
-                "ToolTip": "Volume, area, mass and centre of mass of the selected bodies (NX: Analysis > Measure)",
+                "ToolTip": "Volume, area, mass, centre of mass, inertia and principal axes of "
+                           "the selected bodies, with an assembly roll-up (NX: Analysis > Measure)",
                 "Pixmap": _pixmap("Part_CheckGeometry", "Std_MeasureDistance")}
 
     def IsActive(self):
@@ -626,6 +706,291 @@ class MeasureBodies:
                                                     if o.isDerivedFrom("PartDesign::Body")]
         text, last_measure = measure_bodies(objs)
         show_information(text)
+
+
+# ---------------------------------------------------------------- NX Measure dialog
+def _descriptor(shape):
+    """One picked sub-shape as measure_core's plain descriptor (or None)."""
+    kind = shape.ShapeType
+    if kind == "Vertex":
+        p = shape.Point
+        return {"kind": "vertex", "point": (p.x, p.y, p.z)}
+    if kind == "Edge":
+        curve = shape.Curve
+        name = curve.__class__.__name__
+        ends = tuple((v.Point.x, v.Point.y, v.Point.z) for v in shape.Vertexes[:2])
+        if name == "Circle":
+            c, axis = curve.Center, curve.Axis
+            return {"kind": "edge", "curve": "circle" if shape.isClosed() else "arc",
+                    "length": shape.Length, "radius": curve.Radius,
+                    "centre": (c.x, c.y, c.z), "axis": (axis.x, axis.y, axis.z), "ends": ends}
+        if name == "Line" and len(ends) == 2:
+            d = tuple(b - a for a, b in zip(ends[0], ends[1]))
+            return {"kind": "edge", "curve": "line", "length": shape.Length,
+                    "direction": d, "ends": ends}
+        com = shape.CenterOfMass
+        return {"kind": "edge", "curve": name.lower(), "length": shape.Length,
+                "centre": (com.x, com.y, com.z), "ends": ends}
+    if kind == "Face":
+        surf = shape.Surface
+        name = surf.__class__.__name__
+        com = shape.CenterOfMass
+        out = {"kind": "face", "surface": name.lower(), "area": shape.Area,
+               "centre": (com.x, com.y, com.z)}
+        if name == "Plane":
+            u0, u1, v0, v1 = shape.ParameterRange
+            n = shape.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
+            out["normal"] = (n.x, n.y, n.z)
+        elif name == "Cylinder":
+            axis, centre = surf.Axis, surf.Center
+            out.update(radius=surf.Radius, axis_dir=(axis.x, axis.y, axis.z),
+                       axis_point=(centre.x, centre.y, centre.z))
+        return out
+    if kind in ("Solid", "Compound", "Shell"):
+        com = shape.CenterOfGravity if shape.Solids else shape.CenterOfMass
+        return {"kind": "solid", "volume": shape.Volume, "area": shape.Area,
+                "centre": (com.x, com.y, com.z)}
+    return None
+
+
+def measure_selection():
+    """[(label, value, unit)] inferred from the current selection (NX Measure)."""
+    from . import measure_core
+    descriptors = []
+    for sel in Gui.Selection.getSelectionEx("", 0):
+        if sel.SubObjects:
+            descriptors += [d for d in (_descriptor(s) for s in sel.SubObjects) if d]
+        else:
+            shape = getattr(sel.Object, "Shape", None)
+            if shape is not None and not shape.isNull():
+                d = _descriptor(shape)
+                if d:
+                    descriptors.append(d)
+    return measure_core.infer(descriptors)
+
+
+_measure_dialog = None
+
+
+class Measure:
+    def GetResources(self):
+        return {"MenuText": "Measure",
+                "ToolTip": "Measure distance, angle, radius, area or volume inferred from the "
+                           "selection; keep measurements and switch units (NX: Analysis > Measure)",
+                "Pixmap": _pixmap("Std_MeasureDistance", "Part_CheckGeometry")}
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        global _measure_dialog
+        from . import measure_ui
+        if _measure_dialog is None:
+            _measure_dialog = measure_ui.MeasureDialog(
+                on_measure=measure_selection, parent=Gui.getMainWindow())
+        _measure_dialog.show()
+        _measure_dialog.raise_()
+        _measure_dialog.activateWindow()
+        return _measure_dialog
+
+
+# ---------------------------------------------------------------- view styles / clip section
+class ViewStyle:
+    """One NX view style, mapped to the closest host draw style (view_core names the
+    difference where Coin cannot draw the NX style)."""
+
+    def __init__(self, style):
+        self.style = style
+
+    def GetResources(self):
+        tip = f"View style: {self.style['label']}"
+        if self.style["difference"]:
+            tip += f" (host difference: {self.style['difference']})"
+        return {"MenuText": self.style["label"], "ToolTip": tip,
+                "Pixmap": _pixmap("Std_ViewIsometric")}
+
+    def IsActive(self):
+        return _view3d() is not None
+
+    def Activated(self):
+        from .ribbon import trigger
+        trigger(self.style["host"])
+
+
+_clip_dialog = None
+SECTION_OBJECTS = ("NXStyle_SectionCap", "NXStyle_SectionCurves")
+
+
+def _section_shapes(point, normal):
+    """(cap faces compound, section wires compound) over the shown solids, or (None, None)."""
+    import Part
+    doc = App.ActiveDocument
+    caps, wires = [], []
+    n = App.Vector(*normal)
+    for o in display_objects(doc):
+        shape = getattr(o, "Shape", None)
+        if shape is None or shape.isNull() or not shape.Solids:
+            continue
+        if o.ViewObject is not None and not o.ViewObject.Visibility:
+            continue
+        size = shape.BoundBox.DiagonalLength * 2 + 10
+        # a plane face through point, spanning the body: common() is the cap
+        from . import view_core
+        x_axis, _y = view_core.plane_basis(normal)
+        plane = Part.makePlane(size, size, App.Vector(*point) - App.Vector(*x_axis) * (size / 2)
+                               - n.cross(App.Vector(*x_axis)) * (size / 2), n)
+        try:
+            common = shape.common(plane)
+            caps += common.Faces
+        except Exception:
+            pass
+        try:
+            wires += shape.slice(n, n.dot(App.Vector(*point)))
+        except Exception:
+            pass
+    import Part as _Part
+    return (_Part.makeCompound(caps) if caps else None,
+            _Part.makeCompound(wires) if wires else None)
+
+
+def apply_clip_section(point, normal, cap=True, curves=True):
+    """Clip the active view at the plane; cap/curves are computed section geometry kept
+    in two named objects so the cut does not look hollow. Returns True when clipped."""
+    from . import view_core
+    view = _view3d()
+    if view is None:
+        return False
+    x_axis, y_axis = view_core.plane_basis(normal)
+    m = App.Matrix(x_axis[0], y_axis[0], normal[0], point[0],
+                   x_axis[1], y_axis[1], normal[1], point[1],
+                   x_axis[2], y_axis[2], normal[2], point[2],
+                   0, 0, 0, 1)
+    view.toggleClippingPlane(1, False, True, App.Placement(m))
+    doc = App.ActiveDocument
+    cap_shape, wire_shape = _section_shapes(point, normal) if (cap or curves) else (None, None)
+    for name, shape, colour in ((SECTION_OBJECTS[0], cap_shape if cap else None, (0.85, 0.55, 0.20)),
+                                (SECTION_OBJECTS[1], wire_shape if curves else None, (0.75, 0.10, 0.10))):
+        old = doc.getObject(name)
+        if shape is None:
+            if old is not None:
+                doc.removeObject(name)
+            continue
+        obj = old or doc.addObject("Part::Feature", name)
+        obj.Label = "Section Cap" if name.endswith("Cap") else "Section Curves"
+        obj.Shape = shape
+        if obj.ViewObject is not None:
+            obj.ViewObject.ShapeColor = colour
+            obj.ViewObject.Visibility = True
+    doc.recompute()
+    return True
+
+
+def clear_clip_section():
+    view = _view3d()
+    if view is not None and view.hasClippingPlane():
+        view.toggleClippingPlane(0, False, True)
+    doc = App.ActiveDocument
+    if doc is not None:
+        for name in SECTION_OBJECTS:
+            if doc.getObject(name) is not None:
+                doc.removeObject(name)
+        doc.recompute()
+
+
+def _selected_face_plane():
+    for sel in Gui.Selection.getSelectionEx("", 0):
+        for sub in sel.SubObjects:
+            d = _descriptor(sub)
+            if d and d.get("kind") == "face" and d.get("normal"):
+                return d["centre"], d["normal"]
+    return None
+
+
+class ClipSection:
+    def GetResources(self):
+        return {"MenuText": "Clip Section",
+                "ToolTip": "Section the view at a datum plane or selected face, with cap and "
+                           "section curves (NX: View > Clip Section)",
+                "Pixmap": _pixmap("Std_ToggleClipPlane", "Part_SectionCut")}
+
+    def IsActive(self):
+        return _view3d() is not None
+
+    def Activated(self):
+        global _clip_dialog
+        from . import clip_ui
+        if _clip_dialog is None:
+            _clip_dialog = clip_ui.ClipSectionDialog(
+                on_apply=apply_clip_section, on_clear=clear_clip_section,
+                face_plane=_selected_face_plane, parent=Gui.getMainWindow())
+        _clip_dialog.show()
+        _clip_dialog.raise_()
+        _clip_dialog.activateWindow()
+        return _clip_dialog
+
+
+# ---------------------------------------------------------------- sew / shell customisation
+class Sew:
+    """NX Sew: join selected sheet bodies/faces into one shell. The host has no Sew
+    command (checked on 1.1.4); the kernel operation is shape.sewShape()."""
+
+    def GetResources(self):
+        return {"MenuText": "Sew",
+                "ToolTip": "Sew the selected sheet bodies or faces into one shell (NX: Surface > Sew)",
+                "Pixmap": _pixmap("Part_Thickness", "Surface_Filling")}
+
+    def IsActive(self):
+        return bool(Gui.Selection.getSelection())
+
+    def Activated(self):
+        import Part
+        faces = []
+        for sel in Gui.Selection.getSelectionEx("", 0):
+            shapes = sel.SubObjects or [getattr(sel.Object, "Shape", None)]
+            for shape in shapes:
+                if shape is not None and not shape.isNull():
+                    faces += shape.Faces
+        if len(faces) < 2:
+            Gui.getMainWindow().statusBar().showMessage(
+                "Sew: select at least two faces or sheet bodies", 4000)
+            return None
+        compound = Part.makeCompound(faces)
+        compound.sewShape()
+        shells = compound.Shells
+        doc = App.ActiveDocument
+        doc.openTransaction("Sew")
+        obj = doc.addObject("Part::Feature", "SewnShell")
+        obj.Label = "Sewn Shell"
+        obj.Shape = Part.makeCompound(shells) if len(shells) > 1 else (shells[0] if shells else compound)
+        doc.commitTransaction()
+        doc.recompute()
+        closed = obj.Shape.isClosed() if obj.Shape.Shells else False
+        Gui.getMainWindow().statusBar().showMessage(
+            f"Sew: {len(faces)} faces into {len(shells)} shell(s)"
+            + (" (closed solid shell)" if closed else " (open shell)"), 4000)
+        return obj
+
+
+class ShellCommand:
+    """A command the shell owns (Customize, Roles, theme): delegates to shell.py."""
+
+    def __init__(self, menu, tip, method, arg=None):
+        self.menu, self.tip, self.method, self.arg = menu, tip, method, arg
+
+    def GetResources(self):
+        return {"MenuText": self.menu, "ToolTip": self.tip,
+                "Pixmap": _pixmap("Std_DlgCustomize", "Std_DlgPreferences")}
+
+    def IsActive(self):
+        return True
+
+    def Activated(self):
+        from . import shell
+        sh = shell.instance()
+        if sh is None:
+            return None
+        fn = getattr(sh, self.method)
+        return fn(self.arg) if self.arg is not None else fn()
 
 
 class TouchMode:
@@ -1039,6 +1404,20 @@ def register(apps):
         "NXStyle_ImmediateHide": ImmediateHide(),
         "NXStyle_ObjectInfo": ObjectInfo(),
         "NXStyle_MeasureBodies": MeasureBodies(),
+        "NXStyle_Measure": Measure(),
+        "NXStyle_ClipSection": ClipSection(),
+        "NXStyle_Sew": Sew(),
+        "NXStyle_Customize": ShellCommand(
+            "Customize", "Quick Access Toolbar, ribbon, keyboard, roles and theme (NX: Ctrl+1)",
+            "open_customize"),
+        "NXStyle_Roles": ShellCommand(
+            "Roles", "Named layouts: Modeling, Assembly, Drafting, PMI, Essentials, or your own",
+            "open_customize", "Roles"),
+        "NXStyle_ThemeLight": ShellCommand("Light Theme", "The NX light theme", "set_theme_mode", "light"),
+        "NXStyle_ThemeDark": ShellCommand("Dark Theme", "The NX dark theme", "set_theme_mode", "dark"),
+        "NXStyle_ThemeSystem": ShellCommand(
+            "Theme: Follow System", "Light or dark with the operating system",
+            "set_theme_mode", "system"),
         "NXStyle_TouchMode": TouchMode(),
         "NXStyle_Extrude": ControlledFeature("Extrude", None, "Extrude",
                                              "Extrude a section (a sketch, or curves picked with the Curve Rule): Boolean "
@@ -1095,6 +1474,9 @@ def register(apps):
     table.update(carbon_ui.commands())
     for key in config.BACKGROUNDS:
         table[f"NXStyle_Background_{key}"] = Background(key)
+    from . import view_core
+    for style_id, _label, _host, _diff in view_core.VIEW_STYLES:
+        table[f"NXStyle_ViewStyle_{style_id}"] = ViewStyle(view_core.view_style(style_id))
     for app in apps:
         table[f"NXStyle_App_{app['id']}"] = SwitchApplication(app)
     for name, cmd in table.items():

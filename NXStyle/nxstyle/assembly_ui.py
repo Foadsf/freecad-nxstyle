@@ -244,7 +244,7 @@ class AssemblyNavigator(QtWidgets.QWidget):
         diag_scroll.setMinimumHeight(64)
         self.split.addWidget(self._titled("Diagnostics", diag_scroll))
 
-        note = QtWidgets.QLabel(core.not_offered_note(), self)
+        note = self.note = QtWidgets.QLabel(core.not_offered_note(), self)
         note.setObjectName("nxAsmNotOffered")
         note.setWordWrap(True)
         note.setContentsMargins(6, 3, 6, 3)
@@ -265,12 +265,25 @@ class AssemblyNavigator(QtWidgets.QWidget):
                                if self._observer is not None else None)
         self.refresh()
 
+    def restyle(self):
+        """Re-apply the theme colours (light/dark switch reaches the navigator)."""
+        _style_tree(self.comp_tree)
+        _style_tree(self.constraint_tree)
+        for header in getattr(self, "_headers", []):
+            header.setStyleSheet(
+                f"background: {theme.TOKENS['strip']}; color: {theme.TOKENS['text']};"
+                " font-weight: bold;")
+        if getattr(self, "note", None) is not None:
+            self.note.setStyleSheet(f"color: {theme.TOKENS['muted']};")
+        self.refresh()
+
     def _titled(self, title, widget):
         holder = QtWidgets.QWidget(self)
         lay = QtWidgets.QVBoxLayout(holder)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         header = QtWidgets.QLabel(title, holder)
+        self._headers = getattr(self, "_headers", []) + [header]
         header.setContentsMargins(6, 3, 6, 3)
         header.setStyleSheet(
             f"background: {theme.TOKENS['strip']}; color: {theme.TOKENS['text']};"

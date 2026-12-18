@@ -35,6 +35,42 @@ def enabled():
     return config.get().get("icon_theme", "nx") == "nx"
 
 
+# The dark variant of the artwork: the same original SVGs with the palette lifted for a
+# dark panel (dark slate outlines become pale, blues lighten, the gold feature stays).
+# Recoloured at render time so there is one artwork file per icon, not two to drift.
+DARK_PALETTE = {
+    "#354d63": "#C7D5E0", "#d9ebf5": "#9FC6DE", "#91bad4": "#7FB2D1", "#8eb7d0": "#6FA3C4",
+    "#5f8eaf": "#5588AC", "#6695b5": "#5E92B4", "#3f7399": "#4A84AC", "#e0f0f8": "#B9D9EC",
+    "#bc5054": "#E08A8E", "#6b94b4": "#93B8D2",
+}
+
+
+def _dark_icon(path):
+    """The icon rendered from its SVG with DARK_PALETTE applied; None when unrenderable."""
+    try:
+        try:
+            from PySide import QtCore, QtGui, QtSvg
+        except ImportError:
+            from PySide6 import QtCore, QtGui, QtSvg
+        text = path.read_text(encoding="utf-8")
+        for light, dark in DARK_PALETTE.items():
+            text = text.replace(light, dark).replace(light.upper(), dark)
+        renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(text.encode("utf-8")))
+        if not renderer.isValid():
+            return None
+        icon = QtGui.QIcon()
+        for size in (16, 24, 32, 48):
+            pixmap = QtGui.QPixmap(size, size)
+            pixmap.fill(QtCore.Qt.transparent)
+            painter = QtGui.QPainter(pixmap)
+            renderer.render(painter)
+            painter.end()
+            icon.addPixmap(pixmap)
+        return icon if not icon.pixmap(16, 16).isNull() else None
+    except Exception:
+        return None
+
+
 def icon(command, fallback):
     """Keep the exact native fallback for unmapped, absent or unrenderable assets."""
     if not enabled():
@@ -42,12 +78,16 @@ def icon(command, fallback):
     path = asset_path(command)
     if path is None:
         return fallback
-    key = str(path)
+    from . import theme
+    key = (str(path), theme.variant())
     if key not in _icons:
-        from .qt import QtGui
-        candidate = QtGui.QIcon(key)
-        # QIcon.isNull alone can be false for a malformed SVG on some Qt builds.
-        _icons[key] = candidate if not candidate.pixmap(16, 16).isNull() else None
+        if key[1] == "dark":
+            _icons[key] = _dark_icon(path)
+        else:
+            from .qt import QtGui
+            candidate = QtGui.QIcon(str(path))
+            # QIcon.isNull alone can be false for a malformed SVG on some Qt builds.
+            _icons[key] = candidate if not candidate.pixmap(16, 16).isNull() else None
     return _icons[key] if _icons[key] is not None else fallback
 
 

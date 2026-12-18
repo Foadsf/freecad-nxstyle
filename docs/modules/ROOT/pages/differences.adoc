@@ -72,3 +72,14 @@ This page lists the differences found by working through the xref:tutorials/inde
 * NX's icons are Siemens' and are not copied; NX-Style uses FreeCAD's icons and its own line icons.
 * Synchronous modelling goes no further than *Delete Face* (FreeCAD's Defeaturing).
 * Feature dialogs are FreeCAD's task panels, in the Dialog tab (or floating, with `floating_task_panel`).
+
+== Shell, customisation and view
+
+* The *File* button opens a menu, not NX's full-page File tab: the host gives a menu button, so Customize, Roles, Theme and Preferences sit under the File menu instead of a backstage page.
+* Ribbon customisation covers the NX-Style ribbon model (tabs, groups, commands, order) for applications with a ribbon file; an application whose ribbon is built from its workbench's toolbars keeps that ribbon, and the contextual Sketch tab is not customised. There is no drag-a-button-onto-the-ribbon editing.
+* Roles switch application, tabs, navigator and Quick Access; they do not carry customer defaults, modelling tolerances or per-role shortcuts.
+* View styles are the host renderer's: Wireframe with Hidden Edges dashes hidden edges instead of dimming them, Static Wireframe shows all edges, and Studio, Shaded with Deselected Edges, face-analysis/curvature shading and Partially Shaded are not offered (no such shader in the host view).
+* Clip Section is one plane (datum plane or selected face, offset, flip, cap, section curves). Two-plane and box sections are not offered; cap and curves are computed geometry in two named objects, refreshed when you Apply, not live as the model changes.
+* Long-tail design features: Groove, Trim / Split Body, Scale Body and Sew are placed (Feature *More* gallery, Surface); Tube, Emboss and Divide Face are not offered — Sweep along Guide is the tube route.
+* F4 repeats the last modelling or host command and reopens its dialog with remembered values (NX-Style dialogs remember theirs; a host dialog remembers what the host does). It does not replay a command's picks.
+* Measure infers from the current selection; it does not leave associative measurement objects or on-model labels, and mass properties need an assigned material for mass (unit density otherwise, named in the report).

@@ -12,7 +12,7 @@ Qt ignores a key that two enabled actions share, and a single key such as
 key used here is first taken away from every other action in the window.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import FreeCAD as App
 import FreeCADGui as Gui
@@ -79,7 +79,8 @@ TABLE = [
           note="redraws the view; recompute stays on FreeCAD's Ctrl+R"),
     Entry("Toggle WCS Display", "W", "Std_AxisCross", nx_id="UG_WCS_DISPLAY",
           note="FreeCAD's axis cross at the origin; FreeCAD has no movable WCS"),
-    Entry("Edit Section", "Ctrl+H", ["Part_SectionCut", "Std_ToggleClipPlane"], nx_id="UG_VIEW_SECTIONING"),
+    Entry("Edit Section", "Ctrl+H", ["NXStyle_ClipSection", "Part_SectionCut"], nx_id="UG_VIEW_SECTIONING",
+          note="the Clip Section dialog: plane, offset, cap and section curves"),
     Entry("Toggle Full Screen", "Alt+Return", "Std_MainFullscreen", nx_id="UG_VIEW_FULL_SCREEN_MODE"),
     # ---- Modeling
     Entry("Extrude", "X", ["NXStyle_Extrude", "PartDesign_Pad"], nx_id="UG_MODELING_EXTRUDED_FEATURE",
@@ -127,7 +128,8 @@ TABLE = [
     Entry("Layout", "Ctrl+Shift+Y", "NXStyle_App_draft", note="FreeCAD's Draft 2D workbench"),
     Entry("Shape Studio", "Ctrl+Alt+S", "NXStyle_App_shape_studio", note="FreeCAD's Surface workbench"),
     # ---- Other
-    Entry("Customize", "Ctrl+1", "Std_DlgCustomize"),
+    Entry("Customize", "Ctrl+1", "NXStyle_Customize",
+          note="Quick Access, ribbon, keyboard, roles and theme; FreeCAD's own Customize stays on Tools"),
     Entry("User Interface Preferences", "Ctrl+2", "Std_DlgPreferences"),
     Entry("Layer Settings", "Ctrl+L", "Draft_LayerManager", workbench="DraftWorkbench",
           note="FreeCAD's Draft layer manager"),
@@ -244,14 +246,18 @@ def _cmd_actions():
 class Shortcuts:
     """Applies TABLE; alias keys and fallbacks live on extra QActions in the main window."""
 
-    def __init__(self, shell):
+    def __init__(self, shell, overrides=None):
         self.shell = shell
+        self.overrides = dict(overrides or {})
         self.mw = Gui.getMainWindow()
         self.aliases = {}       # key -> QAction
         self.targets = {}       # key -> QAction that should fire
         self.commands = {}      # key -> command whose own action is the target (not an alias)
         self.rows = []          # report rows
-        self.entries = list(TABLE)
+        # the user's rebinding (Customise > Keyboard) replaces the NX default key;
+        # an empty override unbinds the entry
+        self.entries = [replace(e, keys=self.overrides[e.nx]) if e.nx in self.overrides else e
+                        for e in TABLE]
         self.displaced = {}     # key -> {(FreeCAD command or action, its sequence)} that held it before us
         self.gate = KeyGate(self)
         self.watched = {}
@@ -267,7 +273,8 @@ class Shortcuts:
         wanted = []             # (key, entry, command or "")
         for e in self.entries:
             e.resolved = resolve(e, known)
-            wanted.append((norm(e.keys), e))
+            if e.keys:
+                wanted.append((norm(e.keys), e))
         ours = set()
         for key, e in wanted:
             act = self._target_action(key, e, primaries)
@@ -437,12 +444,18 @@ class Shortcuts:
 _instance = None
 
 
-def apply(shell):
+def apply(shell, overrides=None):
     global _instance
     if _instance is not None:
         QtWidgets.QApplication.instance().removeEventFilter(_instance.gate)
         _instance.disconnect_guards()
-    _instance = Shortcuts(shell)
+        # a rebinding must not leave the old key live on an alias or command action
+        for act in list(_instance.aliases.values()) + list(_instance.targets.values()):
+            try:
+                act.setShortcut(QtGui.QKeySequence())
+            except RuntimeError:
+                pass
+    _instance = Shortcuts(shell, overrides)
     return _instance.apply()
 
 

@@ -195,13 +195,7 @@ class PartNavigator(QtWidgets.QWidget):
         self.tree.dropped.connect(self.handle_drop)
         self.tree.rename_key.connect(self.rename_selected)
         self.tree.delete_key.connect(self.delete_selected)
-        t = theme.TOKENS
-        self.tree.setStyleSheet(
-            f"QTreeWidget {{ background: {t['panel']}; color: {t['text']}; border: none; }}"
-            f"QHeaderView::section {{ background: {t['panel-alt']}; color: {t['muted']};"
-            f" border: none; border-bottom: 1px solid {t['line']}; padding: 3px 6px;"
-            " font-weight: bold; }"
-            f"QTreeWidget::item:selected {{ background: {t['tint2']}; color: {t['text']}; }}")
+        self.restyle()
         self.split.addWidget(self.tree)
 
         self.deps = QtWidgets.QTreeWidget(self)
@@ -222,7 +216,8 @@ class PartNavigator(QtWidgets.QWidget):
         note.setObjectName("nxNavNotOffered")
         note.setWordWrap(True)
         note.setContentsMargins(6, 3, 6, 3)
-        note.setStyleSheet(f"color: {t['muted']};")
+        self.note = note
+        note.setStyleSheet(f"color: {theme.TOKENS['muted']};")
         self.note_section = _Section("Not Offered", note, self, open_=False)
         self.split.addWidget(self.note_section)
         self.split.setStretchFactor(0, 3)
@@ -239,6 +234,22 @@ class PartNavigator(QtWidgets.QWidget):
         self.refresh(force=True)
 
     # ------------------------------------------------------------ building
+    def restyle(self):
+        """Re-apply the theme colours (light/dark switch reaches the navigator)."""
+        t = theme.TOKENS
+        style = (f"QTreeWidget {{ background: {t['panel']}; color: {t['text']}; border: none; }}"
+                 f"QHeaderView::section {{ background: {t['panel-alt']}; color: {t['muted']};"
+                 f" border: none; border-bottom: 1px solid {t['line']}; padding: 3px 6px;"
+                 " font-weight: bold; }"
+                 f"QTreeWidget::item:selected {{ background: {t['tint2']}; color: {t['text']}; }}")
+        for tree in (self.tree, getattr(self, "deps", None), getattr(self, "details", None)):
+            if tree is not None:
+                tree.setStyleSheet(style)
+        if getattr(self, "note", None) is not None:
+            self.note.setStyleSheet(f"color: {t['muted']};")
+        if getattr(self, "deps", None) is not None:   # not during construction
+            self.refresh(force=True)
+
     def refresh(self, force=False):
         doc = self.adapter.active_document()
         signature = self._signature_of(doc)

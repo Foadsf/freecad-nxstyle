@@ -29,17 +29,23 @@
         {"cmd": ["NXStyle_Draft", "PartDesign_Draft"], "label": "Draft"},
         {"cmd": ["NXStyle_Shell", "PartDesign_Thickness"], "label": "Shell"},
         {"cmd": "NXStyle_Rib", "label": "Rib"},
+        {"dropdown": "More", "size": "large", "items": [
+          {"cmd": "NXStyle_Block", "label": "Block"},
+          {"cmd": "NXStyle_Cylinder", "label": "Cylinder"},
+          {"cmd": "NXStyle_Cone", "label": "Cone"},
+          {"cmd": "NXStyle_Sphere", "label": "Sphere"},
+          {"cmd": "NXStyle_Thread", "label": "Thread"},
+          {"cmd": "PartDesign_Groove", "label": "Groove"},
+          {"cmd": "PartDesign_SubtractivePipe", "label": "Sweep (Subtract)"},
+          {"cmd": "Part_SliceApart", "label": "Trim / Split Body"},
+          {"cmd": "Part_Scale", "label": "Scale Body"}
+        ]},
         {"dropdown": "Datum", "size": "large", "items": [
           {"cmd": "PartDesign_Plane", "label": "Datum Plane"},
           {"cmd": "PartDesign_Line", "label": "Datum Axis"},
           {"cmd": "PartDesign_Point", "label": "Point"},
           {"cmd": "PartDesign_CoordinateSystem", "label": "Datum CSYS"}
         ]},
-        {"cmd": "NXStyle_Block", "label": "Block"},
-        {"cmd": "NXStyle_Cylinder", "label": "Cylinder"},
-        {"cmd": "NXStyle_Cone", "label": "Cone"},
-        {"cmd": "NXStyle_Sphere", "label": "Sphere"},
-        {"cmd": "NXStyle_Thread", "label": "Thread"},
         {"cmd": "PartDesign_AdditiveLoft", "label": "Through Curves"},
         {"cmd": "PartDesign_AdditivePipe", "label": "Sweep along Guide"},
         {"cmd": "PartDesign_AdditiveHelix", "label": "Helix Feature"},
@@ -142,6 +148,8 @@
         {"cmd": "Surface_ExtendFace", "label": "Extend Sheet"},
         {"cmd": "Part_Thickness", "label": "Thicken"},
         {"cmd": "Part_SliceApart", "label": "Split Body"},
+        {"cmd": "NXStyle_Sew", "label": "Sew", "size": "large"},
+        {"cmd": "Part_Scale", "label": "Scale Body"},
         {"cmd": "Part_BooleanFragments", "label": "Fragments"}
       ]},
       {"name": "Combine", "items": [
@@ -152,7 +160,7 @@
     ]},
     {"name": "Analysis", "groups": [
       {"name": "Measure", "items": [
-        {"cmd": ["Std_Measure", "Std_MeasureDistance"], "label": "Measure", "size": "large"},
+        {"cmd": "NXStyle_Measure", "label": "Measure", "size": "large"},
         {"cmd": "NXStyle_MeasureBodies", "label": "Measure Bodies", "size": "large"},
         {"cmd": "Std_MeasureDistance", "label": "Measure Distance (classic)", "optional": true}
       ]},
@@ -166,8 +174,8 @@
         {"cmd": "DFM_ProcessLibrary", "label": "Process Library", "optional": true}
       ]},
       {"name": "Section", "items": [
-        {"cmd": ["Part_SectionCut", "Std_SectionCut"], "label": "Edit Section", "size": "large"},
-        {"cmd": "Std_ToggleClipPlane", "label": "Clip Section"}
+        {"cmd": "NXStyle_ClipSection", "label": "Clip Section", "size": "large"},
+        {"cmd": ["Part_SectionCut", "Std_SectionCut"], "label": "Edit Section"}
       ]},
       {"name": "Tolerance", "items": [
         {"cmd": "NXStyle_ToleranceStackup", "label": "Tolerance Stackup", "size": "large"},
