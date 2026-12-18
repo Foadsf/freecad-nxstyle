@@ -9,7 +9,9 @@ A PMI annotation is a dict, as stored in the model (see pmi_ui) and in a release
   feature       what it is attached to, e.g. "Body:Face7" (one string, or two joined by " | ")
   feature_type  "plane", "hole" (internal cylinder), "pin" (external cylinder), "width" (two
                 opposed planes: a slot or a tab), or "other"
-  dimension:    dim_type ("distance", "diameter", "radius", "angle"), nominal, plus, minus
+  dimension:    dim_type ("distance", "diameter", "radius", "angle", "coordinate"), nominal, plus, minus;
+                a coordinate dimension also has axis ("X"/"Y"/"Z") and origin (what the coordinate is
+                measured from); an angle is between two faces or edges, in degrees
                 (deviations as magnitudes), fit (an ISO 286 tolerance class such as "H7"; it
                 gives the deviations), envelope (ISO 14405 (E)), basic (theoretically exact),
                 count (4 for "4X")
@@ -20,6 +22,23 @@ A PMI annotation is a dict, as stored in the model (see pmi_ui) and in a release
                 datums it repeats, never their location) or "single" (two single-segment frames: the
                 lower row's datums locate as well as orient)
   datum:        letter
+  datum_target: letter, target (its number: A1 is letter A, target 1), target_type ("point", "line" or
+                "area"), target_shape ("circle"/"rectangle" for an area), size (the area's diameter, or
+                its width; length its other side), movable (the simulator adjusts to the part instead of
+                the part seating on a fixed target), location (x, y, z) of the target on the model
+  surface_texture: parameter ("Ra"/"Rz"), value (µm, the upper limit), lower (µm, 0 = none), cutoff
+                (mm, 0 = default), lay ("", "=", "X", "M", "C", "R", "P"), process (e.g. "ground")
+  weld:         weld_type ("fillet", "square", "V", "bevel", "U", "J", "plug", "spot", "seam"),
+                size (leg or groove depth, mm), length (mm, 0 = all along), pitch (mm, intermittent
+                welds: length-pitch), contour ("", "flush", "convex", "concave"), finish ("", "ground",
+                "machined", "chipped"), other_side (the same weld on the other side of the joint)
+  edge_condition: edge ("external"/"internal"), condition ("sharp", "broken", "chamfer", "rounded",
+                "burr-free", "undercut"), size_min, size_max (mm; the chamfer leg or radius range)
+  fcf modifiers beyond material condition: modifiers (a list drawn from "P" projected tolerance zone
+                with projected_height mm, "F" free state, "T" tangent plane, "CZ" combined zone,
+                "SZ" separate zones, "UZ" unequally disposed zone with unequal_offset mm); a datum
+                reference may carry a third element "T": datum translation (the datum feature
+                simulator may translate, ASME Y14.5)
   number        characteristic number for inspection (set by number())
   uncertainty   expanded measurement uncertainty U (k = 2) of the method that checks it, mm (optional:
                 the inspection plan then gives the TUR and the ISO 14253-1 acceptance limits; msa.py)
@@ -57,6 +76,23 @@ NOT_DATUM_LETTERS = set("IOQ")
 DIAMETER = "Ø"
 ENVELOPE = "Ⓔ"
 STANDARDS = ("ISO", "ASME")
+FRAME_MODIFIERS = ("P", "F", "T", "CZ", "SZ", "UZ")
+MODIFIER_SYMBOLS = {"P": "Ⓟ", "F": "Ⓕ", "T": "Ⓣ", "CZ": "CZ", "SZ": "SZ", "UZ": "UZ"}
+TARGET_TYPES = ("point", "line", "area")
+SURFACE_PARAMETERS = ("Ra", "Rz")
+LAYS = ("", "=", "X", "M", "C", "R", "P")
+WELD_TYPES = ("fillet", "square", "V", "bevel", "U", "J", "plug", "spot", "seam")
+EDGE_CONDITIONS = ("sharp", "broken", "chamfer", "rounded", "burr-free", "undercut")
+
+
+def frame_modifiers(a):
+    """The frame modifiers of an fcf annotation, in canonical order, duplicates dropped."""
+    return [m for m in FRAME_MODIFIERS if m in (a.get("modifiers") or [])]
+
+
+def datum_translation(ref):
+    """Whether a datum reference [letter, material, ...] carries datum translation."""
+    return len(ref) > 2 and ref[2] == "T"
 
 
 def fmt(v, digits=3):
@@ -76,8 +112,11 @@ def deviations(a, general=None):
     if p or m:
         return p, m, "individual"
     g = iso.parse_general(general) if general else None
-    if g and a.get("dim_type") in ("distance", "diameter", "radius"):
-        t = iso.linear(a["nominal"], g[0])
+    if g and a.get("dim_type") in ("distance", "diameter", "radius", "coordinate"):
+        t = iso.linear(abs(a["nominal"]), g[0])
+        return t, t, f"ISO 2768-{g[0]}"
+    if g and a.get("dim_type") == "angle" and a.get("shorter_side"):
+        t = iso.angular(a["shorter_side"], g[0])
         return t, t, f"ISO 2768-{g[0]}"
     return 0.0, 0.0, ""
 
@@ -130,6 +169,17 @@ def sheet_deviations(plus, minus, digits=3):
 
 
 def dimension_text(a, digits=3):
+    if a.get("dim_type") == "coordinate":
+        axis = a.get("axis", "X")
+        origin = f" from {a['origin']}" if a.get("origin") else ""
+        body = f"{axis} {a['nominal']:+.{digits}f}{origin}" if a["nominal"] else f"{axis} 0{origin}"
+        p, m = a.get("plus", 0.0), a.get("minus", 0.0)
+        if a.get("basic"):
+            return f"[{body}]"
+        if p or m:
+            body += f" ±{fmt(p, digits)}" if abs(p - m) < 1e-12 else \
+                f" {deviation_text(p, digits)}/{deviation_text(-m, digits)}"
+        return body
     prefix = {"diameter": DIAMETER, "radius": "R"}.get(a.get("dim_type"), "")
     count = f"{a['count']}X " if a.get("count", 1) > 1 else ""
     value = prefix + fmt(a["nominal"], digits) + ("°" if a.get("dim_type") == "angle" else "")
@@ -176,13 +226,98 @@ def text(a, digits=3):
                  [tuple(d) for d in a.get("datums", [])])
         low = lower(a)
         if low is None:
-            return gdt.callout(a["characteristic"], *upper)
-        row = (fmt(low["tolerance"], digits), a.get("diameter", False), low.get("modifier", ""),
-               [tuple(d) for d in low.get("datums", [])])
-        return gdt.stacked_callout(a["characteristic"], [upper, row], a.get("frame", "composite") == "composite")
+            base = gdt.callout(a["characteristic"], *upper)
+        else:
+            row = (fmt(low["tolerance"], digits), a.get("diameter", False), low.get("modifier", ""),
+                   [tuple(d) for d in low.get("datums", [])])
+            base = gdt.stacked_callout(a["characteristic"], [upper, row],
+                                       a.get("frame", "composite") == "composite")
+        return base + modifier_text(a, digits)
     if k == "datum":
         return f"datum feature {a['letter']}"
+    if k == "datum_target":
+        return datum_target_text(a, digits)
+    if k == "surface_texture":
+        return surface_texture_text(a)
+    if k == "weld":
+        return weld_text(a, digits)
+    if k == "edge_condition":
+        return edge_text(a, digits)
     return a.get("text", "")
+
+
+def modifier_text(a, digits=3):
+    """The frame modifiers as a suffix: ' Ⓟ 12.000 Ⓕ CZ' (projected height and UZ offset follow)."""
+    out = []
+    for m in frame_modifiers(a):
+        if m == "P":
+            out.append(f"Ⓟ {fmt(a.get('projected_height', 0.0), digits)}")
+        elif m == "UZ":
+            out.append(f"UZ {fmt(a.get('unequal_offset', 0.0), digits)}")
+        else:
+            out.append(MODIFIER_SYMBOLS[m])
+    return (" " + " ".join(out)) if out else ""
+
+
+def target_id(a):
+    return f"{a.get('letter', '?')}{a.get('target', 1)}"
+
+
+def datum_target_text(a, digits=3):
+    kind = a.get("target_type", "point")
+    if kind == "area":
+        shape = a.get("target_shape", "circle")
+        size = (f"Ø{fmt(a.get('size', 0.0), digits)}" if shape == "circle"
+                else f"{fmt(a.get('size', 0.0), digits)}x{fmt(a.get('length', a.get('size', 0.0)), digits)}")
+        what = f"area {size}"
+    else:
+        what = kind
+    move = "movable " if a.get("movable") else ""
+    loc = a.get("location")
+    at = (" at (" + ", ".join(fmt(v, digits) for v in loc) + ")") if loc else ""
+    return f"datum target {target_id(a)} ({move}{what}){at}"
+
+
+def surface_texture_text(a):
+    par = a.get("parameter", "Ra")
+    val = a.get("value", 0.0)
+    text = f"{par} {val:g} µm"
+    if a.get("lower"):
+        text += f" (min {a['lower']:g})"
+    if a.get("cutoff"):
+        text += f", cutoff {a['cutoff']:g} mm"
+    if a.get("lay"):
+        text += f", lay {a['lay']}"
+    if a.get("process"):
+        text += f", {a['process']}"
+    return text
+
+
+def weld_text(a, digits=3):
+    parts = []
+    if a.get("size"):
+        parts.append(fmt(a["size"], digits))
+    parts.append(a.get("weld_type", "fillet") + " weld")
+    if a.get("length"):
+        seg = f"{fmt(a['length'], digits)} long"
+        if a.get("pitch"):
+            seg += f" at {fmt(a['pitch'], digits)} pitch"
+        parts.append(seg)
+    if a.get("contour"):
+        parts.append(a["contour"] + (f", {a['finish']}" if a.get("finish") else ""))
+    elif a.get("finish"):
+        parts.append(a["finish"])
+    if a.get("other_side"):
+        parts.append("both sides")
+    return " ".join(parts)
+
+
+def edge_text(a, digits=3):
+    text = f"{a.get('edge', 'external')} edge {a.get('condition', 'broken')}"
+    lo, hi = a.get("size_min", 0.0), a.get("size_max", 0.0)
+    if hi:
+        text += f" {fmt(lo, digits)}-{fmt(hi, digits)}" if lo and lo != hi else f" {fmt(hi, digits)}"
+    return text
 
 
 def _sizes(annotations):
@@ -208,18 +343,30 @@ def check(annotations, standard="ISO", general=None):
             out.append(("error", a["id"], f"not valid, its values are not current: {a.get('invalid', 'unknown')}"))
     annotations = [a for a in annotations if is_valid(a)]
     datums = {}
+    target_letters = set()
     std = standard.upper()
     g = iso.parse_general(general) if general else None
     for a in annotations:
-        if a["kind"] == "datum":
-            L = a["letter"]
+        if a["kind"] in ("datum", "datum_target"):
+            L = a.get("letter", "")
             if not L or not L.isalpha() or not L.isupper():
                 out.append(("error", a["id"], f"datum letter {L!r}: use capital letters"))
             elif std == "ASME" and any(c in NOT_DATUM_LETTERS for c in L):
                 out.append(("error", a["id"], f"datum letter {L}: ASME Y14.5 does not use I, O and Q"))
-            if L in datums:
-                out.append(("error", a["id"], f"datum {L} is identified twice ({datums[L]['id']} and {a['id']})"))
-            datums[L] = a
+            if a["kind"] == "datum":
+                if L in datums and datums[L]["kind"] == "datum":
+                    out.append(("error", a["id"], f"datum {L} is identified twice ({datums[L]['id']} and {a['id']})"))
+                elif L in target_letters:
+                    out.append(("error", a["id"], f"datum {L} is defined by datum targets and by a datum "
+                                "feature symbol: use one or the other"))
+                datums[L] = a
+            else:
+                target_letters.add(L)
+                datums.setdefault(L, a)
+    out += _check_targets(annotations)
+    for a in annotations:
+        if a["kind"] in ("surface_texture", "weld", "edge_condition"):
+            out += _check_annotation_kind(a)
     sizes = _sizes(annotations)
     form_on = {a.get("feature") for a in annotations if a["kind"] == "fcf" and a["characteristic"] in FORM}
     for a in annotations:
@@ -256,12 +403,144 @@ def check(annotations, standard="ISO", general=None):
         low_refs = list(low.get("datums", [])) if low else []
         if low:
             out += _check_lower(a, low, std, ds, fos)
-        for d, dm in list(a.get("datums", [])) + low_refs:
+        out += _check_modifiers(a, std, fos)
+        for ref in list(a.get("datums", [])) + low_refs:
+            d, dm = ref[0], (ref[1] if len(ref) > 1 else "")
             if d not in datums:
                 out.append(("error", a["id"], f"datum {d} is referenced but not identified on the part"))
+                continue
+            if dm and d in target_letters and datums[d]["kind"] == "datum_target":
+                out.append(("error", a["id"], f"datum {d} is established by datum targets: its simulators "
+                            "seat on the targets, so it cannot be referenced at "
+                            f"{'MMC' if dm == 'MMC' else 'LMC'} (MMB/LMB)"))
             elif dm and datums[d].get("feature_type") not in SIZE_FEATURES:
                 out.append(("error", a["id"], f"datum {d} is not a feature of size: it cannot be referenced at "
                             f"{'MMC' if dm == 'MMC' else 'LMC'}"))
+            if datum_translation(ref):
+                if datums[d]["kind"] == "datum_target":
+                    out.append(("error", a["id"], f"datum translation on {d}: a datum established by targets "
+                                "has no translating simulator"))
+                elif datums[d].get("feature_type") not in SIZE_FEATURES:
+                    out.append(("error", a["id"], f"datum translation on {d}: only a datum feature of size "
+                                "has a simulator that can translate"))
+                if std == "ISO":
+                    out.append(("note", a["id"], "datum translation is ASME Y14.5 notation; ISO GPS states "
+                                "the datum feature simulator's constraint with ISO 5459 modifiers"))
+    return out
+
+
+def _check_targets(annotations):
+    """Datum targets: unique ids, an area has a size, a point/line has none, targets of one letter
+    share its feature (they seat on the same datum feature)."""
+    out, seen, features = [], {}, {}
+    for a in annotations:
+        if a["kind"] != "datum_target":
+            continue
+        tid = target_id(a)
+        if tid in seen:
+            out.append(("error", a["id"], f"datum target {tid} is identified twice ({seen[tid]} and {a['id']})"))
+        seen[tid] = a["id"]
+        kind = a.get("target_type", "point")
+        if kind not in TARGET_TYPES:
+            out.append(("error", a["id"], f"datum target type {kind!r}: point, line or area"))
+        if kind == "area":
+            if not a.get("size") or a["size"] <= 0:
+                out.append(("error", a["id"], f"area datum target {tid} needs its size "
+                            "(the simulator pad's diameter or width)"))
+            if a.get("target_shape", "circle") not in ("circle", "rectangle"):
+                out.append(("error", a["id"], f"area datum target {tid}: shape circle or rectangle"))
+            if a.get("target_shape") == "rectangle" and a.get("length") and a["length"] <= 0:
+                out.append(("error", a["id"], f"area datum target {tid}: its length must be greater than zero"))
+        elif a.get("size"):
+            out.append(("warning", a["id"], f"{kind} datum target {tid} has a size ({a['size']:g}): "
+                        "only an area target is sized; the size is ignored"))
+        letter = a.get("letter", "")
+        feat = a.get("feature", "")
+        if letter in features and features[letter] != feat:
+            out.append(("warning", a["id"], f"datum targets of {letter} sit on different features "
+                        f"({features[letter]} and {feat}): targets of one datum seat on one feature"))
+        features.setdefault(letter, feat)
+    return out
+
+
+def _check_modifiers(a, std, fos):
+    """Projected zone, free state, tangent plane, CZ/SZ and unequally disposed zone: where each may
+    appear (ASME Y14.5 / ISO 1101, ISO 5458 for CZ/SZ)."""
+    out = []
+    c = a["characteristic"]
+    mods = a.get("modifiers") or []
+    unknown = [m for m in mods if m not in FRAME_MODIFIERS]
+    if unknown:
+        out.append(("error", a["id"], f"unknown frame modifier(s) {', '.join(unknown)}: "
+                    "P, F, T, CZ, SZ or UZ"))
+    if "CZ" in mods and "SZ" in mods:
+        out.append(("error", a["id"], "CZ (combined zone) and SZ (separate zones) contradict each other"))
+    if "P" in mods:
+        if c not in ("position", "perpendicularity"):
+            out.append(("error", a["id"], f"a projected tolerance zone Ⓟ applies to position or "
+                        f"perpendicularity of a hole or pin, not to {c}"))
+        if not fos:
+            out.append(("error", a["id"], "a projected tolerance zone Ⓟ needs a feature of size "
+                        "(the hole or pin whose axis is projected)"))
+        if not a.get("projected_height") or a["projected_height"] <= 0:
+            out.append(("error", a["id"], "a projected tolerance zone Ⓟ needs its projection height"))
+    if "F" in mods and c in RUNOUT | {"concentricity", "symmetry"}:
+        out.append(("error", a["id"], f"free state Ⓕ does not apply to {c}: it is for a non-rigid part "
+                    "restrained in its free state, checked on form, orientation, location or profile"))
+    if "T" in mods and c not in FORM | ORIENTATION:
+        out.append(("error", a["id"], f"a tangent plane Ⓣ applies to a form or orientation tolerance "
+                    f"of a surface, not to {c}"))
+    if "UZ" in mods:
+        if c not in PROFILE:
+            out.append(("error", a["id"], f"an unequally disposed zone (UZ) applies to profile, not to {c}"))
+        off = a.get("unequal_offset")
+        if off is None:
+            out.append(("error", a["id"], "an unequally disposed zone needs its offset (UZ value)"))
+        elif off < 0 or off > a.get("tolerance", 0):
+            out.append(("error", a["id"], f"the UZ offset {off:g} lies outside the tolerance zone "
+                        f"{a.get('tolerance', 0):g}: it is the displacement of the zone from the true profile"))
+    if ("CZ" in mods or "SZ" in mods) and std == "ASME":
+        out.append(("note", a["id"], "CZ/SZ are ISO 5458 notation; ASME Y14.5 states a pattern with "
+                    "composite or single-segment frames"))
+    return out
+
+
+def _check_annotation_kind(a):
+    """Surface texture, weld and edge condition: the values each symbol needs."""
+    out, k = [], a["kind"]
+    if k == "surface_texture":
+        if a.get("parameter", "Ra") not in SURFACE_PARAMETERS:
+            out.append(("error", a["id"], f"surface parameter {a.get('parameter')!r}: Ra or Rz"))
+        if not a.get("value") or a["value"] <= 0:
+            out.append(("error", a["id"], "surface texture needs its upper limit (µm)"))
+        if a.get("lower") and a.get("value") and a["lower"] >= a["value"]:
+            out.append(("error", a["id"], "the surface texture lower limit must be below the upper limit"))
+        if a.get("lay", "") not in LAYS:
+            out.append(("error", a["id"], f"lay symbol {a.get('lay')!r}: one of =, X, M, C, R, P"))
+        if a.get("cutoff") and a["cutoff"] <= 0:
+            out.append(("error", a["id"], "the cutoff length must be greater than zero"))
+    elif k == "weld":
+        if a.get("weld_type", "fillet") not in WELD_TYPES:
+            out.append(("error", a["id"], f"weld type {a.get('weld_type')!r}: {', '.join(WELD_TYPES)}"))
+        if a.get("weld_type", "fillet") in ("fillet", "plug", "spot") and not a.get("size"):
+            out.append(("error", a["id"], f"a {a.get('weld_type', 'fillet')} weld needs its size (mm)"))
+        if a.get("pitch") and not a.get("length"):
+            out.append(("error", a["id"], "an intermittent weld needs its length as well as its pitch"))
+        if a.get("length") and a.get("pitch") and a["pitch"] <= a["length"]:
+            out.append(("error", a["id"], "the intermittent weld pitch must exceed its length"))
+        if a.get("contour", "") not in ("", "flush", "convex", "concave"):
+            out.append(("error", a["id"], f"weld contour {a.get('contour')!r}: flush, convex or concave"))
+    else:
+        if a.get("edge", "external") not in ("external", "internal"):
+            out.append(("error", a["id"], "an edge condition is for an external or an internal edge"))
+        if a.get("condition", "broken") not in EDGE_CONDITIONS:
+            out.append(("error", a["id"], f"edge condition {a.get('condition')!r}: {', '.join(EDGE_CONDITIONS)}"))
+        lo, hi = a.get("size_min", 0.0), a.get("size_max", 0.0)
+        if lo < 0 or hi < 0 or (hi and lo > hi):
+            out.append(("error", a["id"], "the edge size range is empty or negative"))
+        if a.get("condition") in ("chamfer", "rounded") and not hi:
+            out.append(("warning", a["id"], f"a {a['condition']} edge without a size range takes the "
+                        "general edge condition of the title block"))
     return out
 
 
@@ -299,6 +578,14 @@ def _check_lower(a, low, std, ds, fos):
 
 def _check_dimension(a, std, g, general, form_on):
     out = []
+    if a.get("dim_type") == "coordinate":
+        if a.get("axis", "X") not in ("X", "Y", "Z"):
+            out.append(("error", a["id"], f"coordinate axis {a.get('axis')!r}: X, Y or Z"))
+        if a.get("fit") or a.get("envelope"):
+            out.append(("error", a["id"], "a coordinate dimension takes no ISO 286 class or envelope: "
+                        "it locates a feature, it is not a size"))
+    if a.get("dim_type") == "angle" and (a.get("fit") or a.get("envelope")):
+        out.append(("error", a["id"], "an angular dimension takes no ISO 286 class or envelope"))
     if a.get("basic"):
         if a.get("plus") or a.get("minus") or a.get("fit"):
             out.append(("error", a["id"], "a theoretically exact (basic) dimension has no tolerance of its own"))
@@ -342,6 +629,8 @@ def characteristic(a, general=None):
         return False
     if a["kind"] == "fcf":
         return True
+    if a["kind"] in ("datum_target", "surface_texture", "weld", "edge_condition"):
+        return True
     if a["kind"] != "dimension" or a.get("basic"):
         return False
     try:
@@ -363,6 +652,15 @@ def number(annotations, start=1, general=None):
 
 
 def method(a):
+    if a["kind"] == "datum_target":
+        return ("datum simulator pad, CMM" if a.get("target_type") == "area" else
+                "datum simulator, CMM")
+    if a["kind"] == "surface_texture":
+        return "profilometer or surface comparator"
+    if a["kind"] == "weld":
+        return "weld gauge and visual inspection"
+    if a["kind"] == "edge_condition":
+        return "edge gauge, radius gauge or visual inspection"
     if a["kind"] == "dimension":
         if a.get("envelope"):
             return "GO gauge (envelope) and two-point NO-GO, or CMM"
@@ -388,6 +686,10 @@ def inspection_plan(annotations, digits=3, general=None):
             continue
         row = {"number": a.get("number", 0), "id": a["id"], "requirement": text(a, digits), "feature": a.get("feature", ""),
                "datums": "", "method": method(a), "note": "", "tolerance_from": "individual"}
+        if a["kind"] in ("datum_target", "surface_texture", "weld", "edge_condition"):
+            row.update(_plan_row(a, digits))
+            rows.append(row)
+            continue
         if a["kind"] == "dimension":
             p, m, source = deviations(a, general)
             row.update(kind=a.get("dim_type", "distance"), nominal=a["nominal"], lower=a["nominal"] - m,
@@ -410,7 +712,8 @@ def inspection_plan(annotations, digits=3, general=None):
             size = sizes.get(a.get("feature"))
             for tol, mod, datums, seg in segments:
                 r = dict(row)
-                letters = "|".join(d + ({"MMC": "(M)", "LMC": "(L)"}.get(m, "")) for d, m in datums)
+                letters = "|".join(ref[0] + ({"MMC": "(M)", "LMC": "(L)"}.get(ref[1] if len(ref) > 1 else "", ""))
+                                   + ("▷" if datum_translation(ref) else "") for ref in datums)
                 r.update(kind=a["characteristic"], nominal=0.0, lower=0.0, upper=tol, datums=letters, segment=seg)
                 notes = []
                 if seg:
@@ -426,6 +729,8 @@ def inspection_plan(annotations, digits=3, general=None):
                     notes.append(f"{fmt(tol, digits)} at {mod} ({fmt(at, digits)}), up to "
                                  f"{fmt(r['upper_at_departure'], digits)} at {'LMC' if mod == 'MMC' else 'MMC'} "
                                  f"({fmt(other, digits)})")
+                if not seg and frame_modifiers(a):
+                    notes.append("modifiers:" + modifier_text(a, digits))
                 r["note"] = "; ".join(notes)
                 rows.append(r)
             continue
@@ -436,6 +741,30 @@ def inspection_plan(annotations, digits=3, general=None):
         if u > 0:
             _add_uncertainty(r, u, digits)
     return rows
+
+
+def _plan_row(a, digits=3):
+    """Inspection plan fields of a datum target / surface texture / weld / edge condition."""
+    k = a["kind"]
+    if k == "datum_target":
+        loc = a.get("location") or (0.0, 0.0, 0.0)
+        return {"kind": "datum target", "nominal": 0.0, "lower": 0.0, "upper": 0.0,
+                "datums": a.get("letter", ""), "tolerance_from": "datum target",
+                "note": f"simulator seats at ({', '.join(fmt(v, digits) for v in loc)}); "
+                        + ("movable: adjusts to the part" if a.get("movable") else "fixed")}
+    if k == "surface_texture":
+        return {"kind": a.get("parameter", "Ra"), "nominal": a.get("value", 0.0),
+                "lower": a.get("lower", 0.0), "upper": a.get("value", 0.0),
+                "tolerance_from": "surface texture (µm)",
+                "note": "upper limit in µm" + (f", cutoff {a['cutoff']:g} mm" if a.get("cutoff") else "")}
+    if k == "weld":
+        size = a.get("size", 0.0)
+        return {"kind": f"{a.get('weld_type', 'fillet')} weld", "nominal": size,
+                "lower": size, "upper": size, "tolerance_from": "weld size (minimum)",
+                "note": "size is a minimum; length/pitch as stated" if a.get("length") else "size is a minimum"}
+    lo, hi = a.get("size_min", 0.0), a.get("size_max", 0.0)
+    return {"kind": "edge condition", "nominal": hi, "lower": lo, "upper": hi,
+            "tolerance_from": "edge condition", "note": f"{a.get('edge', 'external')} edge"}
 
 
 def _add_uncertainty(r, u, digits):
@@ -517,8 +846,8 @@ def gauges(annotations, general=None):
     for letter, feat in datum_feature.items():
         # either row of a two-row frame can reference the datum at MMC (the FRTZF gauge then
         # needs the simulator even when the upper row references it RFS or not at all)
-        referenced = any(a["kind"] == "fcf" and any(d == letter and m == "MMC" for d, m in
-                                                    list(a.get("datums", [])) +
+        referenced = any(a["kind"] == "fcf" and any(ref[0] == letter and len(ref) > 1 and ref[1] == "MMC"
+                                                    for ref in list(a.get("datums", [])) +
                                                     list((lower(a) or {}).get("datums", [])))
                          for a in annotations)
         size = sizes.get(feat)
@@ -539,6 +868,19 @@ def gauges(annotations, general=None):
                     "size": mmb, "feature": feat,
                     "how": "maximum material boundary: " + ("its orientation tolerance's virtual condition" if cands
                                                             else "its MMC size")})
+    for a in annotations:
+        if a["kind"] != "datum_target":
+            continue
+        kind = a.get("target_type", "point")
+        element = {"point": "datum target ball", "line": "datum target blade",
+                   "area": "datum target pad"}[kind]
+        if a.get("movable"):
+            element += " (movable)"
+        loc = a.get("location")
+        out.append({"element": element, "for": datum_target_text(a),
+                    "size": a.get("size", 0.0) if kind == "area" else 0.0, "feature": a.get("feature", ""),
+                    "how": ("seats at (" + ", ".join(f"{v:g}" for v in loc) + ")" if loc else "seats on the feature")
+                           + ("; adjusts to the part" if a.get("movable") else "; fixed")})
     return out
 
 

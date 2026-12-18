@@ -123,14 +123,29 @@ def colors(objs):
 
 def export_step_pmi(doc, objs, path):
     """STEP AP242 of objs with the part's semantic PMI (ap242.py). Returns (schema, summary text,
-    problems), or None when there is no PMI, the model is an assembly or this FreeCAD lacks pythonocc."""
+    problems), or None when there is no PMI or this FreeCAD lacks pythonocc. An assembly is written
+    as its components in place, with the assembly PMI on their faces: the component placements are
+    baked into the shapes, the assembly structure and joints are not written (itemised)."""
     from . import ap242, pmi_ui
     p = pmi_ui.all_pmi(doc)
-    if not p or not ap242.available() or any(o.isDerivedFrom("Assembly::AssemblyObject") for o in objs):
+    if not p or not ap242.available():
+        return None
+    problems = []
+    solids_ = []
+    for o in objs:
+        if o.isDerivedFrom("Assembly::AssemblyObject"):
+            comps = [c for c in o.Group if getattr(c, "Shape", None) is not None
+                     and not c.Shape.isNull() and c.Shape.Solids]
+            solids_ += comps
+            problems.append(f"{o.Label}: assembly structure and joints are not written; its "
+                            f"{len(comps)} component(s) are written in place with their PMI")
+        else:
+            solids_.append(o)
+    if not solids_:
         return None
     std, general = pmi_ui.settings(doc)
-    s, problems = ap242.write(objs, p, path, std, general, colors=colors(objs))
-    return s["schema"], ap242.summary_text(s), problems
+    s, found = ap242.write(solids_, p, path, std, general, colors=colors(solids_))
+    return s["schema"], ap242.summary_text(s), problems + found
 
 
 def export_step(objs, path):

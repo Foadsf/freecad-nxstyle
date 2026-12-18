@@ -4,13 +4,24 @@
 FreeCAD has no PMI. These are document objects (App::FeaturePython) in a PMI folder of the Part
 Navigator, as in NX:
 
-- PMI Dimension: a distance between two faces, or the diameter or radius of a cylinder, measured
-  from the model (it follows design changes), with deviations, Basic, and a count (4X);
-- PMI Feature Control Frame: characteristic, Ø zone, tolerance, material condition, datums;
-- PMI Datum Feature Symbol: a letter on a face;
+- PMI Dimension: a distance between two faces, the diameter or radius of a cylinder, the angle
+  between two faces or edges, or a coordinate of a feature from an origin, measured from the model
+  (it follows design changes), with deviations, Basic, and a count (4X);
+- PMI Feature Control Frame: characteristic, Ø zone, tolerance, material condition, datums, and the
+  frame modifiers projected zone Ⓟ, free state Ⓕ, tangent plane Ⓣ, CZ/SZ, unequally disposed
+  zone (UZ) and datum translation;
+- PMI Datum Feature Symbol: a letter on a face; PMI Datum Target: a point, line or area target
+  (A1, A2, ...) establishing a datum, fixed or movable;
+- PMI Surface Texture, Weld and Edge Condition: the ISO 1302 / ISO 2553 / ISO 13715 symbols as
+  semantic objects on a face or edge;
 - PMI Note: text with a leader to a face (NX's Annotation > Note);
 - PMI Centerline: the axis of a cylindrical face, drawn dash-dot past its ends (NX's Supplemental Geometry >
   Centerline).
+
+Labels are placed where the user clicks in the plane of their model view (and can be dragged
+afterwards, or moved with PMI > Move Label); without a click they take the next row of the view's
+label column. PMI may be attached in an assembly to component faces: the references resolve in
+global coordinates, so the annotation follows component placement changes.
 
 Each is attached to faces by a link that FreeCAD's topological naming keeps on the same face.
 They are drawn in the graphics window at constant screen size with a leader to the face; feature
@@ -26,8 +37,13 @@ import FreeCADGui as Gui
 from . import config, gdt, iso, pmi, refs, theme
 from .qt import QtCore, QtGui, QtWidgets
 
-TYPES = ["Dimension", "Feature Control Frame", "Datum Feature", "Note", "Centerline"]
-DIM_TYPES = ["Distance", "Diameter", "Radius"]
+TYPES = ["Dimension", "Feature Control Frame", "Datum Feature", "Datum Target", "Surface Texture",
+         "Weld", "Edge Condition", "Note", "Centerline"]
+DIM_TYPES = ["Distance", "Diameter", "Radius", "Angle", "Coordinate"]
+FRAME_MODIFIER_NAMES = ["Projected Zone", "Free State", "Tangent Plane", "Combined Zone",
+                        "Separate Zones", "Unequally Disposed Zone"]
+FRAME_MODIFIER_CODES = {"Projected Zone": "P", "Free State": "F", "Tangent Plane": "T",
+                        "Combined Zone": "CZ", "Separate Zones": "SZ", "Unequally Disposed Zone": "UZ"}
 CENTERLINE_OVERRUN = 0.08         # a centerline runs past each end of its cylinder by this share of its length
 MODIFIERS = ["None", "MMC", "LMC"]
 FRAME_STYLES = ["Single Frame", "Composite Frame", "Stacked Frames"]
@@ -69,7 +85,10 @@ class PMIFeature:
         _prop(obj, "App::PropertyLinkList", "Views", g, "The model views it is displayed in (empty: all views); "
               "PMI > Display in Views changes them")
         k = obj.PMIType
-        if k in ("Dimension", "Feature Control Frame"):
+        _prop(obj, "App::PropertyString", "Component", g,
+              "The assembly component it is attached to, when created in an assembly context", "")
+        if k in ("Dimension", "Feature Control Frame", "Datum Target", "Surface Texture", "Weld",
+                 "Edge Condition"):
             _prop(obj, "App::PropertyFloat", "Uncertainty", "Inspection","Expanded measurement uncertainty U (k = 2) "
                   "of the method that checks it (mm); 0 = not stated. Gives the TUR and the ISO 14253-1 acceptance "
                   "limits in the inspection plan", 0.0)
@@ -86,6 +105,14 @@ class PMIFeature:
             _prop(obj, "App::PropertyBool", "Envelope", d, "ISO 14405 envelope (E): perfect form at MMC", False)
             _prop(obj, "App::PropertyBool", "Basic", d, "Theoretically exact (boxed), no tolerance", False)
             _prop(obj, "App::PropertyInteger", "Quantity", d, "Number of like features (4X)", 1)
+            _prop(obj, "App::PropertyEnumeration", "Axis", d, "Coordinate dimension: the axis it measures along")
+            if kind is not None or not obj.getEnumerationsOfProperty("Axis"):
+                obj.Axis = ["X", "Y", "Z"]
+            _prop(obj, "App::PropertyFloat", "ShorterSide", d,
+                  "Angle: length of the shorter side, for the ISO 2768 angular general tolerance", 0.0, mode=2)
+            _prop(obj, "App::PropertyString", "Origin", d,
+                  "Coordinate dimension: what the coordinate is measured from (a datum letter or a name); "
+                  "with a second reference face, that face is the origin", "")
         elif k == "Feature Control Frame":
             f = "Feature Control Frame"
             _prop(obj, "App::PropertyEnumeration", "Characteristic", f, "Geometric characteristic")
@@ -113,8 +140,66 @@ class PMIFeature:
             if not obj.getEnumerationsOfProperty("LowerMaterialCondition"):
                 obj.LowerMaterialCondition = MODIFIERS
                 obj.LowerMaterialCondition = "None"
+            _prop(obj, "App::PropertyStringList", "FrameModifiers", f,
+                  "Frame modifiers: Projected Zone, Free State, Tangent Plane, Combined Zone, "
+                  "Separate Zones, Unequally Disposed Zone")
+            _prop(obj, "App::PropertyFloat", "ProjectedHeight", f,
+                  "Projected tolerance zone Ⓟ: the projection height (mm)", 0.0)
+            _prop(obj, "App::PropertyFloat", "UnequalOffset", f,
+                  "Unequally disposed zone (UZ): the zone's displacement from the true profile (mm)", 0.0)
         elif k == "Datum Feature":
             _prop(obj, "App::PropertyString", "Letter", "Datum Feature", "Datum letter", "A")
+        elif k == "Datum Target":
+            t = "Datum Target"
+            _prop(obj, "App::PropertyString", "Letter", t, "Datum letter the target establishes", "A")
+            _prop(obj, "App::PropertyInteger", "TargetNumber", t, "Target number (A1, A2, ...)", 1)
+            _prop(obj, "App::PropertyEnumeration", "TargetType", t, "Point, Line or Area target")
+            if kind is not None or not obj.getEnumerationsOfProperty("TargetType"):
+                obj.TargetType = ["Point", "Line", "Area"]
+            _prop(obj, "App::PropertyEnumeration", "TargetShape", t, "Area target shape")
+            if kind is not None or not obj.getEnumerationsOfProperty("TargetShape"):
+                obj.TargetShape = ["Circle", "Rectangle"]
+            _prop(obj, "App::PropertyFloat", "TargetSize", t,
+                  "Area target: the simulator pad's diameter, or its width (mm)", 0.0)
+            _prop(obj, "App::PropertyFloat", "TargetLength", t,
+                  "Rectangular area target: its other side (mm)", 0.0)
+            _prop(obj, "App::PropertyBool", "Movable", t,
+                  "Movable datum target: the simulator adjusts to the part", False)
+            _prop(obj, "App::PropertyVector", "TargetLocation", t,
+                  "Where the target seats on the model (mm); zero: the attachment point")
+        elif k == "Surface Texture":
+            t = "Surface Texture"
+            _prop(obj, "App::PropertyEnumeration", "Parameter", t, "Surface parameter")
+            if kind is not None or not obj.getEnumerationsOfProperty("Parameter"):
+                obj.Parameter = ["Ra", "Rz"]
+            _prop(obj, "App::PropertyFloat", "Value", t, "Upper limit (µm)", 1.6)
+            _prop(obj, "App::PropertyFloat", "LowerValue", t, "Lower limit (µm); 0 = none", 0.0)
+            _prop(obj, "App::PropertyFloat", "Cutoff", t, "Cutoff length λc (mm); 0 = default", 0.0)
+            _prop(obj, "App::PropertyString", "Lay", t, "Lay symbol: =, X, M, C, R or P", "")
+            _prop(obj, "App::PropertyString", "Process", t, "Manufacturing process, e.g. ground", "")
+        elif k == "Weld":
+            t = "Weld"
+            _prop(obj, "App::PropertyEnumeration", "WeldType", t, "Weld type (ISO 2553 elementary symbol)")
+            if kind is not None or not obj.getEnumerationsOfProperty("WeldType"):
+                obj.WeldType = [w.title() if len(w) > 1 else w for w in pmi.WELD_TYPES]
+            _prop(obj, "App::PropertyFloat", "WeldSize", t, "Leg length or groove depth (mm)", 0.0)
+            _prop(obj, "App::PropertyFloat", "WeldLength", t, "Weld length (mm); 0 = all along the joint", 0.0)
+            _prop(obj, "App::PropertyFloat", "WeldPitch", t, "Intermittent weld pitch (mm); 0 = continuous", 0.0)
+            _prop(obj, "App::PropertyEnumeration", "Contour", t, "Weld contour")
+            if kind is not None or not obj.getEnumerationsOfProperty("Contour"):
+                obj.Contour = ["None", "Flush", "Convex", "Concave"]
+            _prop(obj, "App::PropertyString", "Finish", t, "Contour finish: ground, machined or chipped", "")
+            _prop(obj, "App::PropertyBool", "OtherSide", t, "The same weld on the other side of the joint", False)
+        elif k == "Edge Condition":
+            t = "Edge Condition"
+            _prop(obj, "App::PropertyEnumeration", "EdgeKind", t, "External or internal edge")
+            if kind is not None or not obj.getEnumerationsOfProperty("EdgeKind"):
+                obj.EdgeKind = ["External", "Internal"]
+            _prop(obj, "App::PropertyEnumeration", "Condition", t, "Edge condition (ISO 13715)")
+            if kind is not None or not obj.getEnumerationsOfProperty("Condition"):
+                obj.Condition = [c.title() for c in pmi.EDGE_CONDITIONS]
+            _prop(obj, "App::PropertyFloat", "SizeMin", t, "Chamfer leg / radius, lower limit (mm)", 0.0)
+            _prop(obj, "App::PropertyFloat", "SizeMax", t, "Chamfer leg / radius, upper limit (mm)", 0.0)
         elif k == "Note":
             _prop(obj, "App::PropertyStringList", "Text", "Note", "The note's lines")
 
@@ -151,6 +236,8 @@ def evaluate(obj):
     except Exception as e:
         return f"its face cannot be found ({e})"
     obj.Anchor = refs.anchor(shapes[0])
+    if obj.PMIType == "Datum Target" and App.Vector(obj.TargetLocation).Length > 1e-9:
+        obj.Anchor = App.Vector(obj.TargetLocation)
     obj.FeatureType = classify(shapes)
     if obj.PMIType == "Dimension":
         problem = measure_dimension(obj, shapes)
@@ -203,6 +290,10 @@ def measure_dimension(obj, shapes):
         obj.Nominal = 2 * r if kind == "Diameter" else r
         obj.Anchor2 = obj.Anchor
         return None
+    if kind == "Angle":
+        return measure_angle(obj, shapes)
+    if kind == "Coordinate":
+        return measure_coordinate(obj, shapes)
     if len(shapes) < 2:
         return "a distance needs two faces"
     a, b = shapes[0], shapes[1]
@@ -210,6 +301,48 @@ def measure_dimension(obj, shapes):
     d = refs.signed_distance(a, b, axis)
     obj.Nominal = abs(d)
     obj.Anchor2 = obj.Anchor + axis * d
+    return None
+
+
+def _direction_of(shape):
+    """The direction an angle is measured from: a plane's normal, a cylinder's or line's axis."""
+    k = refs.surface_kind(shape)
+    if k == "plane":
+        return refs.plane_normal(shape)
+    if k in ("cylinder", "circle"):
+        return refs.cylinder_axis(shape)[1]
+    if k == "line":
+        return App.Vector(shape.Curve.Direction).normalize()
+    return None
+
+
+def measure_angle(obj, shapes):
+    """The angle between two faces or edges (degrees, 0..90 between planes/axes), following the model."""
+    import math
+    if len(shapes) < 2:
+        return "an angle needs two faces or edges"
+    da, db = _direction_of(shapes[0]), _direction_of(shapes[1])
+    if da is None or db is None:
+        bad = shapes[0] if da is None else shapes[1]
+        return f"an angle needs planar or cylindrical faces or straight edges, not a {refs.surface_kind(bad)}"
+    obj.Nominal = math.degrees(math.acos(min(1.0, abs(da.dot(db)))))
+    obj.Anchor2 = refs.anchor(shapes[1])
+    sides = [sh.BoundBox.DiagonalLength for sh in shapes[:2]]
+    obj.ShorterSide = min(sides) if sides else 0.0
+    return None
+
+
+def measure_coordinate(obj, shapes):
+    """The signed coordinate of the feature along its axis, from the origin face (the second
+    reference) or from the model origin; it follows the model, component moves included."""
+    axis = {"X": App.Vector(1, 0, 0), "Y": App.Vector(0, 1, 0), "Z": App.Vector(0, 0, 1)}[obj.Axis or "X"]
+    try:
+        here = refs.locate(shapes[0], axis)
+        origin = refs.locate(shapes[1], axis) if len(shapes) > 1 else 0.0
+    except ValueError as e:
+        return f"a coordinate along {obj.Axis or 'X'}: {e}"
+    obj.Nominal = here - origin
+    obj.Anchor2 = obj.Anchor - axis * obj.Nominal
     return None
 
 
@@ -249,11 +382,21 @@ def semantic(obj):
                  minus=0.0 if obj.Basic else float(obj.LowerDeviation), basic=bool(obj.Basic),
                  count=max(1, int(obj.Quantity)), fit=(getattr(obj, "Fit", "") or "").strip(),
                  envelope=bool(getattr(obj, "Envelope", False)))
+        if obj.DimensionType == "Coordinate":
+            a.update(axis=getattr(obj, "Axis", "X") or "X", origin=(getattr(obj, "Origin", "") or "").strip())
+        if obj.DimensionType == "Angle":
+            a["shorter_side"] = float(getattr(obj, "ShorterSide", 0.0) or 0.0) or None
     elif k == "Feature Control Frame":
         mod = {"None": ""}.get(obj.MaterialCondition, obj.MaterialCondition)
         a.update(kind="fcf", characteristic=obj.Characteristic.lower(), tolerance=float(obj.Tolerance),
                  diameter=bool(obj.ZoneDiameter), modifier=mod, datums=[parse_datum(d) for d in obj.DatumReferences
                                                                        if d.strip()])
+        mods = [FRAME_MODIFIER_CODES[m] for m in (getattr(obj, "FrameModifiers", []) or [])
+                if m in FRAME_MODIFIER_CODES]
+        if mods:
+            a["modifiers"] = mods
+            a["projected_height"] = float(getattr(obj, "ProjectedHeight", 0.0) or 0.0)
+            a["unequal_offset"] = float(getattr(obj, "UnequalOffset", 0.0) or 0.0)
         style = getattr(obj, "FrameStyle", "Single Frame")
         if style != "Single Frame":
             # even a zero lower tolerance: the frame style says there is a lower row, and
@@ -262,6 +405,25 @@ def semantic(obj):
             a["frame"] = "composite" if style == "Composite Frame" else "single"
             a["lower"] = {"tolerance": float(obj.LowerTolerance), "modifier": lm,
                           "datums": [parse_datum(d) for d in obj.LowerDatumReferences if d.strip()]}
+    elif k == "Datum Target":
+        loc = App.Vector(obj.TargetLocation) if App.Vector(obj.TargetLocation).Length > 1e-9 else App.Vector(obj.Anchor)
+        a.update(kind="datum_target", letter=(obj.Letter or "").strip().upper(),
+                 target=max(1, int(obj.TargetNumber)), target_type=obj.TargetType.lower(),
+                 target_shape=obj.TargetShape.lower(), size=float(obj.TargetSize),
+                 length=float(obj.TargetLength), movable=bool(obj.Movable),
+                 location=(loc.x, loc.y, loc.z))
+    elif k == "Surface Texture":
+        a.update(kind="surface_texture", parameter=obj.Parameter, value=float(obj.Value),
+                 lower=float(obj.LowerValue), cutoff=float(obj.Cutoff), lay=(obj.Lay or "").strip(),
+                 process=(obj.Process or "").strip())
+    elif k == "Weld":
+        a.update(kind="weld", weld_type=obj.WeldType.lower() if len(obj.WeldType) > 1 else obj.WeldType,
+                 size=float(obj.WeldSize), length=float(obj.WeldLength), pitch=float(obj.WeldPitch),
+                 contour="" if obj.Contour == "None" else obj.Contour.lower(),
+                 finish=(obj.Finish or "").strip(), other_side=bool(obj.OtherSide))
+    elif k == "Edge Condition":
+        a.update(kind="edge_condition", edge=obj.EdgeKind.lower(), condition=obj.Condition.lower(),
+                 size_min=float(obj.SizeMin), size_max=float(obj.SizeMax))
     elif k == "Note":
         a.update(kind="note", text="\n".join(obj.Text))
     elif k == "Centerline":
@@ -271,6 +433,9 @@ def semantic(obj):
                  "{:.3f})".format(*s, *e))
     else:
         a.update(kind="datum", letter=(obj.Letter or "").strip().upper())
+    component = (getattr(obj, "Component", "") or "").strip()
+    if component:
+        a["component"] = component
     views = [v.Label for v in getattr(obj, "Views", []) or []]
     if views:
         a["views"] = views
@@ -284,11 +449,15 @@ def semantic(obj):
 
 
 def parse_datum(text):
+    """'B(M)' -> [B, MMC]; 'B(M)(T)' -> [B, MMC, T] (datum translation); 'B(T)' -> [B, '', T]."""
     t = text.strip().upper().replace(" ", "")
+    translation = []
+    if t.endswith("(T)"):
+        translation, t = ["T"], t[:-3]
     for tag, mod in (("(M)", "MMC"), ("(L)", "LMC"), ("MMC", "MMC"), ("LMC", "LMC"), ("MMB", "MMC"), ("LMB", "LMC")):
         if t.endswith(tag):
-            return [t[: -len(tag)], mod]
-    return [t, ""]
+            return [t[: -len(tag)], mod] + translation
+    return [t, ""] + translation
 
 
 def folder(doc):
@@ -476,32 +645,75 @@ def all_pmi(doc):
     return [o for o in doc.Objects if isinstance(getattr(o, "Proxy", None), PMIFeature)]
 
 
-def create(kind, picks, doc=None, **values):
+def create(kind, picks, doc=None, place_at=None, **values):
+    """Create a PMI of kind attached to picks [(object, subname), ...]. place_at: a model point the
+    label is placed at (the user's click, projected into its model view's plane); without it the
+    label takes the next row of the view's column."""
     doc = doc or App.ActiveDocument
     name = {"Dimension": "PMI_Dimension", "Feature Control Frame": "PMI_FCF", "Datum Feature": "PMI_Datum",
-            "Note": "PMI_Note", "Centerline": "PMI_Centerline"}[kind]
+            "Datum Target": "PMI_DatumTarget", "Surface Texture": "PMI_SurfaceTexture", "Weld": "PMI_Weld",
+            "Edge Condition": "PMI_EdgeCondition", "Note": "PMI_Note", "Centerline": "PMI_Centerline"}[kind]
     obj = doc.addObject("App::FeaturePython", name)
     PMIFeature(obj, kind)
     obj.References = list(picks)
     for k, v in values.items():
         setattr(obj, k, v)
-    folder(doc).addObject(obj)
+    if not (getattr(obj, "Component", "") or "").strip():
+        obj.Component = component_of(picks)
+    assembly = next((top for o, _ in picks for top, _path in (getattr(o, "Parents", None) or [])
+                     if top.isDerivedFrom("Assembly::AssemblyObject")), None)
+    if assembly is not None:
+        folder(doc)                       # settings live in the PMI folder; the PMI itself in the assembly
+        assembly.addObject(obj)
+    else:
+        folder(doc).addObject(obj)
     w = work_view(doc)
     if w is not None and "Views" not in values:
         obj.Views = [w]                   # NX: a new PMI goes into the work view
     if App.GuiUp:
         PMIView(obj.ViewObject)
     doc.recompute()
-    if obj.LabelOffset.Length < 1e-9 and kind != "Centerline":         # a centerline has no label
-        obj.LabelOffset = default_offset(obj)
+    if kind != "Centerline":              # a centerline has no label
+        if place_at is not None:
+            place_label(obj, place_at)
+        elif obj.LabelOffset.Length < 1e-9:
+            obj.LabelOffset = default_offset(obj)
     obj.Label = default_label(obj)
     return obj
+
+
+def component_of(picks):
+    """The assembly component the picks belong to (its label), or "": a pick on a component link,
+    or through a container path (Assembly.Link.Face1), is assembly PMI."""
+    for o, sub in picks:
+        if o.isDerivedFrom("App::Link") or o.isDerivedFrom("Assembly::AssemblyObject"):
+            leaf = (sub or "").split(".")[0]
+            comp = o.Document.getObject(leaf) if leaf else None
+            return comp.Label if comp is not None else o.Label
+        try:
+            parents = o.Parents
+        except Exception:
+            parents = []
+        for top, path in parents or []:
+            if top.isDerivedFrom("Assembly::AssemblyObject"):
+                return o.Label
+    return ""
+
+
+def place_label(obj, point):
+    """Put obj's label at the model point (a click), in the plane of its model view."""
+    from . import pmi_views
+    offset = pmi_views.offset_for_click(tuple(obj.Anchor), tuple(point), *view_of(obj))
+    obj.LabelOffset = App.Vector(*offset)
+    return obj.LabelOffset
 
 
 def default_label(obj):
     k = obj.PMIType
     if k == "Datum Feature":
         return f"Datum {obj.Letter}"
+    if k in ("Datum Target", "Surface Texture", "Weld", "Edge Condition"):
+        return obj.Callout[:40] if obj.Callout and not obj.Callout.startswith("error") else k
     if k == "Note":
         return f"Note {(obj.Text or [''])[0][:24]}".strip()
     if k == "Centerline":
@@ -595,16 +807,44 @@ def label_svg(obj):
     """(svg, width mm, height mm) of the label drawn in the graphics window."""
     a = semantic(obj)
     if a["kind"] == "fcf":
+        extra = {"modifiers": pmi.frame_modifiers(a),
+                 "projected_height": f"{a.get('projected_height', 0):g}" if a.get("projected_height") else "",
+                 "unequal_offset": f"{a.get('unequal_offset', 0):g}" if a.get("unequal_offset") else ""}
         low = pmi.lower(a)
         if low:
-            rows = [(f"{a['tolerance']:g}", a["diameter"], a["modifier"], [tuple(d) for d in a["datums"]]),
-                    (f"{low['tolerance']:g}", a["diameter"], low.get("modifier", ""), [tuple(d) for d in low["datums"]])]
+            rows = [(f"{a['tolerance']:g}", a["diameter"], a["modifier"], [tuple(d) for d in a["datums"]], extra),
+                    (f"{low['tolerance']:g}", a["diameter"], low.get("modifier", ""),
+                     [tuple(d) for d in low["datums"]])]
             return gdt.stacked_frame(a["characteristic"], rows, pmi.composite(a))
         svg, w = gdt.feature_control_frame(a["characteristic"], f"{a['tolerance']:g}", a["diameter"], a["modifier"],
-                                           [tuple(d) for d in a["datums"]])
+                                           [tuple(d) for d in a["datums"]], **extra)
         return svg, w, gdt.H
     if a["kind"] == "datum":
         svg, (w, h) = gdt.datum_feature_symbol(a["letter"] or "?", "bottom")
+        return svg, w, h
+    if a["kind"] == "datum_target":
+        size = ""
+        if a["target_type"] == "area":
+            size = f"Ø{a['size']:g}" if a["target_shape"] == "circle" else \
+                f"{a['size']:g}x{a['length'] or a['size']:g}"
+        svg, (w, h) = gdt.datum_target_symbol(a["letter"] or "?", a["target"], a["target_type"], size,
+                                              a["movable"])
+        return svg, w, h
+    if a["kind"] == "surface_texture":
+        svg, (w, h) = gdt.surface_texture_symbol(f"{a['value']:g}", a["parameter"], a["lay"], a["process"],
+                                                 f"{a['cutoff']:g}" if a["cutoff"] else "")
+        return svg, w, h
+    if a["kind"] == "weld":
+        svg, (w, h) = gdt.weld_symbol(a["weld_type"], f"{a['size']:g}" if a["size"] else "",
+                                      f"{a['length']:g}" if a["length"] else "",
+                                      f"{a['pitch']:g}" if a["pitch"] else "", a["contour"], a["other_side"])
+        return svg, w, h
+    if a["kind"] == "edge_condition":
+        size = ""
+        if a["size_max"]:
+            size = f"{a['size_min']:g}-{a['size_max']:g}" if a["size_min"] and a["size_min"] != a["size_max"] \
+                else f"{a['size_max']:g}"
+        svg, (w, h) = gdt.edge_symbol(a["edge"], a["condition"], size)
         return svg, w, h
     if a["kind"] in ("note", "centerline"):
         from xml.sax.saxutils import escape
@@ -729,6 +969,8 @@ class PMIView:
         obj = getattr(getattr(self, "vobj", None), "Object", None)
         k = getattr(obj, "PMIType", "")
         name = {"Feature Control Frame": "feature_control_frame", "Datum Feature": "datum_feature_symbol",
+                "Datum Target": "datum_target", "Surface Texture": "surface_texture", "Weld": "weld",
+                "Edge Condition": "edge_condition",
                 "Note": "pmi_note", "Centerline": "pmi_centerline"}.get(k, "pmi_dimension")
         return config.resource("icons", f"{name}.svg")
 
@@ -766,6 +1008,9 @@ class PMIView:
         style.lineWidth = 1.5
         self.geo += [col, style]
         pts = [a, at]
+        if obj.PMIType == "Dimension" and obj.DimensionType in ("Angle", "Coordinate"):
+            b = App.Vector(obj.Anchor2)
+            pts = [a, at, b, at] if (b - a).Length > 1e-9 else [a, at]
         if obj.PMIType == "Dimension" and obj.DimensionType == "Distance":
             b = App.Vector(obj.Anchor2)
             d = b - a
@@ -847,6 +1092,10 @@ class _Panel:
         self.where.setWordWrap(True)
         self.where.setObjectName("pmiAttachment")
         self.layout.addRow(self.where)
+        self.place_at_click = QtWidgets.QCheckBox("Place at click (then drag to move; Esc keeps the column)")
+        self.place_at_click.setObjectName("placeAtClick")
+        self.place_at_click.setChecked(True)
+        self.layout.addRow(self.place_at_click)
         self.describe()
 
     def describe(self):
@@ -885,6 +1134,8 @@ class _Panel:
         doc.commitTransaction()
         Gui.Control.closeDialog()
         Gui.Selection.clearSelection()
+        if self.place_at_click.isChecked() and self.kind != "Centerline":
+            start_placement(obj)
         if obj.Callout.startswith("error"):
             App.Console.PrintError(f"{self.title}: {obj.Callout}\n")
         return True
@@ -907,6 +1158,10 @@ class DimensionPanel(_Panel):
             pass
         if len(shapes) == 1 and refs.surface_kind(shapes[0]) in ("cylinder", "circle") and "Diameter" in self.methods:
             self.type.setCurrentIndex(self.methods.index("Diameter"))
+        elif len(shapes) == 2 and "Angle" in self.methods:
+            kinds = [refs.surface_kind(sh) for sh in shapes]
+            if "plane" in kinds and not all(k == "plane" for k in kinds):
+                self.type.setCurrentIndex(self.methods.index("Angle"))
         self.nominal = QtWidgets.QLabel(self.measure(shapes))
         self.nominal.setObjectName("nominal")
         self.fit = QtWidgets.QLineEdit()
@@ -924,6 +1179,12 @@ class DimensionPanel(_Panel):
         self.count.setObjectName("quantity")
         self.count.setRange(1, 999)
         self.count.setPrefix("× ")
+        self.axis = QtWidgets.QComboBox()
+        self.axis.setObjectName("coordinateAxis")
+        self.axis.addItems(["X", "Y", "Z"])
+        self.origin = QtWidgets.QLineEdit()
+        self.origin.setObjectName("coordinateOrigin")
+        self.origin.setPlaceholderText("datum letter or name (empty: model origin)")
         std, general = settings(App.ActiveDocument)
         self.layout.addRow("Method", self.type)
         self.layout.addRow("Nominal", self.nominal)
@@ -934,6 +1195,8 @@ class DimensionPanel(_Panel):
         self.layout.addRow("", self.envelope)
         self.layout.addRow("", self.basic)
         self.layout.addRow("Quantity", self.count)
+        self.layout.addRow("Coordinate axis", self.axis)
+        self.layout.addRow("Coordinate origin", self.origin)
         note = QtWidgets.QLabel(f"Standard: {'ISO GPS' if std == 'ISO' else 'ASME Y14.5'}; without a tolerance the "
                                 f"dimension takes {general or 'no general tolerance (set one: PMI › Tolerancing)'}")
         note.setWordWrap(True)
@@ -958,6 +1221,18 @@ class DimensionPanel(_Panel):
 
     def measure(self, shapes):
         try:
+            if self.type.currentText() == "Angle" and len(shapes) == 2:
+                import math
+                da, db = _direction_of(shapes[0]), _direction_of(shapes[1])
+                if da is None or db is None:
+                    return "select two planar or cylindrical faces or straight edges"
+                return f"{math.degrees(math.acos(min(1.0, abs(da.dot(db))))):.4f}°"
+            if self.type.currentText() == "Coordinate" and shapes:
+                axis_name = self.axis.currentText() if getattr(self, "axis", None) is not None else "X"
+                axis = {"X": App.Vector(1, 0, 0), "Y": App.Vector(0, 1, 0), "Z": App.Vector(0, 0, 1)}[axis_name]
+                here = refs.locate(shapes[0], axis)
+                origin = refs.locate(shapes[1], axis) if len(shapes) > 1 else 0.0
+                return f"{axis_name} {here - origin:+.4f} mm"
             if self.type.currentText() == "Distance" and len(shapes) == 2:
                 return f"{abs(refs.signed_distance(shapes[0], shapes[1], refs.default_axis(*shapes))):.4f} mm"
             if len(shapes) == 1 and refs.surface_kind(shapes[0]) in ("cylinder", "circle"):
@@ -965,7 +1240,7 @@ class DimensionPanel(_Panel):
                 return f"{(2 * r if self.type.currentText() == 'Diameter' else r):.4f} mm"
         except Exception as e:
             return f"cannot measure: {e}"
-        return "select one cylinder (diameter) or two faces (distance)"
+        return "select one cylinder (diameter), two faces (distance or angle) or a feature (coordinate)"
 
     @staticmethod
     def _spin(name):
@@ -980,7 +1255,9 @@ class DimensionPanel(_Panel):
     def values(self):
         return {"DimensionType": self.type.currentText(), "UpperDeviation": self.upper.value(),
                 "LowerDeviation": self.lower.value(), "Fit": self.fit.text().strip(),
-                "Envelope": self.envelope.isChecked(), "Basic": self.basic.isChecked(), "Quantity": self.count.value()}
+                "Envelope": self.envelope.isChecked(), "Basic": self.basic.isChecked(),
+                "Quantity": self.count.value(), "Axis": self.axis.currentText(),
+                "Origin": self.origin.text().strip()}
 
 
 class LinearPanel(DimensionPanel):
@@ -993,6 +1270,19 @@ class RadialPanel(DimensionPanel):
     """NX's PMI Radial: a cylinder's or circular edge's diameter (NX's Method Diameter) or radius."""
     title = "PMI Radial Dimension"
     methods = ["Diameter", "Radius"]
+
+
+class AngularPanel(DimensionPanel):
+    """NX's PMI Angular: the angle between two faces or edges, measured from the model."""
+    title = "PMI Angular Dimension"
+    methods = ["Angle"]
+
+
+class CoordinatePanel(DimensionPanel):
+    """NX's PMI Coordinate: a feature's coordinate along an axis from an origin (the second pick,
+    or the model origin), measured from the model."""
+    title = "PMI Coordinate Dimension"
+    methods = ["Coordinate"]
 
 
 class NotePanel(_Panel):
@@ -1075,11 +1365,14 @@ class FramePanel(_Panel):
             letter.setObjectName(f"datum{i}")
             letter.setMaxLength(2)
             mod = self._modifier(f"datum{i}Modifier")
+            trans = QtWidgets.QCheckBox("▷ translation")
+            trans.setObjectName(f"datum{i}Translation")
             r = QtWidgets.QHBoxLayout()
             r.addWidget(letter)
             r.addWidget(mod)
+            r.addWidget(trans)
             self.layout.addRow(f"{name} datum", r)
-            self.datums.append((letter, mod))
+            self.datums.append((letter, mod, trans))
         # NX's Frame Style: a composite frame's lower row (FRTZF) refines the pattern's spacing
         self.style = QtWidgets.QComboBox()
         self.style.setObjectName("frameStyle")
@@ -1103,6 +1396,24 @@ class FramePanel(_Panel):
                 w.setEnabled(on)
         self.style.currentIndexChanged.connect(style_changed)
         style_changed()
+        self.frame_modifiers = {}
+        mods_row = QtWidgets.QHBoxLayout()
+        for name in FRAME_MODIFIER_NAMES:
+            box = QtWidgets.QCheckBox({"Projected Zone": "Ⓟ Projected", "Free State": "Ⓕ Free state",
+                                       "Tangent Plane": "Ⓣ Tangent plane", "Combined Zone": "CZ",
+                                       "Separate Zones": "SZ", "Unequally Disposed Zone": "UZ"}[name])
+            box.setObjectName("modifier" + FRAME_MODIFIER_CODES[name])
+            self.frame_modifiers[name] = box
+            mods_row.addWidget(box)
+        self.layout.addRow("Modifiers", mods_row)
+        self.projected_height = QtWidgets.QLineEdit("")
+        self.projected_height.setObjectName("projectedHeight")
+        self.projected_height.setPlaceholderText("projection height, mm")
+        self.layout.addRow("Ⓟ height", self.projected_height)
+        self.unequal_offset = QtWidgets.QLineEdit("")
+        self.unequal_offset.setObjectName("unequalOffset")
+        self.unequal_offset.setPlaceholderText("UZ offset, mm")
+        self.layout.addRow("UZ offset", self.unequal_offset)
         self.uncertainty_row()
 
     @staticmethod
@@ -1118,13 +1429,22 @@ class FramePanel(_Panel):
         except ValueError:
             tol = 0.0
         ds = []
-        for letter, m in self.datums:
+        for letter, m, trans in self.datums:
             t = letter.text().strip().upper()
             if t:
-                ds.append(t + {"MMC": "(M)", "LMC": "(L)"}.get(m.currentText(), ""))
+                ds.append(t + {"MMC": "(M)", "LMC": "(L)"}.get(m.currentText(), "")
+                          + ("(T)" if trans.isChecked() else ""))
+        def number(widget):
+            try:
+                return float(widget.text().replace(",", "."))
+            except ValueError:
+                return 0.0
         out = {"Characteristic": self.characteristic.currentText(), "Tolerance": tol,
                "ZoneDiameter": self.diameter.isChecked(), "MaterialCondition": self.modifier.currentText(),
-               "DatumReferences": ds, "FrameStyle": self.style.currentText()}
+               "DatumReferences": ds, "FrameStyle": self.style.currentText(),
+               "FrameModifiers": [n for n, b in self.frame_modifiers.items() if b.isChecked()],
+               "ProjectedHeight": number(self.projected_height),
+               "UnequalOffset": number(self.unequal_offset)}
         if self.style.currentText() != "Single Frame":
             try:
                 low = float(self.lower_tol.text().replace(",", "."))
@@ -1153,6 +1473,279 @@ class DatumPanel(_Panel):
         return {"Letter": self.letter.text().strip().upper() or "A"}
 
 
+class DatumTargetPanel(_Panel):
+    """NX's PMI Datum Target: a point, line or area target establishing a datum."""
+    title = "PMI Datum Target"
+    kind = "Datum Target"
+
+    def __init__(self):
+        super().__init__()
+        used = [(getattr(o, "Letter", ""), getattr(o, "TargetNumber", 0))
+                for o in all_pmi(App.ActiveDocument)] if App.ActiveDocument else []
+        self.letter = QtWidgets.QLineEdit("A")
+        self.letter.setObjectName("datumLetter")
+        self.letter.setMaxLength(2)
+        self.number = QtWidgets.QSpinBox()
+        self.number.setObjectName("targetNumber")
+        self.number.setRange(1, 99)
+        self.number.setValue(1 + max([n for letter, n in used if letter == "A"] or [0]))
+        self.target_type = QtWidgets.QComboBox()
+        self.target_type.setObjectName("targetType")
+        self.target_type.addItems(["Point", "Line", "Area"])
+        self.shape = QtWidgets.QComboBox()
+        self.shape.setObjectName("targetShape")
+        self.shape.addItems(["Circle", "Rectangle"])
+        self.size = QtWidgets.QDoubleSpinBox()
+        self.size.setObjectName("targetSize")
+        self.size.setRange(0.0, 1000.0)
+        self.size.setSuffix(" mm")
+        self.length = QtWidgets.QDoubleSpinBox()
+        self.length.setObjectName("targetLength")
+        self.length.setRange(0.0, 1000.0)
+        self.length.setSuffix(" mm")
+        self.movable = QtWidgets.QCheckBox("Movable datum target")
+        self.movable.setObjectName("movableTarget")
+        for label, widget in (("Datum letter", self.letter), ("Target number", self.number),
+                              ("Target type", self.target_type), ("Area shape", self.shape),
+                              ("Area size (Ø / width)", self.size), ("Rectangle length", self.length)):
+            self.layout.addRow(label, widget)
+        self.layout.addRow(self.movable)
+        self.uncertainty_row()
+
+    def values(self):
+        return {"Letter": self.letter.text().strip().upper() or "A", "TargetNumber": self.number.value(),
+                "TargetType": self.target_type.currentText(), "TargetShape": self.shape.currentText(),
+                "TargetSize": self.size.value(), "TargetLength": self.length.value(),
+                "Movable": self.movable.isChecked()}
+
+
+class SurfaceTexturePanel(_Panel):
+    title = "PMI Surface Texture"
+    kind = "Surface Texture"
+
+    def __init__(self):
+        super().__init__()
+        self.parameter = QtWidgets.QComboBox()
+        self.parameter.setObjectName("surfaceParameter")
+        self.parameter.addItems(["Ra", "Rz"])
+        self.value = QtWidgets.QDoubleSpinBox()
+        self.value.setObjectName("surfaceValue")
+        self.value.setRange(0.01, 1000.0)
+        self.value.setValue(1.6)
+        self.value.setSuffix(" µm")
+        self.lower = QtWidgets.QDoubleSpinBox()
+        self.lower.setObjectName("surfaceLower")
+        self.lower.setRange(0.0, 1000.0)
+        self.lower.setSuffix(" µm")
+        self.cutoff = QtWidgets.QDoubleSpinBox()
+        self.cutoff.setObjectName("surfaceCutoff")
+        self.cutoff.setRange(0.0, 100.0)
+        self.cutoff.setSuffix(" mm")
+        self.lay = QtWidgets.QComboBox()
+        self.lay.setObjectName("surfaceLay")
+        self.lay.addItems(["", "=", "X", "M", "C", "R", "P"])
+        self.process = QtWidgets.QLineEdit()
+        self.process.setObjectName("surfaceProcess")
+        self.process.setPlaceholderText("e.g. ground, milled")
+        for label, widget in (("Parameter", self.parameter), ("Upper limit", self.value),
+                              ("Lower limit (0 = none)", self.lower), ("Cutoff λc (0 = default)", self.cutoff),
+                              ("Lay", self.lay), ("Process", self.process)):
+            self.layout.addRow(label, widget)
+        self.uncertainty_row()
+
+    def values(self):
+        return {"Parameter": self.parameter.currentText(), "Value": self.value.value(),
+                "LowerValue": self.lower.value(), "Cutoff": self.cutoff.value(),
+                "Lay": self.lay.currentText(), "Process": self.process.text().strip()}
+
+
+class WeldPanel(_Panel):
+    title = "PMI Weld"
+    kind = "Weld"
+
+    def __init__(self):
+        super().__init__()
+        self.weld_type = QtWidgets.QComboBox()
+        self.weld_type.setObjectName("weldType")
+        self.weld_type.addItems([w.title() if len(w) > 1 else w for w in pmi.WELD_TYPES])
+        self.size = self._spin("weldSize")
+        self.length = self._spin("weldLength")
+        self.pitch = self._spin("weldPitch")
+        self.contour = QtWidgets.QComboBox()
+        self.contour.setObjectName("weldContour")
+        self.contour.addItems(["None", "Flush", "Convex", "Concave"])
+        self.finish = QtWidgets.QLineEdit()
+        self.finish.setObjectName("weldFinish")
+        self.finish.setPlaceholderText("ground, machined, chipped")
+        self.other_side = QtWidgets.QCheckBox("Same weld on the other side")
+        self.other_side.setObjectName("weldOtherSide")
+        for label, widget in (("Weld type", self.weld_type), ("Size", self.size),
+                              ("Length (0 = all along)", self.length), ("Pitch (0 = continuous)", self.pitch),
+                              ("Contour", self.contour), ("Finish", self.finish)):
+            self.layout.addRow(label, widget)
+        self.layout.addRow(self.other_side)
+        self.uncertainty_row()
+
+    @staticmethod
+    def _spin(name):
+        spin = QtWidgets.QDoubleSpinBox()
+        spin.setObjectName(name)
+        spin.setRange(0.0, 10000.0)
+        spin.setSuffix(" mm")
+        return spin
+
+    def values(self):
+        return {"WeldType": self.weld_type.currentText(), "WeldSize": self.size.value(),
+                "WeldLength": self.length.value(), "WeldPitch": self.pitch.value(),
+                "Contour": self.contour.currentText(), "Finish": self.finish.text().strip(),
+                "OtherSide": self.other_side.isChecked()}
+
+
+class EdgeConditionPanel(_Panel):
+    title = "PMI Edge Condition"
+    kind = "Edge Condition"
+
+    def __init__(self):
+        super().__init__()
+        self.edge_kind = QtWidgets.QComboBox()
+        self.edge_kind.setObjectName("edgeKind")
+        self.edge_kind.addItems(["External", "Internal"])
+        self.condition = QtWidgets.QComboBox()
+        self.condition.setObjectName("edgeCondition")
+        self.condition.addItems([c.title() for c in pmi.EDGE_CONDITIONS])
+        self.size_min = WeldPanel._spin("edgeSizeMin")
+        self.size_max = WeldPanel._spin("edgeSizeMax")
+        for label, widget in (("Edge", self.edge_kind), ("Condition", self.condition),
+                              ("Size min", self.size_min), ("Size max", self.size_max)):
+            self.layout.addRow(label, widget)
+        self.uncertainty_row()
+
+    def values(self):
+        return {"EdgeKind": self.edge_kind.currentText(), "Condition": self.condition.currentText(),
+                "SizeMin": self.size_min.value(), "SizeMax": self.size_max.value()}
+
+
+# ------------------------------------------------------------------ click placement and dragging
+class PlacementSession:
+    """Place a PMI label at the click, then drag it: press places (in the label's model-view
+    plane), moving drags it live, release commits one transaction; Esc restores the offset the
+    label had (the auto-column row). The session logic takes model points, so it is testable
+    without a mouse; the Coin callbacks below feed it the view's points."""
+
+    def __init__(self, obj, view=None):
+        self.obj = obj
+        self.view = view
+        self.original = App.Vector(obj.LabelOffset)
+        self.dragging = False
+        self.done = False
+        self._callbacks = []
+
+    def press(self, point):
+        if self.done:
+            return
+        self.dragging = True
+        place_label(self.obj, point)
+
+    def move(self, point):
+        if self.dragging and not self.done:
+            place_label(self.obj, point)
+
+    def release(self, point=None):
+        if self.done:
+            return
+        if point is not None and self.dragging:
+            place_label(self.obj, point)
+        self.dragging = False
+        self.done = True
+        self._uninstall()
+        if placement.get("session") is self:
+            placement["session"] = None
+
+    def cancel(self):
+        if self.done:
+            return
+        self.obj.LabelOffset = self.original
+        self.dragging = False
+        self.done = True
+        self._uninstall()
+        if placement.get("session") is self:
+            placement["session"] = None
+
+    # Coin wiring (GUI only)
+    def install(self):
+        if not App.GuiUp or self.view is None:
+            return False
+        try:
+            from pivy import coin
+            self._callbacks = [
+                (coin.SoMouseButtonEvent.getClassTypeId(), self._mouse),
+                (coin.SoLocation2Event.getClassTypeId(), self._motion),
+                (coin.SoKeyboardEvent.getClassTypeId(), self._key)]
+            for kind, cb in self._callbacks:
+                self.view.addEventCallbackPivy(kind, cb)
+            return True
+        except Exception as e:
+            App.Console.PrintWarning(f"NXStyle PMI: click placement unavailable ({e}); "
+                                     "the label keeps its column row\n")
+            return False
+
+    def _uninstall(self):
+        if self.view is not None:
+            for kind, cb in self._callbacks:
+                try:
+                    self.view.removeEventCallbackPivy(kind, cb)
+                except Exception:
+                    pass
+        self._callbacks = []
+
+    def _point(self, event):
+        pos = event.getPosition()
+        return self.view.getPoint(pos[0], pos[1])
+
+    def _mouse(self, event):
+        from pivy import coin
+        if event.getButton() != coin.SoMouseButtonEvent.BUTTON1:
+            return
+        if event.getState() == coin.SoButtonEvent.DOWN:
+            self.press(self._point(event))
+        elif self.dragging:
+            self.release(self._point(event))
+
+    def _motion(self, event):
+        if self.dragging:
+            self.move(self._point(event))
+
+    def _key(self, event):
+        from pivy import coin
+        if event.getKey() == coin.SoKeyboardEvent.ESCAPE and \
+                event.getState() == coin.SoButtonEvent.DOWN:
+            self.cancel()
+
+
+placement = {"session": None}
+
+
+def start_placement(obj):
+    """Begin click placement of obj's label in the active view (NX: click where the PMI goes)."""
+    if placement.get("session") is not None:
+        placement["session"].cancel()
+    view = None
+    if App.GuiUp:
+        try:
+            view = Gui.ActiveDocument.ActiveView
+        except Exception:
+            view = None
+    session = PlacementSession(obj, view)
+    placement["session"] = session
+    if view is not None and session.install():
+        try:
+            from .navigation import status
+            status("Click where the PMI label goes; drag to move it, Esc keeps the column row")
+        except Exception:
+            pass
+    return session
+
+
 # ------------------------------------------------------------------ reports
 def annotations(doc):
     """pmi.py dicts of every PMI in the document, numbered in creation order (numbers written back)."""
@@ -1163,6 +1756,23 @@ def annotations(doc):
         if o.Number != a["number"]:
             o.Number = a["number"]
     return anns
+
+
+def datum_targets(doc, letter):
+    """The drf.py feature a datum established by targets gives, or None."""
+    targets = []
+    for o in all_pmi(doc):
+        if o.PMIType != "Datum Target" or (o.Letter or "").strip().upper() != letter:
+            continue
+        picks = [(p, s) for p, subs in o.References for s in (subs or [""])]
+        try:
+            shape = refs.resolve(*picks[0])
+            normal = refs.plane_normal(shape) if refs.surface_kind(shape) == "plane" else \
+                (App.Vector(o.Anchor) - refs.cylinder_axis(shape)[0]).normalize()
+        except Exception:
+            continue
+        targets.append((o.TargetType.lower(), tuple(o.Anchor), tuple(normal), bool(o.Movable)))
+    return ("targets", targets, None) if targets else None
 
 
 def datum_feature(o):
@@ -1193,6 +1803,12 @@ def frames(doc):
             f = datum_feature(o)
             if f is not None:
                 feats.setdefault(o.Letter.strip().upper(), f)
+        elif o.PMIType == "Datum Target" and o.Letter.strip():
+            letter = o.Letter.strip().upper()
+            if letter not in feats:
+                f = datum_targets(doc, letter)
+                if f is not None:
+                    feats[letter] = f
     out, seen = [], set()
     for o in all_pmi(doc):
         if o.PMIType != "Feature Control Frame":
@@ -1451,12 +2067,28 @@ def inherit(view, objs=None, refresh=True):
             skipped.append((o.Label, f"not valid, its values are not current: {a.get('invalid', '')}"))
             continue
         if a["kind"] == "dimension":
-            dim = inherit_dimension(view, page, o, a)
-            if dim is None:
+            dim = inherit_dimension(view, page, o, a) if a["dim_type"] in ("distance", "diameter", "radius") \
+                else None
+            if dim is None and a["dim_type"] in ("angle", "coordinate"):
+                # no TechDraw dimension is made for these here: the callout goes on the sheet as a
+                # note beside the view, tagged and refreshed like the other inherited PMI
+                ann = inherit_note(view, page, o, dict(a, text=pmi.text(a)))
+                gdt_ui.tag(ann, pmi=o.Name)
+                mark_inherited(ann, o, view)
+                made.append(ann)
+                on_sheet.add(o.Name)
+            elif dim is None:
                 skipped.append((o.Label, "no matching edge in this view"))
             else:
                 made.append(dim)
                 on_sheet.add(o.Name)
+            continue
+        if a["kind"] in ("datum_target", "surface_texture", "weld", "edge_condition"):
+            sym = inherit_symbol(view, page, o, a)
+            gdt_ui.tag(sym, pmi=o.Name)
+            mark_inherited(sym, o, view)
+            made.append(sym)
+            on_sheet.add(o.Name)
             continue
         if a["kind"] in ("note", "centerline"):
             ann = inherit_note(view, page, o, a) if a["kind"] == "note" else inherit_centerline(view, page, o, a)
@@ -1477,7 +2109,10 @@ def inherit(view, objs=None, refresh=True):
         if a["kind"] == "fcf":
             size_dim = size_dimension_on(page, o)
             params = {"characteristic": a["characteristic"], "tolerance": f"{a['tolerance']:g}",
-                      "diameter": a["diameter"], "modifier": a["modifier"], "datums": [tuple(d) for d in a["datums"]]}
+                      "diameter": a["diameter"], "modifier": a["modifier"], "datums": [tuple(d) for d in a["datums"]],
+                      "modifiers": pmi.frame_modifiers(a),
+                      "projected_height": f"{a.get('projected_height', 0):g}" if a.get("projected_height") else "",
+                      "unequal_offset": f"{a.get('unequal_offset', 0):g}" if a.get("unequal_offset") else ""}
             low = pmi.lower(a)
             if low:                             # a two-row frame keeps its lower row on the drawing
                 params["lower"] = (f"{low['tolerance']:g}", low.get("modifier", ""),
@@ -1808,6 +2443,20 @@ def view_box(view):
 NOTE_TEXT = 3.5             # mm, the note's lettering on the sheet
 
 
+def inherit_symbol(view, page, o, a):
+    """A datum target / surface texture / weld / edge condition on the sheet: its symbol, placed
+    beside the view (stacked with the other inherited symbols), at paper size."""
+    from . import gdt_ui
+    svg, w, h = label_svg(o)
+    left, right, bottom, top = view_box(view)
+    others = [v for v in page.Views if v.isDerivedFrom("TechDraw::DrawViewSymbol")
+              and getattr(v, "NX_Pmi", "") and getattr(v, "NX_View", "") == view.Name]
+    sym = gdt_ui.add_symbol(page, o.PMIType.replace(" ", ""), svg,
+                            right + 12.0 + w / 2, top - h / 2 - 14.0 * len(others))
+    _unscaled(sym)
+    return sym
+
+
 def inherit_note(view, page, o, a):
     """A PMI note as a note on the sheet, above the view's top left corner (NX puts it where the model view had
     it; a drafter moves it), stacked above the view's other inherited notes."""
@@ -2029,7 +2678,7 @@ def export_step(doc, path):
     done = package_ui.export_step_pmi(doc, objs, path)
     if done is None:
         why = "this FreeCAD has no pythonocc (OCCT's AP242 PMI writer)" if not ap242.available() else \
-            "the part has no PMI" if not all_pmi(doc) else "assemblies are written without PMI"
+            "the part has no PMI"
         schema = package_ui.export_step(objs, path)
         text = f"{path}\nSTEP {schema} without PMI: {why}."
     else:
@@ -2344,6 +2993,20 @@ class ShowAllPMI:
         show_all(App.ActiveDocument)
 
 
+class MoveLabel:
+    """PMI > Move Label: click (and drag) where the selected PMI's label goes."""
+    def GetResources(self):
+        return {"MenuText": "Move Label",
+                "ToolTip": "Place the selected PMI label at a click in its model view plane; drag to move it",
+                "Pixmap": config.resource("icons", "pmi_move_label.svg")}
+
+    def IsActive(self):
+        return bool(selected_pmi()) and not Gui.Control.activeDialog()
+
+    def Activated(self):
+        start_placement(selected_pmi()[0])
+
+
 class InheritPMI:
     def GetResources(self):
         return {"MenuText": "Inherit PMI",
@@ -2388,6 +3051,25 @@ COMMANDS = {
                                              "edge, measured from the model", "pmi_radial.svg"),
     "NXStyle_PMINote": PMICommand(NotePanel, "Note", "PMI: a note with a leader to the selected face",
                                   "pmi_note.svg"),
+    "NXStyle_PMIAngularDimension": PMICommand(AngularPanel, "Angular",
+                                              "PMI: the angle between the two selected faces or edges, "
+                                              "measured from the model", "pmi_angular.svg"),
+    "NXStyle_PMICoordinateDimension": PMICommand(CoordinatePanel, "Coordinate",
+                                                 "PMI: a feature's coordinate along an axis from an origin, "
+                                                 "measured from the model", "pmi_coordinate.svg"),
+    "NXStyle_PMIDatumTarget": PMICommand(DatumTargetPanel, "Datum Target",
+                                         "PMI: a point, line or area datum target (A1, A2, ...) on the "
+                                         "selected face, fixed or movable", "datum_target.svg"),
+    "NXStyle_PMISurfaceTexture": PMICommand(SurfaceTexturePanel, "Surface Texture",
+                                            "PMI: surface texture (Ra/Rz, lay, process) on the selected face",
+                                            "surface_texture.svg"),
+    "NXStyle_PMIWeld": PMICommand(WeldPanel, "Weld",
+                                  "PMI: a weld symbol (type, size, length-pitch, contour) on the selected edge",
+                                  "weld.svg"),
+    "NXStyle_PMIEdgeCondition": PMICommand(EdgeConditionPanel, "Edge Condition",
+                                           "PMI: the condition of the selected edge (broken, chamfer, "
+                                           "rounded, burr-free) with its size range", "edge_condition.svg"),
+    "NXStyle_PMIMoveLabel": MoveLabel(),
     "NXStyle_PMICenterline": PMICommand(CenterlinePanel, "Centerline",
                                         "PMI: the centerline of the selected cylindrical face", "pmi_centerline.svg"),
     "NXStyle_PMIFeatureControlFrame": PMICommand(FramePanel, "Feature Control Frame",
