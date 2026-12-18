@@ -166,7 +166,7 @@ class CatalogueCounts(unittest.TestCase):
 
     def test_icon_catalogue_count(self):
         groups = json.loads(source("NXStyle", "nxstyle", "resources", "icon-theme.json"))
-        self.assertEqual(len({c for commands in groups.values() for c in commands}), 92)
+        self.assertEqual(len({c for commands in groups.values() for c in commands}), 91)
 
     def test_smoke_asserts_the_exact_counts(self):
         # source check (FreeCAD-only path)

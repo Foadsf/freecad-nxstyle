@@ -132,8 +132,24 @@ Typed values become constraints: the first point's X and Y as distances from the
 
 == Dimensions
 
-*Rapid Dimension* (kbd:[D]) is FreeCAD's Dimension tool, which infers the kind from the pick.
-*Linear Dimension* on the Sketch tab offers NX's measurement methods: *Horizontal* and *Vertical* (FreeCAD's horizontal and vertical distance) and *Point-to-Point* (FreeCAD's Distance, also the *Distance* button).
+*Rapid Dimension* (kbd:[D]) infers the kind from the pick (a line its length, a circle its diameter, two points their distance, a point and a line the point-to-line distance, two lines their angle) and opens NX's dimension dialog: measurement *Method* (converting between Horizontal, Vertical and Point to Point, or Radius and Diameter), *Value*, *Driving* or *Reference*, *Tolerance* type and deviations, an *Expression* linked to the Expressions dialog (`Expressions.name`), and a *Name*.
+Double-clicking a dimension in the sketch opens the same dialog instead of FreeCAD's property editing; OK applies as one undo step, MB2 in the graphics window is OK.
+*Linear Dimension* on the Sketch tab offers NX's measurement methods directly: *Horizontal* and *Vertical* (FreeCAD's horizontal and vertical distance) and *Point-to-Point* (FreeCAD's Distance, also the *Distance* button).
+
+Dynamic dimensions:: While *Profile*, *Line*, *Rectangle* or *Circle* runs, the live dimension fields beside the pointer (length and angle, width and height, radius; XC and YC for the first point) are labelled as NX labels them.
+Type a value and press kbd:[Tab] to cycle to the next field (kbd:[Tab] in the graphics window enters the first field); kbd:[Enter] places the point.
+When the first driving dimension is set on a freshly drawn, still-undimensioned profile, the whole profile scales to it, keeping its proportions (the dialog's *Scale the whole sketch to this first dimension*, on by default then), instead of distorting the one measured curve.
+A reference dimension does not count as the first; an angle dimension does not scale.
+
+Relations Browser:: *Sketch › Constraints › Relations Browser* lists the sketch's relations grouped (conflicting/redundant first, then driving dimensions, reference dimensions, geometric relations), filterable by status, type and search text, with the constraint status in NX's phrasing ("Sketch is under-constrained: N degree(s) of freedom remain").
+Clicking a relation highlights it and its curves; *Isolate relations of the selected curve* narrows the list to one curve; *Delete* and *Driving / Reference* act on the selected relation; double-clicking a dimension opens the dimension dialog.
+
+Inference Settings:: *Sketch › Tools › Inference Settings* holds NX's inference toggles (Coincident, Point on Curve, Tangent, Horizontal/Vertical, Parallel, Perpendicular, Equal, Symmetric), saved in the profile (`sketch_inference` in `nxstyle.json`).
+They govern the relations NXStyle infers for typed points and repairs after a curve tool.
+Not governed there, because the host controls them: the host's own auto-constraints inside a clicked Profile segment and its snap inference; inference preview glyphs while drawing are not offered.
+
+Pattern Curve:: *Sketch › Edit Curve › Pattern Curve* patterns the selected curves in NX's layouts: *Rectangular* (columns, rows, spacings), *Circular* (instances including the original, total angle or angle between copies, centre XC/YC) and *General* (a point set of offsets, `x,y; x,y`).
+Copies keep an Equal relation to the original where the solver allows; copy positions are not dimensioned, as NX's pattern relations have no host equivalent.
 
 Hide::
 Select dimensions or constraints and press kbd:[Ctrl+B], or MB3 > *Hide*, as in NX.
@@ -175,9 +191,11 @@ xref:tutorials/j.adoc[Tutorial J] follows the book's triangle constraint by cons
 == Things that work differently
 
 Project Curve::
-FreeCAD 1.1 projects a picked edge as *defining* geometry: it becomes part of the profile.
-A circle drawn across a projected edge then fails to extrude ("Wire is not closed") until the projected edge is turned into reference geometry with *Convert To/From Reference*.
-NX makes regions from the circle and the edge.
+*Sketch › Edit Curve › Project Curve* projects picked edges as *reference* geometry by default, as NX does: they guide relations without joining the profile, so a circle drawn across a projected edge extrudes as the circle.
+*Defining* is the explicit option in the dialog (the curve joins the profile), as is a defining *region-boundary copy* held on the projection by relations, to trim a crossing curve to and pick as an Extrude section boundary.
+With nothing selected, OK hands over to the host's pick tool and what it projects is converted to the chosen type.
+Converting a projected curve refuses while relations reference it: the host deletes those relations with the external link, and losing them silently is worse than refusing.
+Not offered: silhouette projection, general region picking across intersecting curves (NX makes regions from a circle and a crossing edge; here trim to a region-boundary copy), and a projected curve still breaks if a modelling change renames its source edge (host toponaming).
 
 Fillet::
 FreeCAD's sketch fillet makes the arc tangent but does not dimension its radius, so a later change can grow it.
@@ -189,8 +207,9 @@ FreeCAD takes the side and the distance from an MB1 click; type the exact distan
 With *Add offset constraint* on, FreeCAD 1.1.4 gives a closed loop one redundant constraint, so the sketch does not solve.
 Use *Sketch › Select Redundant Constraints* and delete it (see xref:known-issues.adoc[]).
 
-Dynamic dimensions::
-NX shows a sketch's dimensions while you draw and offers to scale the whole sketch to the first one; FreeCAD's dimension tool asks for one value at a time.
+Relations::
+NX's found, persistent and relaxed relation model is not offered: relations here are the host solver's explicit constraints, browsed in the Relations Browser.
+Constant Length, Constant Angle, Point on String, Uniform and Non-Uniform Scale and Slope of Curve likewise have no host equivalent.
 
 == See also
 

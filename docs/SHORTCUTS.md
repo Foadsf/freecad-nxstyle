@@ -50,7 +50,7 @@ One difference from NXtips: NXtips binds **F4 to Touch Mode**, while two NX text
 | Quick Trim | <kbd>T</kbd> | `Sketcher_Trimming` | sketch |  |
 | Quick Extend | <kbd>E</kbd> | `Sketcher_Extend` | sketch |  |
 | Fillet | <kbd>F</kbd> | `Sketcher_CreateFillet` | sketch |  |
-| Rapid Dimension | <kbd>D</kbd> | `Sketcher_Dimension` | sketch |  |
+| Rapid Dimension | <kbd>D</kbd> | `NXStyle_RapidDimension` | sketch | NX dimension dialog; scales a fresh profile to its first dimension |
 | Geometric Constraints | <kbd>C</kbd> | `NXStyle_GeometricConstraints` | sketch | NX's gallery as a menu; each choice runs FreeCAD's tool on the selection |
 | Finish Sketch | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | `Sketcher_LeaveSketch` | sketch |  |
 | Hide | <kbd>Ctrl</kbd>+<kbd>B</kbd> | `NXStyle_Hide` (`Std_HideSelection` outside a sketch) | anywhere | in a sketch: the selected dimensions and constraints (FreeCAD's virtual space) |

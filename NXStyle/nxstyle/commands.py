@@ -1072,6 +1072,8 @@ def register(apps):
     table.update(thread_ui.COMMANDS)
     table.update(move_ui.COMMANDS)
     table.update(sketch_ui.COMMANDS)
+    from . import sketch_parity_ui
+    table.update(sketch_parity_ui.COMMANDS)
     from . import keyboard_ui
     table.update(keyboard_ui.COMMANDS)
     table.update(alignment_ui.COMMANDS)
@@ -1104,6 +1106,7 @@ def register(apps):
     from . import sketch_profile, sketch_typed
     sketch_typed.install()
     sketch_profile.install()
+    sketch_parity_ui.install()
     # FreeCAD 1.0 creates a Python command's QAction only when the command is
     # placed in a toolbar or menu. A global custom toolbar (hidden by the shell)
     # makes FreeCAD create the actions, so shortcuts and ribbon buttons work.
