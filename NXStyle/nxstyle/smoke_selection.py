@@ -331,8 +331,8 @@ def gate_layers(smoke):
                     "is a face" in face_why and "works on one body" in other_why
                     and "not in one" in loose_why and "not in one" in w.message.text()
                     and len(panel.picks["edges"]) == 3, reasons)
-        panel.reject()
-        qwait(100)
+        panel.cancel()      # the Cancel button: reject, then close the dialog (reject alone leaves it open)
+        qwait(500)          # the shell's 300 ms tick puts the gate back
         restored = (m.history[-1], not Gui.Control.activeDialog(), leaf_selected())
         Gui.Selection.addSelection(doc.Name, "Round", top)
         Gui.Selection.addSelection(doc.Name, "Round", line)
@@ -373,8 +373,8 @@ def gate_layers(smoke):
         direct = (panel is not None and len(panel.picks["edges"]) == 1,
                   bool(Gui.Control.activeDialog()),
                   [o.Name for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"])
-        panel.reject()
-        qwait(300)
+        panel.cancel()
+        qwait(500)
         smoke.check("preselected usable edges, then Edge Blend: the NX dialog opens with them collected and a "
                     "preview Fillet; Cancel leaves nothing",
                     direct[0] and direct[1] and len(direct[2]) == 1

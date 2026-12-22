@@ -232,6 +232,14 @@ class RulePickers(Harness):
         self.assertEqual(rules["curve"], "tangent")
         m.deactivate_command("Edge Blend")
 
+    def test_a_rule_a_command_only_opened_with_does_not_override_a_later_choice(self):
+        m = self.sf.manager()
+        m.activate_command("Extrude", {"curve": "inferred"})
+        m.deactivate_command("Extrude")
+        m.set_curve_rule("single")                  # the Selection bar, no command open
+        self.assertEqual(m.activate_command("Extrude", {"curve": "inferred"})["curve"], "single")
+        m.deactivate_command("Extrude")
+
     def test_snap_point_options_match_point_dialog_types(self):
         widget = self.sf.SnapPoint(self.mw)
         labels = [widget.itemText(i) for i in range(widget.count())]

@@ -426,9 +426,11 @@ class GateManager:
         if self.active_command is None:
             self._idle_rules = {"curve_rule": self.curve_rule, "face_rule": self.face_rule}
         self.active_command = command
-        self.set_curve_rule(rules["curve"], command=command)
-        self.set_face_rule(rules["face"], command=command)
-        self.set_snap_point(rules["snap"], command=command)
+        # applied, not remembered: memory holds what the user chose for this command. Remembering the rule it
+        # merely opened with would override every later choice on the bar (Extrude then took whole sketches).
+        self._apply_intent("curve_rule", self.rule_listeners, rules["curve"])
+        self._apply_intent("face_rule", self.face_rule_listeners, rules["face"])
+        self._apply_intent("snap_point", self.snap_listeners, rules["snap"])
         return rules
 
     def deactivate_command(self, command):
