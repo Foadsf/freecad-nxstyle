@@ -165,6 +165,7 @@ class PartNavigator(QtWidgets.QWidget):
         self.adapter = adapter or _HostAdapter()
         self.doc = None
         self._signature = None
+        self._panels = None
         self._syncing = False
         self._items = {}                         # object name -> tree item
         self._bodies = {}                        # feature name -> body name
@@ -254,7 +255,11 @@ class PartNavigator(QtWidgets.QWidget):
         doc = self.adapter.active_document()
         signature = self._signature_of(doc)
         if not force and signature == self._signature:
-            self._sync_selection()
+            # a picked rollback bar has no host selection to follow: leave it
+            if not (self._selected_name() or "").startswith(ROLLBACK):
+                self._sync_selection()
+            if self._panel_key() != self._panels:
+                self._fill_panels()
             return
         self._signature = signature
         self.doc = doc
@@ -332,7 +337,8 @@ class PartNavigator(QtWidgets.QWidget):
     def _rollback_item(self, root, body):
         item = QtWidgets.QTreeWidgetItem(root, ["Rollback bar", "", "Make Current moves it"])
         item.setData(0, Qt.UserRole, ROLLBACK + body.Name)
-        item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsDragEnabled)
+        # selectable, or Qt never starts a drag on it
+        item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDragEnabled)
         accent = QtGui.QColor(theme.TOKENS["accent"])
         for col in range(3):
             item.setBackground(col, QtGui.QBrush(QtGui.QColor(theme.TOKENS["tint2"])))
@@ -463,7 +469,15 @@ class PartNavigator(QtWidgets.QWidget):
         return obj if obj is not None and core.kind_of(obj) == "body" else None
 
     # ------------------------------------------------------------ panels
+    def _panel_key(self):
+        """What Dependencies and Details show, so a changed value redraws them."""
+        obj = self._selected_obj()
+        if obj is None:
+            return None
+        return repr((obj.Name, core.detail_rows(obj), core.dependencies(obj)))
+
     def _fill_panels(self):
+        self._panels = self._panel_key()
         obj = self._selected_obj()
         self.deps.clear()
         self.details.clear()
@@ -619,6 +633,7 @@ class PartNavigator(QtWidgets.QWidget):
         if not actions:
             return
         menu = QtWidgets.QMenu(self)
+        menu.setToolTipsVisible(True)
         for label, enabled, reason, run in actions:
             act = menu.addAction(label)
             act.setEnabled(enabled)

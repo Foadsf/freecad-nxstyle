@@ -277,6 +277,16 @@ def method_of(constraint_type):
             "Angle": "angle"}.get(constraint_type)
 
 
+def scaled_expression(expression, factor):
+    """A radius formula as a diameter one (factor 2) or back (0.5), without nesting."""
+    text = expression.strip()
+    undo = r"\((.*)\) / 2" if factor == 2 else r"2 \* \((.*)\)"
+    match = re.fullmatch(undo, text)
+    if match:
+        return match.group(1)
+    return f"2 * ({text})" if factor == 2 else f"({text}) / 2"
+
+
 def validate_dimension(values):
     """Problems with a dimension-dialog edit, [] when it can apply.
 

@@ -11,6 +11,7 @@ graphics window is OK, as in NX. Original layout, wording and icons only.
 """
 
 import os
+import sys
 import time
 
 from . import sketch_parity_core as core
@@ -48,13 +49,15 @@ class RelationsBrowserWidget(QtWidgets.QWidget):
     click-to-highlight, isolate-by-curve, delete and driving/reference toggle."""
 
     def __init__(self, rows=(), on_select=None, on_delete=None, on_toggle=None,
-                 on_refresh=None, on_edit=None, parent=None):
+                 on_refresh=None, on_edit=None, parent=None, curve_provider=None):
         super().__init__(parent)
         self.setObjectName("NXRelationsBrowser")
         self.on_select, self.on_delete, self.on_toggle = on_select, on_delete, on_toggle
         self.on_refresh, self.on_edit = on_refresh, on_edit
         self._rows = list(rows)
         self.isolate_curve = None
+        self.curve_provider = curve_provider   # f() -> the selected curve's GeoId, or None
+        self._seen = None
         lay = QtWidgets.QVBoxLayout(self)
         self.dof_label = QtWidgets.QLabel("Sketch constraint status")
         self.dof_label.setObjectName("nxRelationsDoF")
@@ -87,7 +90,7 @@ class RelationsBrowserWidget(QtWidgets.QWidget):
         lay.addWidget(self.search)
         self.isolate = QtWidgets.QCheckBox("Isolate relations of the selected curve")
         self.isolate.setObjectName("nxRelationsIsolate")
-        self.isolate.toggled.connect(lambda _on: self.refresh())
+        self.isolate.toggled.connect(lambda _on: self.follow_selection(force=True))
         lay.addWidget(self.isolate)
         self.tree = QtWidgets.QTreeWidget()
         self.tree.setObjectName("nxRelationsTree")
@@ -112,6 +115,23 @@ class RelationsBrowserWidget(QtWidgets.QWidget):
             buttons.addWidget(button)
         lay.addLayout(buttons)
         self.set_rows(rows)
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(300)
+        self.timer.timeout.connect(self.follow_selection)
+        self.timer.start()
+
+    def follow_selection(self, force=False):
+        """Isolate the curve selected now, not the one selected at the last Refresh."""
+        if self.curve_provider is None:
+            if force:
+                self.refresh()
+            return
+        if not force and not (self.isolate.isChecked() and self.isVisible()):
+            return
+        curve = self.curve_provider()
+        if force or curve != self._seen:
+            self._seen = self.isolate_curve = curve
+            self.refresh()
 
     def set_rows(self, rows, dof_text=""):
         self._rows = list(rows)
@@ -179,6 +199,9 @@ class RelationsBrowserWidget(QtWidgets.QWidget):
         self._sync_buttons()
         if index is not None and self.on_select:
             self.on_select(self._row(index))
+            if self.curve_provider is not None:
+                # the highlight this made is not the user picking another curve
+                self._seen = self.curve_provider()
 
     def _double_clicked(self, item, _column=0):
         index = item.data(0, Qt.UserRole)
@@ -219,8 +242,11 @@ class DimensionDialogWidget(QtWidgets.QWidget):
         self.method = QtWidgets.QComboBox()
         self.method.setObjectName("nxDimMethod")
         self.method.setAccessibleName("Measurement method")
+        self._method_values = values.get("method_values")
+        current = values.get("method") or core.method_of(self._type)
         for key, label in core.METHODS.get(self._type, ()):
-            self.method.addItem(label, key)
+            if self._method_values is None or key == current or key in self._method_values:
+                self.method.addItem(label, key)
         i = self.method.findData(values.get("method") or core.method_of(self._type))
         self.method.setCurrentIndex(i if i >= 0 else 0)
         section.add_row("Method", self.method)
@@ -282,6 +308,8 @@ class DimensionDialogWidget(QtWidgets.QWidget):
         self.name.setPlaceholderText("Dimension name (optional)")
         section.add_row("Name", self.name)
         dlg.finish(note=core.not_offered_note())
+        self._method = self.method.currentData()
+        self.method.currentIndexChanged.connect(lambda _i: self._method_changed())
         for widget in (self.method, self.driving):
             widget.currentIndexChanged.connect(lambda _i: self._sync())
         self.expression.editTextChanged.connect(lambda _t: self._sync())
@@ -290,6 +318,21 @@ class DimensionDialogWidget(QtWidgets.QWidget):
         self.upper.changed.connect(self._sync)
         self.lower.changed.connect(self._sync)
         self._sync()
+
+    def _method_changed(self):
+        """Value (and formula) stay the same size when the method changes what they mean."""
+        old, new = self._method, self.method.currentData()
+        self._method = new
+        factor = {("radius", "diameter"): 2.0, ("diameter", "radius"): 0.5}.get((old, new))
+        if factor:
+            value = self.value.value_mm()
+            if value is not None:
+                self.value.set_value_mm(value * factor)
+            text = self.expression.currentText().strip()
+            if text:
+                self.expression.setCurrentText(core.scaled_expression(text, factor))
+        elif self._method_values and new in self._method_values:
+            self.value.set_value_mm(self._method_values[new])
 
     def values(self):
         tol = self.tolerance_type.currentData()
@@ -707,6 +750,12 @@ def rapid_dimension(sk=None):
     return None
 
 
+def _first_selected_curve():
+    sk = _edited_sketch()
+    curves = _selection_picks(sk)[2] if sk is not None else []
+    return curves[0] if curves else None
+
+
 def refresh_relations():
     widget = _open.get("relations")
     if widget is None:
@@ -716,8 +765,7 @@ def refresh_relations():
         widget.set_rows([], "No sketch in edit — open a sketch to browse its relations")
         return
     from . import sketch_parity_host as host
-    _dim, _picks, curves = _selection_picks(sk)
-    widget.isolate_curve = curves[0] if curves else None
+    widget._seen = widget.isolate_curve = _first_selected_curve()
     widget.set_rows(host.constraint_rows(sk), host.dof_status(sk)["phrase"])
 
 
@@ -764,7 +812,8 @@ def open_relations_browser():
 
     widget = RelationsBrowserWidget(on_select=on_select, on_delete=on_delete,
                                     on_toggle=on_toggle, on_refresh=refresh_relations,
-                                    on_edit=on_edit)
+                                    on_edit=on_edit,
+                                    curve_provider=_first_selected_curve)
     _open["relations"] = widget
     dock = QtWidgets.QDockWidget("Relations Browser", Gui.getMainWindow())
     dock.setObjectName("NXRelationsDock")
@@ -863,11 +912,11 @@ def open_project_curve():
         if not picks:
             # No preselection: hand over to the host pick tool, guard converts
             # what it projects to the chosen reference/defining mode.
-            guard.arm_project(sk, values["defining"])
             from .ribbon import known_commands, resolve, trigger
             name = resolve(["Sketcher_CompExternal", "Sketcher_External"],
                            known_commands())
             if name:
+                guard.arm_project(sk, values["defining"])
                 trigger(name)
                 _status("Project Curve: pick the edges; they arrive as "
                         + ("defining" if values["defining"] else "reference")
@@ -904,7 +953,12 @@ class SketchParityGuard(QtCore.QObject):
         self.enabled = True
         self.tool = None
         self.rapid_sketch = None
-        self.project = None            # (sketch, defining, external count, armed at)
+        self.project = None            # (sketch, defining, external count, last pick at)
+        self.stage = None              # "first" / "next" point of the running curve tool
+        self.click = None              # [button, global pos, time] of a press still unmoved
+        self.hooked = set()
+        self.actions = []              # the hooked actions, kept so their wrappers live
+        self.scanned = 0.0
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(250)
         self.timer.timeout.connect(self._poll)
@@ -916,13 +970,56 @@ class SketchParityGuard(QtCore.QObject):
         self.rapid_sketch = sk
 
     def arm_project(self, sk, defining):
-        self.project = (sk, bool(defining), len(sk.ExternalGeometry), time.monotonic())
+        from . import sketch_parity_host as host
+        self.project = (sk, bool(defining), host.external_count(sk), time.monotonic())
+
+    def _end_project(self):
+        """The pick tool is over: convert what is still waiting, then stop watching."""
+        if self.project is not None:
+            try:
+                self._poll_project()
+            except Exception:
+                pass
+            self.project = None
+
+    # -- which curve tool runs
+    def hook_actions(self):
+        """Connect to the Sketcher commands' actions. FreeCAD makes them only once the
+        workbench loads, after install(), so this is repeated while sketching."""
+        self.scanned = time.monotonic()
+        try:
+            import FreeCADGui as Gui
+            names = Gui.listCommands()
+        except Exception:
+            return
+        for name in names:
+            if not name.startswith("Sketcher_"):
+                continue
+            try:
+                actions = Gui.Command.get(name).getAction() or []
+            except Exception:
+                continue
+            for action in actions:
+                try:
+                    key = action.objectName() or name
+                    if key in self.hooked:
+                        continue
+                    action.triggered.connect(lambda _=False, n=key: self.note_tool(n))
+                except Exception:
+                    continue
+                self.hooked.add(key)
+                self.actions.append(action)
+
+    def _rescan(self, age):
+        if time.monotonic() - self.scanned > age and _edited_sketch() is not None:
+            self.hook_actions()
 
     # -- polling: rapid pick, project conversion, dynamic field labelling
     def _poll(self):
         if not self.enabled:
             return
         try:
+            self._rescan(2.0)
             self._poll_rapid()
             self._poll_project()
             self._label_dynamic_fields()
@@ -951,24 +1048,26 @@ class SketchParityGuard(QtCore.QObject):
     def _poll_project(self):
         if self.project is None:
             return
-        sk, defining, before, armed_at = self.project
-        if time.monotonic() - armed_at > 180:
+        sk, defining, seen, last = self.project
+        if time.monotonic() - last > 180:
             self.project = None
             return
-        count = len(sk.ExternalGeometry)
-        if count <= before:
-            return
-        self.project = None
         from . import sketch_parity_host as host
-        converted = []
-        for i in range(before, count):
-            if host.external_defining_map(sk).get(i, False) != defining:
-                host.convert_projected(sk, i, defining)
-                converted.append(i)
-        self.log.append({"project_converted": converted, "defining": defining})
-        _status("Project Curve: projected as "
-                + ("defining" if defining else "reference") + " geometry")
-        refresh_relations()
+        count = host.external_count(sk)
+        if count > seen:
+            # every pick of the running tool, not only its first
+            self.project = (sk, defining, count, time.monotonic())
+            for i in range(seen, count):
+                host.set_defining(sk, i, defining)
+            self.log.append({"project_converted": list(range(seen, count)),
+                             "defining": defining})
+            _status("Project Curve: projected as "
+                    + ("defining" if defining else "reference") + " geometry")
+            refresh_relations()
+        elif count < seen:
+            self.project = (sk, defining, count, last)
+        if _edited_sketch() != sk:
+            self.project = None
 
     def _dynamic_fields(self):
         """The host tool's on-view fields in the edited sketch, or []."""
@@ -983,11 +1082,42 @@ class SketchParityGuard(QtCore.QObject):
         except Exception:
             return sk, []
 
+    @staticmethod
+    def _profile_has_fields():
+        """NXStyle's Profile fields are up: they handle their own labels and Tab."""
+        profile = sys.modules.get(f"{__package__}.sketch_profile")
+        guard_ = getattr(profile, "guard", None)
+        return guard_ is not None and guard_.stage is not None
+
+    def _positional_fields(self):
+        """Does FreeCAD also show X and Y for a curve's first point?"""
+        try:
+            import FreeCAD as App
+            from . import prefs
+            return App.ParamGet(prefs.SKETCHER_TOOLS).GetInt("OnViewParameterVisibility", 1) == 2
+        except Exception:
+            return False
+
+    def _stage_of(self, fields):
+        """"first" (XC, YC) or "next" (the dimensions). Each stage shows its own widgets:
+        a set not seen before is the other stage, and keeps that mark."""
+        if not self._positional_fields():
+            return "next"
+        stage = next((f.property("nxStage") for f in fields if f.property("nxStage")), None)
+        if stage is None:
+            stage = "next" if self.stage == "first" else "first"
+            for field in fields:
+                field.setProperty("nxStage", stage)
+        self.stage = stage
+        return stage
+
     def _label_dynamic_fields(self):
-        if self.tool is None:
+        if self.tool is None or self._profile_has_fields():
             return
         _sk, fields = self._dynamic_fields()
-        specs = core.dynamic_fields(self.tool, "next")
+        if not fields:
+            return
+        specs = core.dynamic_fields(self.tool, self._stage_of(fields))
         for field, (_key, label, unit) in zip(fields, specs):
             if field.property("nxDynamicLabel") != label:
                 field.setProperty("nxDynamicLabel", label)
@@ -1009,6 +1139,12 @@ class SketchParityGuard(QtCore.QObject):
 
     def _event(self, obj, ev):
         t = ev.type()
+        if t == QtCore.QEvent.ShortcutOverride:
+            self._rescan(1.0)       # the key may start a tool before the next scan
+            return False
+        if t in (QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease,
+                 QtCore.QEvent.MouseMove):
+            self._watch_click(t, obj, ev)
         if t == QtCore.QEvent.MouseButtonDblClick and ev.button() == Qt.LeftButton:
             sk = _edited_sketch()
             if sk is not None:
@@ -1016,19 +1152,54 @@ class SketchParityGuard(QtCore.QObject):
                 if dimension is not None:
                     open_dimension_dialog(sk, dimension)
                     return True
-        if t == QtCore.QEvent.MouseButtonPress and ev.button() == Qt.MiddleButton:
-            dialog = _open.get("dialog")
-            if dialog is not None and dialog.isVisible() \
-                    and not dialog.geometry().contains(ev.globalPos()):
-                dialog.accept()
-                return True
         if t == QtCore.QEvent.KeyPress and ev.key() == Qt.Key_Escape:
             self.rapid_sketch = None
-            self.project = None
+            self._end_project()
             return False
         if t == QtCore.QEvent.KeyPress and ev.key() in (Qt.Key_Tab, Qt.Key_Backtab):
             return self._tab(obj, ev)
         return False
+
+    @staticmethod
+    def _in_graphics(widget):
+        while isinstance(widget, QtWidgets.QWidget):
+            if isinstance(widget, QtWidgets.QMdiArea):
+                return True
+            widget = widget.parentWidget()
+        return False
+
+    @staticmethod
+    def _global_pos(ev):
+        at = getattr(ev, "globalPosition", None)
+        return at().toPoint() if at is not None else ev.globalPos()
+
+    def _watch_click(self, t, obj, ev):
+        """A still MB2 or MB3 click in the graphics window: never consumed, since the
+        same press may be the start of a rotate, pan or zoom."""
+        if t == QtCore.QEvent.MouseButtonPress:
+            if self.click is not None and ev.button() != self.click[0]:
+                self.click = None                       # a zoom or pan chord
+            elif ev.button() in (Qt.MiddleButton, Qt.RightButton) and self._in_graphics(obj):
+                self.click = [ev.button(), self._global_pos(ev), time.monotonic()]
+            return
+        if self.click is None:
+            return
+        button, start, since = self.click
+        moved = (self._global_pos(ev) - start).manhattanLength() \
+            > QtWidgets.QApplication.startDragDistance()
+        if moved:
+            self.click = None
+        elif t == QtCore.QEvent.MouseButtonRelease and ev.button() == button:
+            self.click = None
+            if time.monotonic() - since < 0.6:
+                self._clicked_in_graphics(button)
+
+    def _clicked_in_graphics(self, button):
+        self._end_project()                             # MB2 or MB3 ends the pick tool
+        dialog = _open.get("dialog")
+        if button == Qt.MiddleButton and dialog is not None and dialog.isVisible():
+            # after the view has seen the release, so it ends no tool OK starts
+            QtCore.QTimer.singleShot(0, dialog.accept)
 
     def _preselected_dimension(self, sk):
         import FreeCADGui as Gui
@@ -1055,7 +1226,7 @@ class SketchParityGuard(QtCore.QObject):
         In a field, the host confirms/locks the typed value first (the event is
         not consumed); focus then moves to the next field. In the view, Tab
         enters the first field."""
-        if self.tool is None or _edited_sketch() is None:
+        if self.tool is None or _edited_sketch() is None or self._profile_has_fields():
             return False
         _sk, fields = self._dynamic_fields()
         if not fields:
@@ -1081,8 +1252,17 @@ class SketchParityGuard(QtCore.QObject):
         return False
 
     def note_tool(self, name):
-        """A sketch command started: remember curve tools for dynamic fields."""
-        self.tool = name if name in core.DYNAMIC_TOOLS else None
+        """A sketch command started: remember curve tools for dynamic fields, and end
+        the Project Curve watch when another drawing or editing tool takes over."""
+        if any(word in name for word in ("External", "Projection", "Intersection")):
+            return
+        if name in core.DYNAMIC_TOOLS:
+            self.tool, self.stage = name, None
+        elif name.startswith(("Sketcher_Create", "Sketcher_Comp")):
+            self.tool = None
+        else:
+            return
+        self._end_project()
 
 
 guard = None
@@ -1093,15 +1273,7 @@ def install():
     if guard is None:
         guard = SketchParityGuard(QtWidgets.QApplication.instance())
         QtWidgets.QApplication.instance().installEventFilter(guard)
-        # hook command actions so the guard knows which curve tool runs
-        try:
-            import FreeCADGui as Gui
-            for name in core.DYNAMIC_TOOLS:
-                for action in Gui.Command.get(name).getAction() or []:
-                    action.triggered.connect(
-                        lambda _=False, n=name: guard.note_tool(n))
-        except Exception:
-            pass
+        guard.hook_actions()        # again while sketching: the actions come later
     return guard
 
 

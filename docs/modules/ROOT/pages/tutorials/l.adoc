@@ -11,7 +11,7 @@ image::tutorial-L-locator.png[The Locator]
 == In short
 
 . kbd:[Ctrl+N], kbd:[X], *XY_Plane*; kbd:[R], 75 × 50, kbd:[Ctrl+Q], 15 mm.
-. The bottom face, Extrude; *Project Curve* on an edge; a circle through its midpoint and corner; the projected edge to reference; 40 mm.
+. The bottom face, Extrude; *Project Curve* on an edge; a circle through its midpoint and corner; the projected edge as reference; 40 mm.
 . The cylinder's top face, *Extrude (Subtract)*: Ø30 through all.
 . *Hole*: Ø20 through all.
 . The right face, Extrude (Subtract): the 20 mm slot, *To first* (Until Next).
@@ -25,6 +25,6 @@ include::partial$outcome-legend.adoc[]
 == What differs from NX
 
 * NX-Style's New is already the Model template; there is no Blank template to switch from.
-* A projected edge is defining geometry: turn it into reference geometry before extruding.
+* *Project Curve* on the Sketch tab projects reference geometry by default, as NX does; FreeCAD's own External Geometry tools may give defining geometry, which must be turned into reference geometry before extruding.
 * Hole drills at circle centres in a sketch; NX adds the location dimensions itself.
 * *To first* into the hole stops 1 mm into the part in FreeCAD 1.1.4 (L22); the workaround is a 25 mm depth, to the hole's axis (L23).

@@ -378,55 +378,38 @@ class SectionAdapter:
         return feature, result
 
     def _build_sheet(self, s, plan):
-        """Body type Sheet: a Part::Extrusion with Solid off. Its property names differ between FreeCAD
-        versions (Length/Length2/SideType beside LengthFwd/LengthRev/SymmetricToPlane, Dir beside
-        Direction), so each is set only where the feature has it; a host check must confirm the result."""
+        """Body type Sheet: a Part::Extrusion with Solid off, of the whole sketch (its Base is one object)."""
+        if s.edges:
+            raise core.CommandError(core.SHEET_CURVES)
         doc = s.doc
         feature = doc.addObject("Part::Extrusion", "Extrusion")
-        props = feature.PropertiesList
-        lim = core.extrude_limits(*s.extrude_limits)
-        if "Base" in props:
-            try:
-                feature.Base = (s.sketch, list(s.edges) if s.edges else [""])
-            except Exception:
-                feature.Base = s.sketch
-        values = {"Solid": False, "Length": lim["Length"], "Length2": lim["Length2"],
-                  "LengthFwd": lim["Length"], "LengthRev": lim["Length2"],
-                  "Midplane": lim["Midplane"], "SymmetricToPlane": lim["Midplane"],
-                  "Reversed": lim["Reversed"], "TaperAngle": s.draft[0], "TaperAngle2": s.draft[1]}
-        for k, v in values.items():
-            if k in props and v is not None:
-                try:
-                    setattr(feature, k, v)
-                except Exception:
-                    pass
-        for k in ("Type", "SideType"):
-            if k in props and lim[k] in (feature.getEnumerationsOfProperty(k) or ()):
-                try:
-                    setattr(feature, k, lim[k])
-                except Exception:
-                    pass
-        normal = s.sketch.getGlobalPlacement().Rotation.multVec(App.Vector(0, 0, 1))
-        if "Dir" in props:
-            # Dir carries the direction; where there is no Length property its length is the extent
-            feature.Dir = normal if "Length" in props or "LengthFwd" in props \
-                else normal.multiply(lim["Length"])
-        if "Direction" in props and "UseCustomVector" in props:
-            feature.UseCustomVector = True
-            feature.Direction = normal
-        if s.edges is None and getattr(s.sketch, "ViewObject", None) is not None:
+        feature.Base = s.sketch
+        feature.Solid = False
+        feature.DirMode = "Custom"
+        feature.Dir = s.sketch.getGlobalPlacement().Rotation.multVec(App.Vector(0, 0, 1))
+        self.sheet_limits(feature, core.extrude_limits(*s.extrude_limits))
+        self.sheet_draft(feature, s.draft)
+        if getattr(s.sketch, "ViewObject", None) is not None:
             s.sketch.ViewObject.Visibility = False
         doc.recompute()
         return feature
 
+    @staticmethod
+    def sheet_limits(feature, lim):
+        for k, v in core.extrusion_limit_props(lim).items():
+            setattr(feature, k, v)
+
+    @staticmethod
+    def sheet_draft(feature, draft):
+        for k, v in core.extrusion_draft_props(draft, feature.Symmetric).items():
+            setattr(feature, k, v)
+
     def apply_section(self, s, feature):
         """The section changed while the panel is open: the Profile (or the new Body's binder) follows."""
         if feature.TypeId == "Part::Extrusion":
-            try:
-                feature.Base = (s.sketch, list(s.edges) if s.edges else [""])
-            except Exception:
+            if not s.edges:           # picked curves are refused (problem); the sheet stays on the whole sketch
                 feature.Base = s.sketch
-            s.doc.recompute()
+                s.doc.recompute()
             return
         prof = feature.Profile[0] if feature.Profile else None
         if prof is not None and prof.TypeId == "PartDesign::SubShapeBinder":
@@ -448,7 +431,7 @@ class ExtrudeAdapter(SectionAdapter):
     CARRY = ("Type", "SideType", "Length", "Length2", "Midplane", "Reversed", "TaperAngle", "TaperAngle2")
     LENGTH_FIELDS = ("length", "offset")
     KEY_PROPS = ("Type", "SideType", "Length", "Length2", "Midplane", "Reversed", "UpToFace", "TaperAngle",
-                 "TaperAngle2", "Solid")
+                 "TaperAngle2", "Solid", "LengthFwd", "LengthRev", "Symmetric", "TaperAngleRev")
     NOUN = "extrusion"
 
     def accepts(self, obj):
@@ -499,14 +482,13 @@ class ExtrudeAdapter(SectionAdapter):
 
     @staticmethod
     def _limits_of(feature):
+        if feature.TypeId == "Part::Extrusion":
+            return core.extrusion_limits_of(feature.LengthFwd.Value, feature.LengthRev.Value,
+                                            bool(feature.Symmetric), bool(feature.Reversed))
         props = feature.PropertiesList
-        length = feature.Length.Value if "Length" in props else \
-            feature.LengthFwd.Value if "LengthFwd" in props else 0.0
-        length2 = feature.Length2.Value if "Length2" in props else \
-            feature.LengthRev.Value if "LengthRev" in props else 0.0
+        length = feature.Length.Value if "Length" in props else 0.0
+        length2 = feature.Length2.Value if "Length2" in props else 0.0
         side = getattr(feature, "SideType", None)
-        if side is None and getattr(feature, "SymmetricToPlane", False):
-            side = "Symmetric"
         return core.extrude_limits_of(getattr(feature, "Type", "Length"), length, length2,
                                       bool(getattr(feature, "Midplane", False)),
                                       bool(getattr(feature, "Reversed", False)), side)
@@ -514,8 +496,12 @@ class ExtrudeAdapter(SectionAdapter):
     def read(self, s, feature):
         s.body_type = "sheet" if feature.TypeId == "Part::Extrusion" else "solid"
         s.draft = tuple(getattr(feature, k).Value if k in feature.PropertiesList else 0.0
-                        for k in ("TaperAngle", "TaperAngle2"))
+                        for k in self._draft_names(feature))
         s.extrude_limits = self._limits_of(feature) or s.extrude_limits
+
+    @staticmethod
+    def _draft_names(feature):
+        return ("TaperAngle", "TaperAngleRev" if feature.TypeId == "Part::Extrusion" else "TaperAngle2")
 
     def sync(self, s, feature):
         """FreeCAD's panel may have changed the limits or the draft: the box follows (typed values that are
@@ -524,9 +510,11 @@ class ExtrudeAdapter(SectionAdapter):
             s.extrude_limits = self._limits_of(feature) or s.extrude_limits
         if not s.draft_error:
             s.draft = tuple(getattr(feature, k).Value if k in feature.PropertiesList else s.draft[i]
-                            for i, k in enumerate(("TaperAngle", "TaperAngle2")))
+                            for i, k in enumerate(self._draft_names(feature)))
 
     def problem(self, s):
+        if s.body_type == "sheet" and s.edges:
+            return core.SHEET_CURVES
         return s.limit_error or s.draft_error
 
     # ------------------------------------------------------------ the box
@@ -580,7 +568,8 @@ class ExtrudeAdapter(SectionAdapter):
     def refresh(self, box, s):
         start, end = s.extrude_typed or s.extrude_limits
         f = s.feature()
-        two_sided = f is not None and "TaperAngle2" in f.PropertiesList
+        two_sided = f is not None and self._draft_names(f)[1] in f.PropertiesList \
+            and not (f.TypeId == "Part::Extrusion" and f.Symmetric)
         box.draft2.setEnabled(two_sided)
         box.draft2.setToolTip("2nd draft angle (two-sided)" if two_sided else
                               "No 2nd taper angle on this feature: one draft angle for both sides")
@@ -1523,6 +1512,8 @@ class Controller:
         adapter = s.adapter
         s.body = s.sketch_body = body_of(feature)
         link = getattr(feature, "Profile", None) or getattr(feature, "Base", None)
+        if link is not None and not isinstance(link, (list, tuple)):
+            link = (link, [])                     # a Part::Extrusion's Base is the object itself
         prof = link[0] if link else None
         subs = [e for e in (link[1] if prof is not None else []) if e]
         s.sketch = prof
@@ -1775,6 +1766,11 @@ class Controller:
             s.key = None
             self.validate(force=True)
             return False
+        if body_type == "sheet" and s.edges:
+            s.notice = f"Body Type refused: {core.SHEET_CURVES}"
+            s.key = None
+            self.validate(force=True)
+            return False
         old, s.body_type = s.body_type, body_type
         try:
             plan = self._plan(s, s.mode)
@@ -1808,7 +1804,8 @@ class Controller:
         s.extrude_set = True
         f = s.feature()
         if f is not None and s.body_type == "sheet":
-            s.adapter._apply_limits(f, lim)
+            s.adapter.sheet_limits(f, lim)
+            s.adapter.sheet_draft(f, s.draft)          # which side each angle tapers follows the limits
             s.doc.recompute()
             s.notice = ("Sheet limits are set on the feature: Part's panel below may overwrite them on OK; "
                         "check its length fields before committing")
@@ -1836,7 +1833,7 @@ class Controller:
             return False
         s.draft_error, s.draft, s.draft_set = None, draft, True
         if f is not None and s.body_type == "sheet":
-            s.adapter._apply_draft(f, draft)
+            s.adapter.sheet_draft(f, draft)
             s.doc.recompute()
             s.notice = ("Sheet draft is set on the feature: Part's panel below may overwrite it on OK; "
                         "check its taper field before committing")

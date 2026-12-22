@@ -133,7 +133,8 @@ Typed values become constraints: the first point's X and Y as distances from the
 == Dimensions
 
 *Rapid Dimension* (kbd:[D]) infers the kind from the pick (a line its length, a circle its diameter, two points their distance, a point and a line the point-to-line distance, two lines their angle) and opens NX's dimension dialog: measurement *Method* (converting between Horizontal, Vertical and Point to Point, or Radius and Diameter), *Value*, *Driving* or *Reference*, *Tolerance* type and deviations, an *Expression* linked to the Expressions dialog (`Expressions.name`), and a *Name*.
-Double-clicking a dimension in the sketch opens the same dialog instead of FreeCAD's property editing; OK applies as one undo step, MB2 in the graphics window is OK.
+Double-clicking a dimension in the sketch opens the same dialog instead of FreeCAD's property editing; OK applies as one undo step, an MB2 click in the graphics window is OK (an MB2 drag still turns the view).
+A tolerance is only recorded: it is stored in the sketch under the dimension's name and shown again when the dialog is reopened, but it is not drawn on the sketch or carried to a drawing.
 *Linear Dimension* on the Sketch tab offers NX's measurement methods directly: *Horizontal* and *Vertical* (FreeCAD's horizontal and vertical distance) and *Point-to-Point* (FreeCAD's Distance, also the *Distance* button).
 
 Dynamic dimensions:: While *Profile*, *Line*, *Rectangle* or *Circle* runs, the live dimension fields beside the pointer (length and angle, width and height, radius; XC and YC for the first point) are labelled as NX labels them.
@@ -194,7 +195,7 @@ Project Curve::
 *Sketch › Edit Curve › Project Curve* projects picked edges as *reference* geometry by default, as NX does: they guide relations without joining the profile, so a circle drawn across a projected edge extrudes as the circle.
 *Defining* is the explicit option in the dialog (the curve joins the profile), as is a defining *region-boundary copy* held on the projection by relations, to trim a crossing curve to and pick as an Extrude section boundary.
 With nothing selected, OK hands over to the host's pick tool and what it projects is converted to the chosen type.
-Converting a projected curve refuses while relations reference it: the host deletes those relations with the external link, and losing them silently is worse than refusing.
+Converting a projected curve between reference and defining refuses while relations reference projected geometry: delete them first.
 Not offered: silhouette projection, general region picking across intersecting curves (NX makes regions from a circle and a crossing edge; here trim to a region-boundary copy), and a projected curve still breaks if a modelling change renames its source edge (host toponaming).
 
 Fillet::
