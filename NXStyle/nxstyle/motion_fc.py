@@ -23,7 +23,8 @@ NO_MATERIAL = "{} has no material, so its mass is unknown. Assign one (Tools > A
               "Motion > Link."
 
 
-NO_SOLID = "{} is a surface or a mesh and not a solid, so its mass is unknown. Make a solid of it."
+NO_SOLID = "{} is a surface or a mesh and not a solid, so its mass is unknown. Make a solid of it, or give " \
+           "the part's mass with Motion > Link."
 # they have a face to pick, but are no parts
 DATUMS = ("PartDesign::Plane", "PartDesign::Line", "PartDesign::Point", "PartDesign::CoordinateSystem")
 
