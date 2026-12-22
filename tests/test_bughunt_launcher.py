@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "NXStyle"))
 import launch_nx  # noqa: E402
+from nxstyle import harness_result  # noqa: E402
 
 
 def load_module(name, path):
@@ -383,6 +384,19 @@ class HarnessTests(unittest.TestCase):
                                          "output": 123}))
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(launch_nx.judge_run(path, "r", 0), launch_nx.EXIT_INVALID_RESULT)
+
+    def test_la18_a_step_planned_twice_is_accepted_and_must_run_twice(self):
+        # the self-test plans s_finder_check and s_dfm_wait_results more than once; this goes through
+        # the writer the self-test uses
+        planned = ["s_a", "s_wait", "s_wait"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "smoke.json"
+            for ran, want in ((planned, 0), (["s_a", "s_wait"], launch_nx.EXIT_INVALID_RESULT)):
+                with mock.patch.dict(os.environ, {"NXSTYLE_RUN_ID": "r"}):
+                    harness_result.write(str(path), "smoke", {"checks": [{"name": "x", "status": "pass"}]},
+                                         planned, ran)
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(launch_nx.judge_result(path, "smoke", "r", 0, require_all=False), want)
 
     def test_la18_near_limit_success_is_not_no_memory(self):
         limit = 4 << 30
