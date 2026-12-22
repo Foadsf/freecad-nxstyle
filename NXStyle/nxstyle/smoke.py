@@ -2435,7 +2435,9 @@ class Smoke:
         if app.activeWindow() is None and hasattr(app, "setActiveWindow"):
             # a hidden desktop has no foreground window; window shortcuts need one
             app.setActiveWindow(mw)
-        self.info[f"active window ({context})"] = type(app.activeWindow()).__name__ if app.activeWindow() else None
+        w = app.activeWindow()      # a dialog here swallows the keys: say which one
+        self.info[f"active window ({context})"] = f"{type(w).__name__} {w.objectName()!r} {w.windowTitle()!r}" \
+            if w else None
         target.setFocus()
         results = []
         probe = ShortcutProbe()
