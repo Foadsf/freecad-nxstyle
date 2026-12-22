@@ -759,6 +759,13 @@ def exploded_create(doc, asm, steps, distance=0.0, label="Exploded View"):
     return (doc.getObject(result[0]) if ok else None), ([] if ok else result)
 
 
+def exploded_views(asm):
+    """Our saved exploded views (FreeCAD's drag explosions are not these)."""
+    group = view_group(asm)
+    return [o for o in (getattr(group, "Group", []) or [])
+            if "NXExplodedSteps" in (o.PropertiesList or [])]
+
+
 def exploded_steps_of(obj):
     steps = []
     for line in getattr(obj, "NXExplodedSteps", []) or []:
@@ -785,6 +792,13 @@ def exploded_apply(doc, obj, applied=True):
     import Part
     asm = _assembly_of(obj)
     steps = exploded_steps_of(obj)
+    if applied and asm is not None:
+        # one explosion at a time: stacked ones would add their moves
+        for other in exploded_views(asm):
+            if other.Name != obj.Name and other.NXExplodedApplied:
+                ok, problems = exploded_apply(doc, other, False)
+                if not ok:
+                    return ok, problems
 
     def work():
         # An explosion overrides the constraints: while it is applied the
@@ -848,7 +862,10 @@ def exploded_shape(doc, asm, obj):
         vector = vectors.get(comp.Name)
         if vector:
             center = shape.BoundBox.Center
-            copy.translate(App.Vector(*vector))
+            if obj.NXExplodedApplied:      # the component already stands there
+                center = center - App.Vector(*vector)
+            else:
+                copy.translate(App.Vector(*vector))
             if obj.NXTracelines:
                 shapes.append(Part.makeLine(center, center + App.Vector(*vector)))
         shapes.append(copy)

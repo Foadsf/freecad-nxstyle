@@ -74,7 +74,7 @@ Patterning a pattern, and following a feature pattern's occurrences, are not off
 == WAVE Geometry Linker
 
 Pick geometry in another component, then *Assembly › WAVE Geometry Linker*: choose the *Geometry Type* (Body, Face, Edge, Sketch, Datum) and the update behaviour.
-*Update automatically* follows the source; *Update on demand* keeps the copied geometry until you update the link; *Detached* drops the link.
+*Update automatically* follows the source; *Update on demand* keeps the copied geometry until you select the link in the dialog's list and press *Update WAVE Link*; *Detached* drops the link.
 The dialog lists the part's WAVE links and marks broken ones -- a link whose source element has vanished keeps its old shape in FreeCAD and still reports up to date, so the check resolves the source itself.
 There is no timestamp comparison against the source part's save time, and no interpart expressions or promotion.
 
@@ -85,7 +85,7 @@ NX's *Open in Window* is opening the part's own document; *Make Work Part* in th
 
 == Exploded views and parts lists
 
-* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, set the *Distance* (the longest step is scaled to it) and *Tracelines*. While exploded, the constraints are suppressed and restored afterwards. The exploded shape, tracelines included, can be placed on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
+* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, set the *Distance* (the longest step is scaled to it) and *Tracelines*. While exploded, the constraints are suppressed. Run the command again to work with a saved view: *Restore Assembly* moves the components back and restores the constraints, *Explode* applies it again, and *Place on Drawing* puts the exploded shape, tracelines included, on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
 * *Reports › Bill of Materials* makes a spreadsheet with the parts and their quantities.
   NX puts the parts list on the drawing; a FreeCAD drawing can show the spreadsheet as a Tabular Note.
 
