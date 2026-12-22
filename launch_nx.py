@@ -1546,9 +1546,10 @@ HARNESS_MUTEX = "Local\\FreeCAD-NXStyle-harness"
 
 
 def _harness_verdict(code: int, peak: int, limit: int, terminated_for_memory: bool) -> int:
-    """The exit code of a finished harness run: STATUS_NO_MEMORY only when the run was actually
-    ended at the ceiling, never merely because a successful run peaked near it."""
-    return STATUS_NO_MEMORY if terminated_for_memory else code
+    """The exit code of a finished harness run: STATUS_NO_MEMORY when the run was ended at the ceiling
+    or asked for more than it (the job refuses that and Windows counts it in the peak), never merely
+    because a successful run peaked near the ceiling."""
+    return STATUS_NO_MEMORY if terminated_for_memory or peak > limit else code
 
 
 class HarnessBusy(RuntimeError):

@@ -38,6 +38,17 @@ def text_of(rel):
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+def symlink(target, link):
+    """os.symlink, or a skip where the OS does not let this user make one (Windows without
+    Developer Mode or elevation): the fixture cannot be built there."""
+    try:
+        os.symlink(target, link, target_is_directory=os.path.isdir(target))
+    except OSError as e:
+        if getattr(e, "winerror", None) != 1314:
+            raise
+        raise unittest.SkipTest("creating a symlink needs a privilege this user does not have")
+
+
 class ProfileSafetyTests(unittest.TestCase):
     def test_la01_reset_refuses_markerless_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -58,7 +69,8 @@ class ProfileSafetyTests(unittest.TestCase):
 
     def test_la01_home_is_not_a_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.dict(os.environ, {"HOME": tmp}):
+            # Path.home() reads HOME on POSIX and USERPROFILE on Windows
+            with mock.patch.dict(os.environ, {"HOME": tmp, "USERPROFILE": tmp}):
                 with self.assertRaises(SystemExit):
                     launch_nx.prepare_profile(Path(tmp), reset=True)
                 self.assertEqual(os.listdir(tmp), [])
@@ -68,7 +80,7 @@ class ProfileSafetyTests(unittest.TestCase):
             profile, vanilla = Path(tmp) / "prof", Path(tmp) / "vanilla"
             profile.mkdir()
             vanilla.mkdir()
-            os.symlink(vanilla, profile / "config")
+            symlink(vanilla, profile / "config")
             with self.assertRaises(SystemExit):
                 launch_nx.prepare_profile(profile)
 
@@ -78,11 +90,20 @@ class ProfileSafetyTests(unittest.TestCase):
             src.mkdir()
             target.mkdir()
             (src / "a.py").write_text("a")
-            os.symlink(outside, target / "a.py")      # dangling: exists() is False, lexists is not
+            symlink(outside, target / "a.py")      # dangling: exists() is False, lexists is not
             result = launch_nx.copy_macros(src, target)
             self.assertEqual(result["copied"], [])
             self.assertFalse(outside.exists())
 
+    @unittest.skipUnless(os.name == "nt", "APPDATA/LOCALAPPDATA are the Windows profile folders")
+    def test_la11_appdata_vanilla_folders_are_protected(self):
+        for name in ("APPDATA", "LOCALAPPDATA"):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                with mock.patch.dict(os.environ, {name: tmp}):
+                    with self.assertRaises(SystemExit):
+                        launch_nx.prepare_profile(Path(tmp) / "FreeCAD" / "nx")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "XDG folders are used on Linux only")
     def test_la11_xdg_vanilla_folder_is_protected(self):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
@@ -95,15 +116,15 @@ class ProfileSafetyTests(unittest.TestCase):
     def test_la12_env_cannot_override_profile_isolation(self):
         paths = {"home": Path("/p/config"), "data": Path("/p/data"), "temp": Path("/p/temp")}
         env = launch_nx.build_env(paths, {"FREECAD_USER_HOME": "/vanilla", "freecad_user_data": "/v2"})
-        self.assertEqual(env["FREECAD_USER_HOME"], "/p/config")
-        self.assertEqual(env["FREECAD_USER_DATA"], "/p/data")
+        self.assertEqual(env["FREECAD_USER_HOME"], str(paths["home"]))
+        self.assertEqual(env["FREECAD_USER_DATA"], str(paths["data"]))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             launch_nx.main(["--env", "FREECAD_USER_HOME=/vanilla", "--dry-run"])
 
     def test_la19_atomic_write_refuses_symlink_and_seed_is_atomic(self):
         with tempfile.TemporaryDirectory() as tmp:
             target, link = Path(tmp) / "real", Path(tmp) / "link"
-            os.symlink(target, link)
+            symlink(target, link)
             with self.assertRaises(SystemExit):
                 launch_nx._atomic_write(link, b"x")
             self.assertFalse(target.exists())
@@ -173,10 +194,13 @@ class DryRunAndResetOrderTests(unittest.TestCase):
 
     def test_la36_immediate_child_failure_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exe = Path(tmp) / "freecad"
-            exe.write_text(f"#!{sys.executable}\nimport sys; sys.exit(3)\n")
-            exe.chmod(0o755)
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            exe = self.fake_exe(tmp)
+            child = [sys.executable, "-c", "import sys; sys.exit(3)"]   # runs on every OS
+            sleep = time.sleep
+            with mock.patch.object(launch_nx, "_probe_version_rc", return_value=((1, 1, 0), None)), \
+                    mock.patch.object(launch_nx, "build_command", return_value=child), \
+                    mock.patch.object(launch_nx.time, "sleep", lambda _s: sleep(5)), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 code = launch_nx.main(["--freecad", str(exe), "--profile", str(Path(tmp) / "p")])
             self.assertEqual(code, 3)
 
@@ -365,6 +389,14 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(launch_nx._harness_verdict(0, limit - 1, limit, False), 0)
         self.assertEqual(launch_nx._harness_verdict(3, limit, limit, True), launch_nx.STATUS_NO_MEMORY)
 
+    def test_la18_refused_allocation_is_no_memory(self):
+        # the job refuses the allocation, so the child ends by itself before the watcher can end it;
+        # Windows counts the refused request in the peak, which then passes the ceiling
+        limit = 4 << 30
+        for child_code in (0, 1):
+            self.assertEqual(launch_nx._harness_verdict(child_code, limit + 1, limit, False),
+                             launch_nx.STATUS_NO_MEMORY)
+
     @unittest.skipIf(os.name == "nt", "POSIX harness path")
     def test_la10_timeout_kills_the_whole_tree_and_lock_refuses(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -407,13 +439,15 @@ class HarnessTests(unittest.TestCase):
             bindir = Path(tmp) / "bin"
             bindir.mkdir()
             (bindir / "freecad").write_text("")
-            cmd = bindir / "freecadcmd"
-            cmd.write_text(f"#!{sys.executable}\nimport os\n"
-                           "open(os.environ['NXSTYLE_CHECK_OUT'], 'w').write('[]')\n")
-            cmd.chmod(0o755)
+
+            def fake_popen(_cmd, env, **_kwargs):     # freecadcmd writing a result that is no object
+                Path(env["NXSTYLE_CHECK_OUT"]).write_text("[]")
+                return mock.Mock(wait=mock.Mock(return_value=0))
             args = argparse.Namespace(no_strata=True, no_katydid=True, no_sheetmetal=True,
                                       no_lcinterlocking=True, no_dfm=True, nxt=False)
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with mock.patch.object(launch_nx, "headless_check_command", return_value=["freecadcmd"]), \
+                    mock.patch.object(launch_nx.subprocess, "Popen", fake_popen), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 code = launch_nx.headless_check(launch_nx.Install(bindir / "freecad", (1, 1, 0)), args)
             self.assertEqual(code, 1)
         self.assertIn('"SheetMetal"', text_of("packaging/check_bundle.py"))
@@ -439,7 +473,7 @@ class BundleTests(unittest.TestCase):
                      "url": "https://example.invalid/x"}
             outside = Path(tmp) / "outside"
             part = Path(tmp) / "FreeCAD.AppImage.part"
-            os.symlink(outside, part)
+            symlink(outside, part)
             with mock.patch.object(bundle, "freecad", return_value=asset), \
                     mock.patch.object(bundle.urllib.request, "urlopen",
                                       return_value=io.BytesIO(content)), \
@@ -525,7 +559,7 @@ class SfxPackTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.pack.files_of(folder)
             (folder / "empty").rmdir()
-            os.symlink(folder, folder / "link")
+            symlink(folder, folder / "link")
             with self.assertRaises(SystemExit):
                 self.pack.files_of(folder)
 
