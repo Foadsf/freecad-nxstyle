@@ -357,8 +357,8 @@ def gate_layers(smoke):
         fillets = [o for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"]
         handed = fillets[0].Base[1] if fillets and fillets[0].Base else None
         smoke.check("preselected edge + face, then Edge Blend: the edge is collected, the face refused with the "
-                    "reason; OK commits the Fillet in the same dialog, one undo step",
-                    pre[0] == 1 and "is a face" in pre[1] and ok and len(doc.Objects) == n0 + 1
+                    "reason and deselected; OK commits the Fillet in the same dialog, one undo step",
+                    pre[0] == 1 and "is a face" in pre[1] and pre[2] == [("Round", line)] and ok and len(doc.Objects) == n0 + 1
                     and handed == [line] and not Gui.Control.activeDialog(),
                     f"{pre}; fillet base {handed}")
         doc.undo()
