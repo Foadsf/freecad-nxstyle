@@ -114,7 +114,7 @@ def bar(doc, name, sheet_cell, length, width=20.0, thickness=8.0, hole=8.0):
         C("Tangent", top, 1, left, 1), C("Tangent", bottom, 2, left, 2),
         C("Tangent", top, 2, right, 2), C("Tangent", bottom, 1, right, 1),
         C("Coincident", left, 3, -1, 1), C("Coincident", a, 3, left, 3), C("Coincident", b, 3, right, 3),
-        C("PointOnObject", right, 3, -1), C("Radius", left, r), C("Equal", a, b), C("Radius", a, h)])
+        C("PointOnObject", right, 3, -1), C("Radius", left, r), C("Equal", left, right), C("Equal", a, b), C("Radius", a, h)])
     k = sketch.addConstraint(C("DistanceX", left, 3, right, 3, length))
     sketch.renameConstraint(k, "Length")
     if sheet_cell:
