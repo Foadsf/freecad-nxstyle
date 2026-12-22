@@ -23,6 +23,12 @@ NO_MATERIAL = "{} has no material, so its mass is unknown. Assign one (Tools > A
               "Motion > Link."
 
 
+NO_SOLID = "{} is a surface or a mesh and not a solid, so its mass is unknown. Make a solid of it, or give " \
+           "the part's mass with Motion > Link."
+# they have a face to pick, but are no parts
+DATUMS = ("PartDesign::Plane", "PartDesign::Line", "PartDesign::Point", "PartDesign::CoordinateSystem")
+
+
 def is_assembly(o):
     return o is not None and o.isDerivedFrom("Assembly::AssemblyObject")
 
@@ -93,7 +99,7 @@ def components(asm):
                 walk(o.Group, base)
             elif o.isDerivedFrom("Assembly::AssemblyLink") and not getattr(o, "Rigid", True):
                 walk(o.Group, base.multiply(o.Placement))
-            elif o.TypeId == "App::Link" and getattr(o, "ElementCount", 0) > 0:
+            elif o.TypeId == "App::Link" and getattr(o, "ElementCount", 0) > 0 and o.ElementList:
                 walk(o.ElementList, base.multiply(o.Placement))
             elif hasattr(o, "Placement") and (o.isDerivedFrom("App::GeoFeature") or o.TypeId in (
                     "App::Link", "App::LinkElement")):
@@ -133,6 +139,31 @@ def solids(component, home):
         shape = part.Shape.copy()
         shape.Placement = back.multiply(shape.Placement)
         out.append((part.root.getSubObject(part.sub, retType=1) or component.obj, part.Label, shape))
+    return out
+
+
+def without_solid(component):
+    """The labels of what is visible in a component with faces or facets, but without a solid: ``solids`` leaves it out."""
+    from . import claims
+    import Part
+    top = component.obj
+    root, base = top.Parents[0] if top.Parents else (top, "")
+    out = []
+
+    def walk(o, path, depth):
+        if depth and claims._is_container(o):
+            for name in o.getSubObjects():
+                child = root.getSubObject(base + path + name, retType=1)
+                if child is not None and getattr(child, "Visibility", True):
+                    walk(child, path + name, depth - 1)
+            return
+        real = o.getLinkedObject(True) or o
+        if real.TypeId in DATUMS or real.isDerivedFrom("App::DatumElement"):
+            return
+        shape, mesh = Part.getShape(root, base + path, transform=True), getattr(real, "Mesh", None)
+        if shape.Faces and not shape.Solids or shape.isNull() and getattr(mesh, "CountFacets", 0):
+            out.append(o.Label)
+    walk(top, "", 12)
     return out
 
 
@@ -342,6 +373,9 @@ def read(asm, gravity=(0.0, 0.0, -9.80665), overrides=None, masses=True):
                     sources.append(f"{c.obj.Label}: given mass")
                     empty = False
                     continue
+                hollow = without_solid(c)
+                if hollow:
+                    raise MotionError(NO_SOLID.format(hollow[0]))
                 for obj, label, shape in solids(c, out.home):
                     empty = False
                     rho = own.get("density") or density(obj)
@@ -420,6 +454,18 @@ def _add(one, two):
     return mass, centre, inertia
 
 
+def _turn_within(angle, low, high):
+    """``angle`` (from -pi to pi) plus the fewest whole turns that bring it within the limits, or itself. How often a part
+    has turned cannot be seen from where it is."""
+    slack = 1e-6
+    turns = max(1, *(int(abs(x) / (2 * math.pi)) + 2 for x in (low, high) if x is not None), 1)
+    for k in sorted(range(-turns, turns + 1), key=abs):
+        value = angle + 2 * math.pi * k
+        if (low is None or value >= low - slack) and (high is None or value <= high + slack):
+            return value
+    return angle
+
+
 def _convert(joint, kind, frames):
     """The core Joint of a FreeCAD joint (its links are filled in later), after checking that it is closed."""
     one, two = frames
@@ -439,14 +485,15 @@ def _convert(joint, kind, frames):
         size = f"{length:.3g} mm" if length > OPEN_MM else f"{math.degrees(turn):.3g} degrees"
         raise MotionError(f"{joint.Label} is open by {size}: the parts are not where their joints want them. Solve the "
                           "assembly first (Assemblies > Solve).")
-    if "rz" not in out.locks:
-        out.zero["rz"] = angle
-    if "tz" not in out.locks:
-        out.zero["tz"] = float(delta[2])
     if kind in ("revolute", "cylindrical"):
         low = math.radians(float(joint.AngleMin)) if getattr(joint, "EnableAngleMin", False) else None
         high = math.radians(float(joint.AngleMax)) if getattr(joint, "EnableAngleMax", False) else None
         out.limits["rz"] = (low, high)
+        angle = _turn_within(angle, low, high)
+    if "rz" not in out.locks:
+        out.zero["rz"] = angle
+    if "tz" not in out.locks:
+        out.zero["tz"] = float(delta[2])
     if kind in ("slider", "cylindrical"):
         low = float(joint.LengthMin) * 1e-3 if getattr(joint, "EnableLengthMin", False) else None
         high = float(joint.LengthMax) * 1e-3 if getattr(joint, "EnableLengthMax", False) else None
