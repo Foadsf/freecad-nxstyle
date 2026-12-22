@@ -432,12 +432,14 @@ def compile_model(text: str, model: str, found: Installation, cancelled=lambda: 
         for name in ("PYTHONHOME", "PYTHONPATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             env.pop(name, None)                              # FreeCAD's own, wrong for another program
         java = home / "runtime" / "bin" / ("java.exe" if os.name == "nt" else "java")
+        # Four C compilers at once, each 0.2 GB, unless told otherwise: a test run has a memory ceiling.
+        jobs = [f"max_n_proc:{int(n)}" for n in [os.environ.get("NXSTYLE_COMPILE_JOBS", "")] if n.isdecimal() and int(n)]
         # A compiler run is short, so Java's slower-starting optimiser and parallel collector do not pay back. The
         # models here need 0.6 GB; JMODELICA_JAVA_OPTS raises the limit (Java takes the last one given).
         command = [str(java), "-Xss32m", "-Xms32m", "-Xmx1536m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", f"-Djava.io.tmpdir={work}",
                    *os.environ.get("JMODELICA_JAVA_OPTS", "").split(), "-cp", str(home / "lib" / "*"),
                    "org.jmodelica.modelica.compiler.ModelicaCompiler", "-log=w", "-target=cs", "-version=2.0",
-                   "-opt=" + ",".join(OPTIONS), f"-out={work}", str(source), model]
+                   "-opt=" + ",".join((*OPTIONS, *jobs)), f"-out={work}", str(source), model]
         if "," in str(source):
             raise JModelicaError(f"JModelica cannot work in a folder with a comma in its name: {root}. Set "
                                  "NXSTYLE_FMU_CACHE to another one.")
