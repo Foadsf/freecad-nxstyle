@@ -40,11 +40,21 @@ def run_id():
     return os.environ.get("NXSTYLE_RUN_ID", "")
 
 
+def _numbered(names):
+    """Repeats told apart ("s_wait", "s_wait#2"): the self-test plans some steps more than once, and the
+    judge refuses a list that names one step twice."""
+    seen, out = {}, []
+    for name in names:
+        seen[name] = seen.get(name, 0) + 1
+        out.append(name if seen[name] == 1 else f"{name}#{seen[name]}")
+    return out
+
+
 def write(path, harness, payload, planned, ran):
     """Write payload (a dict with "checks" or "steps") with the contract fields; atomic."""
     data = dict(payload)
     data.update(schema=SCHEMA, harness=harness, run_id=run_id(), status="complete",
-                planned=list(planned), ran=list(ran))
+                planned=_numbered(planned), ran=_numbered(ran))
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, default=str)
