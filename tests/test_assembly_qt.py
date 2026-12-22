@@ -248,6 +248,116 @@ class Harness(unittest.TestCase):
         self.assertTrue(dlg.tracelines.isChecked())
         dlg.deleteLater()
 
+    def test_unchanged_refresh_keeps_selection_and_message(self):
+        self.nav.comp_tree.setCurrentItem(self.nav._comp_items["Pin"])
+        item = self.nav._comp_items["Pin"]
+        self.nav.status.setText("a message from the last action")
+        self.nav.refresh()
+        self.assertIs(self.nav.comp_tree.currentItem(), item)
+        self.assertEqual(self.nav.status.text(), "a message from the last action")
+        self.adapter.data["components"][0]["label"] = "Base"
+        self.nav.refresh()                      # changed: rebuilt, still selected
+        self.assertEqual(self.nav.comp_tree.currentItem().text(0), "Pin")
+        self.assertEqual(self.nav.comp_tree.topLevelItem(0).text(0), "Base")
+
+    def test_navigator_pattern_component_opens_the_dialog(self):
+        asm, comp = object(), object()
+        doc = mock.Mock()
+        quiet = mock.patch.object(self.nav, "refresh")
+        doc.getObject.return_value = comp
+        adapter = self.ui._HostAdapter()
+        with mock.patch.object(adapter, "_doc_asm", return_value=(doc, asm)), \
+                mock.patch.object(self.ui, "_pattern_dialog",
+                                  return_value=(True, [])) as opened:
+            self.nav.adapter = adapter
+            self.nav.data = self.adapter.data
+            with quiet:
+                self.nav._pattern("Pin")
+        opened.assert_called_once_with(doc, asm, comp)
+
+    def test_wave_update_button_only_for_on_demand_links(self):
+        links = [{"name": "W1", "label": "a", "type": "face", "source_label": "P",
+                  "update": "synchronized", "broken": ""},
+                 {"name": "W2", "label": "b", "type": "face", "source_label": "P",
+                  "update": "frozen", "broken": ""}]
+        dlg = self.ui.WaveLinkerDialog("", links)
+        dlg.links_list.setCurrentRow(0)
+        self.assertFalse(dlg.update_button.isEnabled())
+        dlg.links_list.setCurrentRow(1)
+        dlg.update_button.click()
+        self.assertEqual(dlg.update_link, "W2")
+        self.assertEqual(dlg.result(), QtWidgets.QDialog.Accepted)
+        dlg.deleteLater()
+
+    def test_saved_exploded_view_restore_and_drawing(self):
+        views = [{"name": "E1", "label": "Exploded View", "applied": True}]
+        for verb in ("restore", "drawing"):
+            dlg = self.ui.ExplodedViewDialog(views=views)
+            self.assertFalse(dlg.view_buttons["explode"].isEnabled())
+            dlg.view_buttons[verb].click()
+            self.assertEqual(dlg.action, (verb, "E1"))
+            self.assertEqual(dlg.result(), QtWidgets.QDialog.Accepted)
+            dlg.deleteLater()
+
+    def test_exploded_command_restores_and_steps_once_per_component(self):
+        pin = mock.Mock(Label="Pin", Name="Pin")
+        class Vec:
+            Length = 0.0
+
+            def __sub__(self, _other):
+                return Vec()
+
+            def __call__(self, *_):
+                return self
+
+            def multiply(self, factor):
+                self.x, self.y, self.z = 0.0, 0.0, factor
+                self.Length = factor
+                return self
+
+        class Centre(Vec):
+            def __sub__(self, _other):
+                delta = Vec()
+                delta.Length = 1.0
+                return delta
+
+        pin.Shape.BoundBox.Center = Centre()
+        asm = mock.Mock()
+        asm.Name = "Assembly"
+        view = mock.Mock(NXExplodedApplied=True, Label="Exploded View")
+        view.Name = "E1"
+        doc = mock.Mock()
+        doc.getObject.return_value = view
+        sel = mock.Mock(Object=asm, SubElementNames=["Pin.Face1", "Pin.Face2"])
+        gui = sys.modules["FreeCADGui"]
+        host = types.ModuleType(PKG + ".assembly_host")
+        host.components = lambda _a: [pin]
+        host.exploded_views = lambda _a: [view]
+        host.exploded_apply = mock.Mock(return_value=(True, []))
+        commands = types.ModuleType(PKG + ".commands")
+        commands.show_information = mock.Mock()
+        seen = []
+
+        def press_restore(dialog):
+            seen.append(dialog.steps_list.count())
+            dialog.view_buttons["restore"].click()
+            return dialog.result()
+
+        package = sys.modules[PKG]
+        with mock.patch.dict(sys.modules, {host.__name__: host,
+                                           commands.__name__: commands}), \
+                mock.patch.object(package, "assembly_host", host, create=True), \
+                mock.patch.object(package, "commands", commands, create=True), \
+                mock.patch.object(gui, "Selection", create=True) as selection, \
+                mock.patch.object(self.ui, "_assembly_or_warn",
+                                  return_value=(doc, asm)), \
+                mock.patch.object(self.ui, "exec_dialog", press_restore), \
+                mock.patch.object(self.ui, "_refresh_navigator"):
+            selection.getSelectionEx.return_value = [sel]
+            self.ui.ExplodedViewCommand().Activated()
+        self.assertEqual(seen, [1])
+        host.exploded_apply.assert_called_once_with(doc, view, False)
+
     def test_not_offered_named_in_dock(self):
         labels = [w.text() for w in self.nav.findChildren(QtWidgets.QLabel)]
         joined = " ".join(labels)
