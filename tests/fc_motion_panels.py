@@ -39,6 +39,8 @@ class Motion:
     def __init__(self, mechanism):
         self.mechanism, self.n, self.time = mechanism, len(mechanism.links), np.array([0.0, 0.5, 1.0])
         self.model = types.SimpleNamespace(drives={})
+        self.Q = np.stack([self.pose(k).Q for k in range(3)])
+        self.d = np.stack([self.pose(k).d for k in range(3)])
 
     def __len__(self):
         return 3
@@ -283,8 +285,29 @@ def robot_position():
     check(not Gui.Control.activeDialog(), "Close works on Robot Position when the document was closed meanwhile")
 
 
+def clearance_dialog():
+    from nxstyle import tolerance_ui
+    doc, asm, sim = solved("Clearance")
+    before, rows = places(asm), []
+    tolerance_ui.clearance_over_motion(rows.extend)
+    settle(lambda: rows)
+    for p in rows:
+        p.at = 2                                             # the stand-in motion makes nothing worse
+    panel = tolerance_ui.ClearancePanel(sim, motion_ui.result("Clearance", sim), rows)
+    motion_ui.show(panel)
+    settle()
+    panel.show(0)
+    motion_ui.graph().close()
+    check(not same(asm, before), "Graph leaves the parts where the clearance dialog shows them")
+    panel.show(1)
+    panel.reject()
+    settle()
+    check(same(asm, before) and not Gui.Control.activeDialog(), "after Graph, closing the clearance dialog puts them back")
+
+
 for step in (another_command_meanwhile, moved_after_solve, edited_model, saved_and_opened_again, solution_deleted,
-             document_closed, edit_after_leaving, robot_position):
+             document_closed, edit_after_leaving, robot_position,
+             clearance_dialog):
     try:
         step()
     except Exception:

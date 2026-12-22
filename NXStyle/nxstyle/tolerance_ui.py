@@ -179,8 +179,7 @@ class ClearancePanel:
                                       "causes and that is not there as drawn.")
         self.label.setWordWrap(True)
         lay.addWidget(self.label)
-        motion_doc.remember(sim, self.reading)
-        self.hidden = motion_panels.hide_markers(sim.Assembly)
+        self.hidden, self.row, self.is_open = motion_panels.hide_markers(sim.Assembly), -1, True
 
     def getStandardButtons(self):
         close = QtWidgets.QDialogButtonBox.Close
@@ -189,8 +188,9 @@ class ClearancePanel:
     def show(self, row):
         if not 0 <= row < len(self.rows):
             return
-        p = self.rows[row]
-        self.reading.show(self.solution.pose(p.at), settle=False)
+        p, self.row = self.rows[row], row
+        if not motion_doc.show(self.sim, self.reading, self.solution.pose(p.at)):
+            return                                           # the Solution or its document is gone
         Gui.Selection.clearSelection()
         for o in (p.a.obj, p.b.obj):
             if hasattr(o, "root"):
@@ -198,12 +198,19 @@ class ClearancePanel:
             else:
                 Gui.Selection.addSelection(o.Document.Name, o.Name)
 
+    def redraw(self):
+        if self.row >= 0:
+            motion_doc.show(self.sim, self.reading, self.solution.pose(self.rows[self.row].at))
+
     def _end(self):
         from . import motion_panels
-        Gui.Selection.clearSelection()
-        motion_panels.show_markers(self.hidden)
-        motion_doc.restore(self.sim)
-        Gui.Control.closeDialog()
+        self.is_open = False
+        try:
+            Gui.Selection.clearSelection()
+            motion_panels.show_markers(self.hidden)
+            motion_doc.leave(self.sim, self.reading)
+        finally:
+            Gui.Control.closeDialog()
         return True
 
     def accept(self):

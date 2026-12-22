@@ -36,6 +36,11 @@ class Deviation:
     def shape(self):
         return LINE if len(self.twists) == 1 else DISC
 
+    @property
+    def sigma(self):
+        """The standard deviation of each value that ``draw`` gives."""
+        return self.size / (3 if not self.uniform else math.sqrt(3) if self.shape == LINE else 2)
+
     def draw(self, rng, count):
         """(count, m) values. Uniform over the line or the disc, or normal with the size as three sigma."""
         m = len(self.twists)
@@ -275,6 +280,8 @@ class Accuracy:
             self.effects = np.array([np.linalg.norm(s, 2) * d.size for s, d in zip(self.matrices, ds)])
             self.means = np.array([np.linalg.norm(s @ [d.mean]) if d.shape == LINE else 0.0
                                    for s, d in zip(self.matrices, ds)])
+        # three standard deviations of each effect: a tolerance that is normal, but more for play and uniform ones
+        self.spreads = np.array([e * 3 * d.sigma / d.size if d.size else 0.0 for e, d in zip(self.effects, ds)])
         rng = np.random.default_rng(seed)
         values = [d.draw(rng, samples) for d in ds]
         error = sum(v @ s.T for v, s in zip(values, self.matrices))
@@ -292,8 +299,9 @@ class Accuracy:
 
     @property
     def rss(self):
-        """Three standard deviations when every tolerance is three of its own (stackup's RSS)."""
-        return float(np.sqrt((self.effects ** 2).sum()))
+        """Three standard deviations (stackup's RSS when every tolerance is three of its own), but never more than all
+        tolerances allow together."""
+        return float(min(np.sqrt((self.spreads ** 2).sum()), self.effects.sum()))
 
     @property
     def outside(self):
@@ -316,20 +324,20 @@ class Accuracy:
         lines = []
         if self.unit is not None:
             lines_of = self.contributors(scale)
-            r = stackup.analyse(lines_of, None if limit is None else -limit, limit)
+            r = stackup.analyse(lines_of, None if limit is None else -limit, limit, spreads=list(self.spreads * scale))
             r.mc = {"samples": len(s), "seed": self.seed, "mean": s.mean(), "sd": s.std(), "min": s.min(), "max": s.max(),
                     "below": int((s < -limit).sum()) if limit else 0, "above": int((s > limit).sum()) if limit else 0,
                     "ppm": (self.outside or 0.0) * 1e6}
             lines.append(stackup.report(lines_of, r, title, unit, digits, "deviation from nominal"))
         else:
             order = np.argsort(-self.effects)
-            total = max(float((self.effects ** 2).sum()), 1e-300)
+            total = max(float((self.spreads ** 2).sum()), 1e-300)
             lines += [title, f"Units: {unit}   Any direction   Contributors: {len(order)}", "",
                       f"{'Description':<40} {'Part':<14} {'at most':>10} {'% RSS':>6}  Source"]
             for k in order:
                 d = self.study.deviations[k]
                 lines.append(f"{d.name[:40]:<40} {d.part[:14]:<14} {(self.effects[k] + abs(self.means[k])) * scale:>10.{digits}f} "
-                             f"{100 * self.effects[k] ** 2 / total:>6.1f}  {d.source}")
+                             f"{100 * self.spreads[k] ** 2 / total:>6.1f}  {d.source}")
             lines += ["", f"Never more than {self.worst * scale:.{digits}f} (all at their worst, in the same direction)",
                       f"Monte Carlo: {len(s)} assemblies (seed {self.seed}), largest {s.max():.{digits}f}"]
             if limit:

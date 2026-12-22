@@ -127,7 +127,8 @@ def lever():
     bracket.Shape = Part.makeBox(40, 40, 20, V(-20, -20, 0)).cut(Part.makeCylinder(5, 20))
     arm = doc.addObject("Part::Feature", "Arm")
     arm.Shape = Part.makeBox(100, 20, 8, V(-10, -10, 0)).fuse([
-        Part.makeCylinder(5, 20, V(0, 0, 0), V(0, 0, -1)), Part.makeCylinder(4, 10, V(80, 0, 8))]).removeSplitter()
+        Part.makeCylinder(5, 20, V(0, 0, 0), V(0, 0, -1)), Part.makeCylinder(4, 10, V(80, 0, 8)),
+        Part.makeCylinder(7, 3, V(0, 0, 8))]).removeSplitter()
     for o in (bracket, arm):
         o.ShapeMaterial = steel
     # both parts somewhere else, and turned, in the assembly
@@ -187,6 +188,22 @@ def test_pmi():
     plays = [d.size * 1000 for d in found if d.kind == "assembly shift"]
     check(plays == [0.1], "a play typed in replaces that of the PMI", plays)
     mine.Active = False
+    need.UsePMI = False
+    need.UsePMI = True
+    from nxstyle import pmi_ui
+    arm = doc.getObject("Arm")
+    round_faces = {f.Surface.Radius: f"Face{k}" for k, f in enumerate(arm.Shape.Faces, 1)
+                   if isinstance(f.Surface, Part.Cylinder)}
+    pmi_ui.create("Dimension", [(arm, round_faces[5]), (arm, round_faces[7])], doc, DimensionType="Distance",
+                  UpperDeviation=0.02, LowerDeviation=0.02)
+    doc.recompute()
+    try:
+        found, notes = tolerance_fc.from_pmi(motion_doc.read(sim))
+        whole = tolerance_fc.analyse(need, sim, motion_doc.read(sim)).accuracy.worst * 1000
+    except MotionError as e:
+        found, notes, whole = [], [str(e)], 0
+    check(len(found) == 3 and abs(whole - shift - lift) < 1e-6 and "Pivot" in " ".join(notes),
+          "a distance between two faces on one joint's axis is left out with a note, the rest is analysed", notes)
     need.UsePMI = False
     refused("without the PMI", ["no Length Tolerance and no Joint Tolerance"], lambda: tolerance_fc.analyse(need, sim, reading))
     App.closeDocument(doc.Name)
@@ -248,6 +265,24 @@ def test_clearance():
     rows = motion_clearance.check(pairs, (s.Q, s.d))
     check(len(rows) == 1 and rows[0].kind == "soft" and rows[0].worse, "a Clearance Set's pairs, zone and rules",
           motion_clearance.report(rows, s.time, "test").splitlines()[3])
+    everything = {frozenset((a.Label, b.Label)) for a, b, _z in motion_clearance.gather(reading)[0]}
+    for what, own, level in (("that lists the assembly", [asm], "Top level"), ("without objects", [], "Top level"),
+                             ("of components", [asm], "Components")):
+        cset = clearance.create(sim.Document, own, [], 0.0, level=level)
+        try:
+            pairs = {frozenset((a.Label, b.Label)) for a, b, _z in motion_clearance.gather(reading, cset)[0]}
+        except MotionError as e:
+            pairs = str(e)
+        check(pairs == everything, f"a Clearance Set {what} checks its moving parts", pairs if pairs != everything else "")
+    block = sim.Document.addObject("Part::Box", "Block")     # outside the assembly: it stands still
+    block.Placement = P(V(0, 0, -300), R())
+    sim.Document.recompute()
+    cset = clearance.create(sim.Document, [asm], [block], 0.0)
+    try:
+        pairs = {a.Label for a, _b, _z in motion_clearance.gather(reading, cset)[0]}
+    except MotionError as e:
+        pairs = str(e)
+    check(pairs == {"Crank", "Coupler", "Rocker"}, "and the assembly against an object outside: its moving parts", pairs)
     App.closeDocument(sim.Document.Name)
 
 

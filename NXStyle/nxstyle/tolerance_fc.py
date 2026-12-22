@@ -113,10 +113,22 @@ def from_pmi(reading, own_play=()):
         if a["kind"] == "dimension" and a["dim_type"] == "distance" and len(where) == 2 and where[0] and where[1]:
             plus, minus, _source = pmi.deviations(a, general)
             if plus + minus > 0:
-                one, two = where[0][0][0], where[1][0][0]
-                out.append(mt.length(m, one, two, plus / 1000, minus / 1000, source=text,
-                                     name=f"{label}: {m.joints[one].label} to {m.joints[two].label}"))
-                out[-1].part = label
+                refusal = None
+                for one, two in ((x, y) for x, _s in where[0] for y, _t in where[1]):
+                    if one == two:
+                        refusal = refusal or f"both its features are on the axis of {m.joints[one].label}."
+                        continue
+                    try:
+                        found = mt.length(m, one, two, plus / 1000, minus / 1000, source=text,
+                                          name=f"{label}: {m.joints[one].label} to {m.joints[two].label}")
+                    except MotionError as e:                 # two joints on one axis, say
+                        refusal = refusal or e
+                        continue
+                    found.part = label
+                    out.append(found)
+                    break
+                else:
+                    notes.append(f"{text} on {label} does not count: {refusal}")
         elif a["kind"] == "dimension" and a["dim_type"] in ("diameter", "radius") and not a.get("basic"):
             scale = 2 if a["dim_type"] == "radius" else 1
             low, high = (scale * v for v in pmi.size_limits(a, general))
