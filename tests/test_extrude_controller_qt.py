@@ -213,6 +213,12 @@ class Harness(unittest.TestCase):
         self.body.Group.append(self.sketch)
         self.base = self.body.newObject("PartDesign::Pad", "Pad")
         self.base.Length = Quantity(10)
+        # a swap reopens the panel by queueing Controller._attach: run it here, against a stand-in,
+        # so it does not fire in a later test's event loop
+        attach = mock.patch.object(self.controller.Controller, "_attach")
+        attach.start()
+        self.addCleanup(attach.stop)
+        self.addCleanup(self.app.processEvents)
 
 
 class CommandBoxRows(Harness):
