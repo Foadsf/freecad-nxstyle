@@ -35,10 +35,10 @@ A JModelica of your own is used when `"jmodelica_home"` in `nxstyle.json`, or th
 
 == What is read from the assembly
 
-* *Links.* Parts joined by *Fixed* joints are one rigid body, and so is a rigid sub-assembly. Whatever is grounded is the ground. The parts of a flexible sub-assembly and the elements of a link array count one by one.
-* *Mass, centre of mass and inertia* come from each part's visible solids and the density of the material assigned to it. A part without a material is refused by its name; no density is assumed. FreeCAD gives every new part a material called _Default_ with a density of 1 kg/m³, which counts as no material.
+* *Links.* Parts joined by *Fixed* joints are one rigid body, and so is a rigid sub-assembly. Whatever is grounded is the ground. The parts of a flexible sub-assembly and the elements of a link array count one by one, but as one part when the array does not show them in the tree.
+* *Mass, centre of mass and inertia* come from each part's visible solids and the density of the material assigned to it. A part without a material is refused by its name; no density is assumed. FreeCAD gives every new part a material called _Default_ with a density of 1 kg/m³, which counts as no material. A surface or a mesh has no volume, so it is refused by its name too; sketches, datums and hidden objects do not count.
 * *Joints* are where the assembly has them now. The assembly must be solved: a joint open by more than 0.01 mm or 0.006° is refused.
-* *Limits* of revolute, slider and cylindrical joints become end stops.
+* *Limits* of revolute, slider and cylindrical joints become end stops. Where a part is does not tell how often it has turned, so NX-Style takes the angle from -180 to 180 degrees, or adds the fewest whole turns that bring it within the limits. *Mechanism Check* shows the angle it took.
 
 [cols="1,1,2",options="header"]
 |===

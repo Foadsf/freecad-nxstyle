@@ -200,11 +200,41 @@ class Loops(unittest.TestCase):
                 j.loads.append(JointLoad(f"Oil {j.name}", "friction", damping=2e-3))
             return m
         s = solved("oiled", make, 1.0, 1000, 1e-10)
+        self.assertLess(max(s.closure()), 1e-6)
         kinetic, potential = s.energy()
         lost = sum(2e-3 * s.coordinate(i, "rz", "_v") ** 2 for i in range(4))
         lost = np.concatenate([[0], np.cumsum((lost[1:] + lost[:-1]) / 2 * np.diff(s.time))])
         self.assertGreater(lost[-1], 0.02)
         self.assertLess(np.abs(kinetic + potential + lost - kinetic[0] - potential[0]).max(), 1e-4 * lost[-1])
+
+
+    def test_limits_on_every_joint_of_a_loop(self):
+        """The loop then closes at a joint that has a coordinate of its own, on a massless copy of the link, whose pose
+        has to be the link's. Limits that are never reached must change nothing."""
+        def make(limits):
+            m = mm.fourbar(driver="", swap=True)             # the last joint from the ground to the rocker
+            for j in m.joints if limits else ():
+                j.limits["rz"] = (-3.1, 3.1)
+            return m
+        free, held = solved("loose", lambda: make(False), 0.25, 50, 1e-10), solved("limited", lambda: make(True), 0.25, 50, 1e-10)
+        self.assertGreater(np.abs(free.d[-1] - free.d[0]).max(), 0.01)
+        self.assertGreater(len(held.mechanism.links), len(free.mechanism.links))
+        self.assertLess(max(held.closure()), 1e-6)
+        for what in ("Q", "d", "omega", "alpha", "velocity", "acceleration"):
+            one, two = getattr(free, what), getattr(held, what)[:, :4]
+            self.assertLess(np.abs(one - two).max(), 1e-5 * max(1.0, np.abs(one).max()), what)
+        side = held.mechanism.links[4]
+        self.assertEqual((side.mass, side.name.endswith("_side")), (0.0, True))
+        for what in ("Q", "d", "omega", "alpha"):
+            np.testing.assert_array_equal(getattr(held, what)[:, 4], getattr(held, what)[:, 3], what)
+        for i in range(4):
+            (f, t), (g, u) = free.reaction(i), held.reaction(i)
+            self.assertLess(np.abs(f[:, :2] - g[:, :2]).max(), 1e-4 * np.abs(f).max(), i)      # across the axis: determined
+            self.assertLess(np.abs(free.coordinate(i) - held.coordinate(i)).max(), 1e-6)
+            self.assertLess(np.abs(t[:, 2] - u[:, 2]).max(), 1e-6)
+        titles = [t for t, _u, _v in held.table()]
+        self.assertEqual(len(titles), len(set(titles)))
+        self.assertFalse([t for t in titles if t.startswith("Side of")])
 
 
 @needs

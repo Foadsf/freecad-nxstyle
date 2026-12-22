@@ -126,6 +126,14 @@ class Modelica(unittest.TestCase):
         self.assertEqual(a.parameters.keys(), b.parameters.keys())
         self.assertNotEqual(a.structure, c.structure)
 
+    def test_the_library_keeps_its_name(self):
+        """An assembly called Modelica would hide the library that its own model uses."""
+        m = mm.fourbar()
+        for name in ("Modelica", "modelica", "ModelicaServices", "Complex"):
+            model = motion_modelica.generate(m, name)
+            self.assertNotIn(model.name.lower(), ("modelica", "modelicaservices", "complex"))
+            self.assertIn(f"end {model.name};", model.text)
+
     def test_names_that_modelica_does_not_allow(self):
         used = set()
         names = [motion_modelica.identifier(t, used) for t in ("Part 1", "Part-1", "1st", "end", "Körper", "")]

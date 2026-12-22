@@ -159,7 +159,7 @@ class Solution:
                     if f"r{axis}" not in j.locks or (i, f"r{axis}") in determinate:
                         out.append((f"{j.label} torque {axis.upper()}", "N m", torque[:, k]))
         for i, link in enumerate(m.links):
-            if self.model.links[i] is None:
+            if self.model.links[i] is None or link.mass <= 0:
                 continue
             place, speed, change = self.point(i, link.com), self.velocity[:, i], self.acceleration[:, i]
             for k, axis in enumerate("XYZ"):
