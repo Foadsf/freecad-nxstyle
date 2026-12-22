@@ -253,6 +253,82 @@ class RulePickers(Harness):
         m.deactivate_command("Shell")
 
 
+    def test_a_commands_rules_end_with_it(self):
+        m = self.sf.manager()
+        curve, face = self.sf.CurveRule(self.mw), self.sf.FaceRule(self.mw)
+        m.set_face_rule("boss")
+        m.activate_command("Edge Blend", {"curve": "tangent", "face": "single"})
+        self.assertEqual(curve.currentData(), "tangent")
+        m.deactivate_command("Edge Blend")
+        self.assertEqual((m.curve_rule, m.face_rule), ("inferred", "boss"))
+        self.assertEqual((curve.currentData(), face.currentData()), ("inferred", "boss"))
+        # the restore is not the user's choice: the command keeps its own default
+        self.assertEqual(m.remembered_intent("Edge Blend", {"curve": "tangent"})["curve"],
+                         "tangent")
+
+
+class SketchHits(Harness):
+    def test_points_listed_and_placed_globally(self):
+        import types as t
+
+        class Vec:
+            def __init__(self, x=0, y=0, z=0):
+                self.x, self.y, self.z = x, y, z
+
+        def placed(dx):
+            return t.SimpleNamespace(multVec=lambda p: Vec(p.x + dx, p.y, p.z))
+
+        centre = Vec(50, 50)
+        rim = [Vec(70, 50), Vec(50, 70)]
+        circle = t.SimpleNamespace(TypeId="Part::GeomCircle", toShape=lambda: t.SimpleNamespace(
+            discretize=lambda Number: rim))
+        vertices = [(0, 3)]
+        sketch = t.SimpleNamespace(
+            Name="Sketch", Document=t.SimpleNamespace(Name="Doc"), Geometry=[circle],
+            Placement=placed(0), getGlobalPlacement=lambda: placed(100),
+            isDerivedFrom=lambda kind: kind == "Sketcher::SketchObject",
+            getGeoVertexIndex=lambda i: vertices[i] if i < len(vertices) else (-2000, 0),
+            getPoint=lambda g, p: centre)
+        type(self).in_edit = t.SimpleNamespace(Object=sketch)
+        self.sf.App.Vector = Vec
+        view = t.SimpleNamespace(getPointOnScreen=lambda p: (p.x, p.y))
+        subs = lambda xy: [row["sub"] for row in self.sf._edited_sketch_hits(view, xy)]
+        self.assertEqual(subs((150, 50)), ["Vertex1"])
+        self.assertEqual(subs((170, 50)), ["Edge1"])
+        self.assertEqual(subs((70, 50)), [])
+
+
+class PointStepContext(Harness):
+    """Move Object and the primitives hand snap points the element's global shape."""
+
+    def pick(self, module, panel_type):
+        ui = importlib.import_module(PKG + module)
+        intent = importlib.import_module(PKG + ".selection_intent")
+        seen = []
+        shapes = {"Box.Edge1": "edge", "Box.": "global shape"}
+        top = types.SimpleNamespace(getSubObject=shapes.get)
+        self.App.getDocument = lambda _n: types.SimpleNamespace(getObject=lambda _o: top)
+        step = types.SimpleNamespace(
+            pending=[], take=lambda shape, picked, context: seen.append((shape, context))
+            or (True, ""))
+        panel = types.SimpleNamespace(
+            busy=False, open=True, active="point", steps={"point": step},
+            verdict=lambda pick: (True, ""), _poll=lambda **kw: None,
+            _clear_selection=lambda: None, warnings=[])
+        picked = types.SimpleNamespace(leaf=types.SimpleNamespace(Shape="local shape"),
+                                       label="Edge1")
+        with mock.patch.object(ui.sf, "Resolved", lambda *a: picked), \
+                mock.patch.object(intent.App, "Vector", lambda *a: a):
+            getattr(ui, panel_type).addSelection(panel, "Doc", "Asm", "Box.Edge1", (0, 0, 0))
+        self.assertEqual(seen, [("edge", "global shape")])
+
+    def test_move_object(self):
+        self.pick(".move_ui", "MovePanel")
+
+    def test_primitive_point_step(self):
+        self.pick(".primitive_ui", "PrimitivePanel")
+
+
 class CollectorIntent(Harness):
     def open_panel(self, command):
         panel = self.dressup.start(command)
