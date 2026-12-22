@@ -166,6 +166,7 @@ class FeaturePanel:
         self.before = [(s.DocumentName, s.ObjectName, sub)
                        for s in Gui.Selection.getSelectionEx("", 0)
                        for sub in (s.SubElementNames or [""])]
+        self.unwanted = []      # preselected items no collector takes: deselected when the panel opens
         dlg = BlockDialog(self.name)
         self.dialog = dlg
         self.form = dlg
@@ -273,6 +274,7 @@ class FeaturePanel:
                 key = self.active or next(iter(self.specs))
                 _ok, why = self._verdict_for(key, pick)
                 self.refused[key] = f"Refused {pick.label}: {why}"
+                self.unwanted.append((pick.doc, pick.top, pick.sub))
 
     def _pick_problem(self, key, pick):
         ok, why = self._verdict_for(key, pick)
@@ -504,6 +506,12 @@ class FeaturePanel:
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
         Gui.Selection.addObserver(self)
+        self.busy = True        # the selection then shows what the collectors hold
+        try:
+            for item in self.unwanted:
+                self._unselect(*item)
+        finally:
+            self.busy = False
         self.undo_names = list(self.doc.UndoNames)
         App.setActiveTransaction(self.name, True)
         self.transaction = App.getActiveTransaction()
