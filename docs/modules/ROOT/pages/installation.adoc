@@ -118,6 +118,13 @@ The DFM Workbench also needs OCP (cadquery-ocp), which FreeCAD does not ship. Un
 python launch_nx.py --install-dfm-deps
 ----
 
+The xref:motion.adoc[Motion application] needs JModelica to compile a mechanism. It is a download of 55 to 191 MB, installed once:
+
+[source,bash]
+----
+python launch_nx.py --install-jmodelica
+----
+
 == Start it
 
 From the project folder:
@@ -138,6 +145,7 @@ Katydid: bundled (...\freecad-nxstyle\vendor\Katydid)
 SheetMetal: bundled (...\freecad-nxstyle\vendor\FreeCAD_SheetMetal)
 LCInterlocking: bundled (...\freecad-nxstyle\vendor\LCInterlocking)
 DFM: bundled (...\freecad-nxstyle\vendor\FreeCAD-DFM-Workbench), OCP from ...\FreeCAD-NXStyle\pydeps\py311
+JModelica: 2.15.0-rc1 (installed by NX-Style): C:\Users\you\AppData\Local\Programs\jmodelica-2.15.0-rc1
 ----
 
 Open files directly by naming them:
@@ -181,6 +189,9 @@ python launch_nx.py part.FCStd
 | `--no-dfm`
 | Starts without the DFM Workbench (Analysis › Molded Part Validation). To switch it off for good, set `"dfm": "none"`.
 
+| `--no-motion`
+| Starts without the xref:motion.adoc[Motion application]. To switch it off for good, set `"motion": "none"`.
+
 | `--nxt`
 | Starts with the FreeCAD-Nxt add-on, a trial that is off by default (xref:nxt.adoc[]). To switch it on for good, set `"nxt": true`. It needs FreeCAD 1.1 or newer.
 
@@ -189,6 +200,9 @@ python launch_nx.py part.FCStd
 
 | `--user-addons`
 | Also loads the add-ons of your normal FreeCAD profile, except those NX-Style bundles or the NX profile already has (xref:#addons[]). To do it at every start, set `"user_addons": true`.
+
+| `--install-jmodelica [ARCHIVE]`
+| Installs the JModelica release the Motion application compiles with, downloaded or from the release's archive, checks its SHA-256, and exits (xref:motion.adoc#install[]).
 
 | `--install-dfm-deps`
 | Installs what the DFM Workbench needs (cadquery-ocp 7.8.1.1.post1 and VTK 9.3.1, pinned to FreeCAD 1.1's OpenCASCADE 7.8.1, and gmsh 4.15.2 for its colour maps) with FreeCAD's own Python, then exits. The only option that downloads anything.
