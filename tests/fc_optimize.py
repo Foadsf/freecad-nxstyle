@@ -65,6 +65,36 @@ def solve(sim):
 
 
 # --------------------------------------------------------------------------
+def test_space_with_limits():
+    """Limits on every joint add a massless link to the model; what is measured on the parts must stay the same."""
+    from nxstyle import motion_clearance
+    found = []
+    for limited in (False, True):
+        doc, asm, links, joints, sim = linkage(60)
+        motion_doc.elements(sim)[0].Velocity = 90.0          # a quarter turn, away from every limit
+        for j in joints.values():
+            j.EnableAngleMin = j.EnableAngleMax = limited
+            j.AngleMin, j.AngleMax = (-179, 179) if limited else (0, 0)
+        doc.recompute()
+        claims.create(doc, "Crank", [links["Crank"]], (150, 40, 160), P(V(-75, -40, -80), R()))
+        reading, s = solve(sim)
+        poses = (s.Q, s.d)
+        low, high = motion_space.box(motion_space.outline(motion_space.bodies(reading)), poses)
+        pairs = {(p.a.Label, p.b.Label): (p.kind, round(p.distance, 4), p.at) for p in motion_clearance.check(
+            motion_clearance.gather(reading)[0], poses)}
+        room = {(c.part.Label, c.claim.Name): round(c.room, 4) for c in motion_space.check_claims(
+            motion_space.claim_checks(reading), poses)}
+        forces = {t: v for t, _u, v in s.table() if " force " in t or " driver " in t}
+        found.append((len(s.mechanism.links), np.concatenate([low, high]), pairs, room, forces))
+        App.closeDocument(doc.Name)
+    free, held = found
+    check(held[0] == free[0] + 1 and np.abs(free[1] - held[1]).max() < 1e-4 and free[2] == held[2] and free[3] == held[3],
+          "limits on every joint change no clearance, no claim and no space", (free[1].round(3).tolist(), held[2]))
+    same = [t for t in free[4] if t in held[4]]
+    off = max(np.abs(free[4][t] - held[4][t]).max() / max(1e-3, np.abs(free[4][t]).max()) for t in same)
+    check(len(same) >= 9 and off < 1e-4, "nor a reaction or a driver's torque", (len(same), off))
+
+
 def test_space():
     """The crank is a bar of 20 x 8 with round ends and holes of 8, from the axis to 60."""
     doc, asm, links, joints, sim = linkage()
@@ -399,7 +429,7 @@ def test_refusals():
 
 
 only = [x for x in os.environ.get("NXSTYLE_ONLY", "").split(",") if x]
-for name, test in (("space", test_space), ("spring", test_spring), ("linkage", test_linkage), ("limits", test_limits), ("refusals", test_refusals)):
+for name, test in (("space", test_space), ("held", test_space_with_limits), ("spring", test_spring), ("linkage", test_linkage), ("limits", test_limits), ("refusals", test_refusals)):
     if only and name not in only:
         continue
     try:
