@@ -218,7 +218,8 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
         return "{" + ", ".join(p(f"{parameter}[{k + 1}]", x) for k, x in enumerate(v)) + "}"
 
     def fixed(v):                                            # a direction: part of the model's structure
-        v = np.where(np.abs(np.asarray(v, float)) < 1e-15, 0.0, np.round(v, 15))
+        digits = 10 if adjustable else 15                    # a rebuilt assembly's directions differ in the last ones
+        v = np.where(np.abs(np.asarray(v, float)) < 10.0 ** -digits, 0.0, np.round(v, digits))
         return "{" + ", ".join(number(x) for x in v) + "}"
 
     g = float(np.linalg.norm(mechanism.gravity))
@@ -261,10 +262,14 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
         at = mechanism.coordinate(joints[coordinate[0]], row, start)
         rate = joints[coordinate[0]].speed.get(row, 0.0)
         hold = "true" if free_start else "false"
+        begin = number(round(at, 12))
+        if adjustable:
+            begin = identifier(f"{component}_start", used)
+            declare.append(f"  parameter Real {begin} = {p(begin, at)};")
         declare.append(
             f"  {MB}.Joints.{kind} {component}(n = {fixed(axes[:, k])}, "
             + ("useAxisFlange = true, " if acting else "")
-            + f"{var}(start = {number(round(at, 12))}, fixed = {hold}), "
+            + f"{var}(start = {begin}, fixed = {hold}), "
               f"{speed}(start = {number(rate)}, fixed = {hold}), animation = false) {quoted(text)};")
         if not acting:
             return component
@@ -408,8 +413,9 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
         locked = ", ".join("true" if r in rows else "false" for r in ("tx", "ty", "tz", "rx", "ry", "rz"))
         declare.append("")
         a, b = attach(joint.a, joint.point_a, me), attach(joint.b, joint.point_b, me)
-        declare.append(f"  LoopClosure {me}(locked = {{{locked}}}, ex = {fixed(joint.axes_a[:, 0])}, "
-                       f"ey = {fixed(joint.axes_a[:, 1])}, ez = {fixed(joint.axes_a[:, 2])}) "
+        ex, ey, ez = (vector(f"{me}.{n}", joint.axes_a[:, k]) if adjustable else fixed(joint.axes_a[:, k])
+                      for k, n in enumerate(("ex", "ey", "ez")))
+        declare.append(f"  LoopClosure {me}(locked = {{{locked}}}, ex = {ex}, ey = {ey}, ez = {ez}) "
                        + quoted(f"{joint.label}: {links[joint.a].label} to {links[joint.b].label}, closes the loop") + ";")
         connect.append(f"  connect({a}, {me}.frame_a);")
         connect.append(f"  connect({me}.frame_b, {b});")

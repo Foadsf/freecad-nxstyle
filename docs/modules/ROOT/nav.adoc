@@ -18,6 +18,7 @@
 * xref:motion.adoc[Motion]
 * xref:robotics.adoc[Robotics]
 * xref:motion-accuracy.adoc[Accuracy and clearance of mechanisms]
+* xref:motion-optimization.adoc[Space and optimization of mechanisms]
 * xref:laser-cut.adoc[Laser Cut (LCInterlocking)]
 * xref:pmi.adoc[PMI and technical product documentation]
 * xref:parametric-step.adoc[Parametric STEP (ISO 10303-55, -108, -111)]
@@ -91,6 +92,7 @@
 * xref:tutorials/bd.adoc[BD: Driving a linkage (Motion)]
 * xref:tutorials/be.adoc[BE: Teaching a robot arm (Robotics)]
 * xref:tutorials/bf.adoc[BF: Accuracy of a linkage (Tolerances)]
+* xref:tutorials/bg.adoc[BG: The lightest linkage (Optimization)]
 
 .Reference
 * xref:nx-to-freecad.adoc[NX commands and their FreeCAD equivalents]

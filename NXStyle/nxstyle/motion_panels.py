@@ -64,7 +64,7 @@ class SimulationView(_View):
 
 ICONS = {"Link": "link", "Driver": "driver", "JointProperties": "friction", "Spring": "spring", "Force": "force",
          "Torque": "torque", "Robot": "robot_tool", "RobotMove": "robot_move", "LengthTolerance": "length_tolerance",
-         "JointTolerance": "joint_tolerance", "Accuracy": "accuracy"}
+         "JointTolerance": "joint_tolerance", "Accuracy": "accuracy", "DesignVariable": "variable", "DesignGoal": "goal"}
 
 
 class ElementView(_View):
@@ -260,18 +260,26 @@ class ElementPanel:
             w = self.widgets[f.name]
             if isinstance(w, QtWidgets.QComboBox):
                 w.currentIndexChanged.connect(self.arrange)
+                if f.kind in ("parameter", "result"):
+                    w.editTextChanged.connect(self.arrange)
+                if f.kind == "parameter":
+                    w.currentIndexChanged.connect(self.around)
             elif isinstance(w, QtWidgets.QCheckBox):
                 w.toggled.connect(self.arrange)
         self.arrange()
 
     def _widget(self, f):
         value = getattr(self.obj, f.name) if self.obj else f.default
-        if f.kind in ("joint", "part", "choice"):
+        if f.kind in ("parameter", "result"):
+            w = self._search(self.offers(f), value or "")
+        elif f.kind in ("joint", "part", "any part", "choice"):
             w = QtWidgets.QComboBox()
             if f.kind == "choice":
                 w.addItems(f.choices)
                 w.setCurrentText(str(value or f.choices[0]))
             else:
+                if f.kind == "any part":
+                    w.addItem("All that move", "")
                 for o in self.choices(f):
                     w.addItem(o.Label, o.Name)
                 w.setCurrentIndex(w.findData(value.Name) if value is not None else (0 if w.count() else -1))
@@ -288,6 +296,59 @@ class ElementPanel:
             w = spin(value or 0.0)
         w.setObjectName(f.name)
         return w
+
+    def _search(self, offers, value):
+        """A list of [(text, value)] that finds what is typed in it."""
+        w = QtWidgets.QComboBox()
+        w.setEditable(True)
+        w.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
+        w.setMinimumContentsLength(18)
+        w.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        for text, data in offers:
+            w.addItem(text, data)
+        w.completer().setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
+        w.completer().setFilterMode(Qt.MatchContains)
+        w.setCurrentIndex(w.findData(value))
+        if w.currentIndex() < 0:
+            w.setEditText(value)
+        return w
+
+    def offers(self, f):
+        from . import optimize_fc
+        if f.kind == "result":
+            return [(f"{title} [{unit}]", title) for title, unit in optimize_fc.quantities(motion_doc.read(self.sim))]
+        return [(f"{p.label} = {p.value:g} {p.unit}".rstrip(), p.path) for p in optimize_fc.parameters(self.sim.Document)]
+
+    def parameter(self):
+        """The optimize_fc.Parameter that is chosen, or None."""
+        from . import optimize_fc
+        from .motion_core import MotionError
+        try:
+            return optimize_fc.Parameter(self.sim.Document, self.value(next(f for f in self.fields if f.kind == "parameter")))
+        except MotionError:
+            return None
+
+    def around(self, *_args):
+        """Limits to begin with, around the parameter's value."""
+        p = self.parameter()
+        if p is not None:
+            low, high = sorted((0.5 * p.value, 1.5 * p.value))
+            self.widgets["Lower"].setValue(low)
+            self.widgets["Upper"].setValue(high if high > low else 1.0)
+
+    def unit(self, f, slides):
+        if isinstance(f.unit, tuple):
+            return f.unit[1 if slides else 0]
+        if f.unit == "@parameter":
+            p = self.parameter()
+            return p.unit if p else ""
+        if f.unit == "@goal":
+            if self.widgets["Quantity"].currentText() == "Motion Result":
+                w = self.widgets["Result"]
+                k = w.findText(w.currentText())
+                return w.itemText(k).rpartition("[")[2].rstrip("]") if k >= 0 else ""
+            return {"Mass": "kg", "Volume": "mm³", "Space of the Motion": "mm³"}.get(self.widgets["Quantity"].currentText(), "mm")
+        return f.unit
 
     def _row(self, f, spins):
         box = QtWidgets.QWidget()
@@ -308,8 +369,8 @@ class ElementPanel:
 
     def choices(self, f):
         r = self.reading
-        if f.kind == "part":
-            fixed = self.kind == "Spring"
+        if f.kind in ("part", "any part"):
+            fixed = self.kind == "Spring" or f.kind == "any part"
             return [c.obj for c in r.parts if fixed or r.link_of[c.obj.Name] != 0]
         doc = self.sim.Document
         return [doc.getObject(n) for n, i in r.joint_of.items() if doc.getObject(n) is not None
@@ -358,7 +419,10 @@ class ElementPanel:
 
     def value(self, f):
         w = self.widgets[f.name]
-        if f.kind in ("joint", "part"):
+        if f.kind in ("parameter", "result"):
+            k = w.findText(w.currentText())
+            return w.itemData(k) if k >= 0 else w.currentText().strip()
+        if f.kind in ("joint", "part", "any part"):
             return self.sim.Document.getObject(w.currentData()) if w.currentData() else None
         if f.kind == "choice":
             return w.currentText()
@@ -404,7 +468,7 @@ class ElementPanel:
             show = self.shown(f) and (f.name != "Along" or cylindrical)
             label.setVisible(show)
             box.setVisible(show)
-            unit = f.unit[1 if slides else 0] if isinstance(f.unit, tuple) else f.unit
+            unit = self.unit(f, slides)
             field = self.widgets[f.name]
             if isinstance(field, NumberField):
                 field.setSuffix(f" {unit}" if unit else "")

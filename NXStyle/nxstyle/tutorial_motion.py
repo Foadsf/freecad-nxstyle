@@ -7,6 +7,8 @@
       solved, a payload added and solved again, the workspace and a URDF file
   BF  the linkage's accuracy: tolerances on its lengths and play in a pin, the rocker's error over the motion against
       the triangles, which tolerance to tighten, then the clearance to a post over the motion
+  BG  the lightest linkage whose rocker swings 75 degrees, against the triangles; then in steps of 5 mm; the space
+      its crank sweeps, reserved as a Volume Claim and checked over the motion
 """
 
 import math
@@ -17,7 +19,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import background, commands, motion_ui
-from .qt import QtWidgets
+from .qt import QtCore, QtWidgets
 
 SAME, DIFFERS, FAIL = "same", "differs", "FAILED"
 
@@ -674,4 +676,186 @@ class MotionTutorials:
                   SAME if len(rows) == 3 and p.kind == "soft" and p.worse else FAIL,
                   f"{len(rows)} pairs; the crank is inside the zone from {s.time[p.first]:.3f} s on: {p.kind} interference")
         motion_ui.shown["panel"].reject()
+        self.wait = 300
+
+    # ------------------------------------------------------------- BG
+    def BG_STEPS(self):
+        return [self.p_modeling, self.bg_app, self.bf_example, self.bg_variables, self.bg_goals, self.bg_optimize,
+                self.bg_found, self.bg_steps, self.bg_rounded, self.bg_solve, self.bg_sweep, self.bg_swept, self.bg_claims,
+                self.bd_end]
+
+    def bg_app(self):
+        self.tutorial = "BG: The lightest linkage for a swing (Motion, Optimization)"
+        self.mo_app()
+
+    def bg_choose(self, name, text):
+        """Choose an entry of a list that can be searched, by how it begins."""
+        w = self.mo_field(name)
+        w.setCurrentIndex(next((k for k in range(w.count()) if w.itemText(k).startswith(text)), -1))
+        return w.currentText()
+
+    def bg_variables(self):
+        shown, how = [], ""
+        for name, low, high in (("crank", 40, 90), ("coupler", 100, 200), ("rocker", 80, 160)):
+            Gui.Selection.clearSelection()
+            _b, where = self.click_ribbon("Variable", tab="Optimization")
+            shown.append(self.bg_choose("Parameter", f"Lengths.{name}"))
+            self.mo_field("Lower").setValue(low)
+            self.mo_field("Upper").setValue(high)
+            if name == "crank":
+                self.mo_shot("BG_variable.png")
+            how = self.mo_ok()
+        made = [o for o in motion_ui.current(quiet=True).Group if o.Name.startswith("MotionDesignVariable")]
+        self.step("What may change: crank 40 to 90, coupler 100 to 200, rocker 80 to 160 mm",
+                  f"{where}; Parameter, Lower and Upper limit; {how} = OK; three times", SAME if len(made) == 3 else FAIL,
+                  "; ".join(shown))
+        self.wait = 300
+
+    def bg_goals(self):
+        ok = True
+        for aim, quantity, result, measure, limit in (
+                ("Minimize", "Mass", "", "", None), ("At Least", "Motion Result", "D angle [", "Range", 75.0),
+                ("At Most", "Motion Result", "C angle [", "Largest", -40.0),
+                ("At Least", "Motion Result", "C angle [", "Smallest", -140.0)):
+            Gui.Selection.clearSelection()
+            _b, where = self.click_ribbon("Goal", tab="Optimization")
+            self.mo_field("Aim").setCurrentText(aim)
+            self.mo_field("Quantity").setCurrentText(quantity)
+            if result:
+                ok = ok and self.bg_choose("Result", result).startswith(result)
+                self.mo_field("Measure").setCurrentText(measure)
+                self.mo_field("Limit").setValue(limit)
+                ok = ok and self.mo_field("Limit").suffix() == " deg"
+            if measure == "Range":
+                self.mo_shot("BG_goal.png")
+            how = self.mo_ok()
+        made = [o.Label for o in motion_ui.current(quiet=True).Group if o.Name.startswith("MotionDesignGoal")]
+        self.step("The goal: the least mass, with a swing of 75 degrees at least and 40 to 140 degrees between coupler and "
+                  "rocker", f"{where}; {how} = OK; four times", SAME if ok and len(made) == 4 else FAIL, "; ".join(made))
+        self.wait = 300
+
+    def bg_exact(self):
+        """The lightest linkage from its triangles: the rocker at its lower limit, 140 degrees between coupler and rocker
+        where the crank points away from the rocker's pin, and a swing of 75."""
+        rocker, base, c140 = 80.0, 180.0, math.cos(math.radians(140))
+        coupler = lambda crank: rocker * c140 + math.sqrt((base + crank) ** 2 - (rocker ** 2) * (1 - c140 * c140))
+        low, high = 40.0, 60.0
+        for _ in range(60):
+            crank = (low + high) / 2
+            low, high = (crank, high) if swing(crank, coupler(crank), rocker, base) < 75 else (low, crank)
+        return crank, coupler(crank), rocker
+
+    def bg_search(self):
+        Gui.Selection.clearSelection()
+        _b, self._bg_where = self.click_ribbon("Optimize", tab="Optimization")
+        self._bg_begin = time.monotonic()
+        self.modals.handler = lambda w: w.objectName() == "NXBackgroundTask"      # the search's own window stays open
+        self.mo_ok()
+        self.mo_wait(1500)
+        self.modals.handler = None
+
+    def bg_optimize(self):
+        self.bg_search()
+        self.wait = 500
+
+    def bg_found(self):
+        exact, panel = self.bg_exact(), motion_ui.shown.get("panel")
+        result = getattr(panel, "result", None)
+        if not hasattr(result, "best"):
+            self.step("Optimize", self._bg_where, FAIL, self.mo_information())
+            return
+        best = result.best
+        self.mo_shot("BG_best.png")
+        off = max(abs(a - b) for a, b in zip(best.x, exact))
+        self.step("Optimize", f"{self._bg_where}; OK", SAME if best.feasible and off < 0.05 else FAIL,
+                  f"crank {best.x[0]:.2f}, coupler {best.x[1]:.2f}, rocker {best.x[2]:.2f}; the triangles give "
+                  f"{exact[0]:.2f}, {exact[1]:.2f}, {exact[2]:.2f}. The moving bars weigh {best.values[0]:.4f} instead of "
+                  f"{result.first.values[0]:.4f} kg. {len(result.history)} designs in "
+                  f"{time.monotonic() - self._bg_begin:.0f} s")
+        panel.reject()                                       # look at sizes there are, before the model is changed
+        self.mo_close()
+        self.wait = 300
+
+    def bg_steps(self):
+        for o in motion_ui.current(quiet=True).Group:
+            if o.Name.startswith("MotionDesignVariable"):
+                o.Step = 5.0
+        self.bg_search()
+        self.wait = 500
+
+    def bg_rounded(self):
+        import itertools
+        fits = []
+        for a, c, r in itertools.product(range(40, 91, 5), range(100, 201, 5), range(80, 161, 5)):
+            s = sorted((a, c, r, 180))
+            if a == s[0] < s[1] and s[0] + s[3] < s[1] + s[2] and swing(a, c, r, 180) >= 75:
+                small, large = (math.degrees(math.acos((c * c + r * r - d * d) / (2 * c * r))) for d in (180 - a, 180 + a))
+                if small >= 40 and large <= 140:
+                    fits.append((a + c + r, (a, c, r)))
+        exact, panel = min(fits)[1], motion_ui.shown.get("panel")
+        result = getattr(panel, "result", None)
+        if not hasattr(result, "best"):
+            self.step("Optimize in steps", self._bg_where, FAIL, self.mo_information())
+            return
+        how = self.mo_ok()
+        self.mo_close()
+        sheet = App.ActiveDocument.getObject("Lengths")
+        cells = [sheet.getContents(f"B{k}") for k in (2, 3, 4)]
+        self.step("The same in multiples of 5 mm, and take it over", f"Multiples of: 5 in each Variable; {self._bg_where}; OK; "
+                  f"{how} = OK", SAME if tuple(result.best.x) == exact and cells == [f"={x} mm" for x in exact] else FAIL,
+                  f"crank, coupler, rocker {', '.join(f'{x:g}' for x in result.best.x)}; the lightest of all {len(fits)} "
+                  f"combinations that fit is {', '.join(map(str, exact))}. The spreadsheet now has {', '.join(cells)}")
+        self.wait = 300
+
+    def bg_solve(self):
+        _b, where = self.click_ribbon("Solve", tab="Home")
+        self.mo_wait()
+        s = self.mo_result()
+        if s is None or not Gui.Control.activeDialog():
+            self.step("Solve the new linkage", where, FAIL, self.mo_information())
+            return
+        motion_ui.shown["panel"].reject()
+        self.mo_close()
+        angle = [math.degrees(x) for x in s.coordinate(3)]
+        found, exact = max(angle) - min(angle), swing(50, 165, 80, 180)
+        self.step("Solve the new linkage", where, SAME if abs(found - exact) < 0.01 else FAIL,
+                  f"the rocker swings {found:.3f} degrees; the triangles give {exact:.3f}")
+        self.wait = 300
+
+    def bg_sweep(self):
+        self.bf_select("Crank")
+        _b, self._bg_where = self.click_ribbon("Swept Volume", tab="Optimization")
+        self._bg_checked = self.mo_field("sweptParts").item(0).checkState() == QtCore.Qt.Checked
+        self.mo_field("sweptClaim").setChecked(True)
+        self.mo_shot("BG_sweep.png")
+        self._bg_how = self.mo_ok()
+        self.mo_wait(900)
+        self.wait = 500
+
+    def bg_swept(self):
+        from . import claims
+        doc = App.ActiveDocument
+        o, found = doc.getObject("SweptVolume"), claims.claims(doc)
+        full = math.pi * (60 ** 2 - 4 ** 2) * 8              # a disc with the hole on the axis
+        Gui.Selection.clearSelection()
+        self.mo_shot("BG_swept.png")
+        ok = o is not None and 0.9 * full < o.Shape.Volume < full and len(found) == 1 and self._bg_checked
+        self.step("The space that the crank passes through, reserved for it", f"the crank selected; {self._bg_where}; Reserve it "
+                  f"as a Volume Claim; {self._bg_how} = OK", SAME if ok else FAIL,
+                  f"{o.Shape.Volume:.0f} mm3; a full disc of the crank's reach has {full:.0f}. " if o is not None else "none")
+        self.mo_close()
+        self.wait = 300
+
+    def bg_claims(self):
+        _b, where = self.click_ribbon("Claims over Motion", tab="Optimization")
+        self.mo_wait()
+        text = self.mo_information()
+        rocker = next((line.split() for line in text.splitlines() if line.startswith("Rocker")), [])
+        room = float(rocker[-3]) if rocker else 0.0
+        # the rocker's end is a circle of 10 around its pin, which comes within coupler less crank of the crank's axis
+        least = 165 - 50 - 10 - 60
+        self.step("Does any other part come into that space, at any time?", where,
+                  SAME if "Every part keeps to the claims" in text and least - 0.02 < room < least + 1.5 else FAIL,
+                  f"No. The rocker stays {room:.2f} mm away; from the circles that is {least} mm to the full disc")
+        self.mo_close()
         self.wait = 300

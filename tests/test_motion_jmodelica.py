@@ -304,6 +304,21 @@ class Parameters(unittest.TestCase):
             self.assertLess(np.abs(s.coordinate(i) - q[:, i]).max(), 1e-12)
             self.assertLess(np.abs(s.drive(i) - exact[:, i]).max(), 1e-10)
 
+    def test_a_linkage_with_other_dimensions_needs_no_new_compilation(self):
+        # the drive also starts away from the design pose, whose loop then closes elsewhere
+        sizes = [(0.1, 0.25, 0.2, 0.3, 1.0), (0.08, 0.27, 0.22, 0.31, 1.0), (0.12, 0.24, 0.23, 0.3, 1.2)]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, NXSTYLE_FMU_CACHE=folder):
+            for crank, coupler, rocker, base, angle in sizes:
+                m = mm.fourbar(crank, coupler, rocker, base, angle, "0.5 + 2*pi*time")
+                s = motion_run.solve(m, 1.0, 180, 1e-10, adjustable=True)
+                x, z = mm.circle_point(crank, coupler, rocker, base, angle + 0.5 + 2 * np.pi * s.time)
+                path = s.point(3, m.joints[2].point_a)
+                self.assertLess(np.abs(path[:, 0] - x).max() + np.abs(path[:, 2] - z).max(), 1e-7)
+                fresh = motion_run.solve(mm.fourbar(crank, coupler, rocker, base, angle, "0.5 + 2*pi*time"), 1.0, 180, 1e-10)
+                self.assertLess(np.abs(s.drive(0) - fresh.drive(0)).max(), 1e-5 * np.abs(fresh.drive(0)).max())
+            made = [p for p in Path(folder).iterdir() if not p.name.startswith("new-")]
+        self.assertEqual(len(made), 1 + len(sizes))          # one for the adjustable model, one for each fixed one
+
     def test_a_changed_length_needs_no_new_compilation(self):
         first, second = mm.two_link_arm(), mm.two_link_arm(l1=0.5, m2=2.5)
         a, b = (motion_modelica.generate(m, adjustable=True) for m in (first, second))

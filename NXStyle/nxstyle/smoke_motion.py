@@ -2,6 +2,7 @@
 """Self-test of the Motion application, called from smoke.py: the ribbon, the examples, the mechanism read from
 the assembly, a refusal, and the Modelica model; where JModelica is installed, also what it compiles."""
 
+import math
 import os
 import time
 
@@ -414,6 +415,113 @@ def tolerance_clear(smoke):
         table.setCurrentCell(0, 0)
         shot(smoke, "21_motion_clearance.png")
         panel().reject()
+
+
+def optimize(smoke):
+    """The Optimization tab on the solved linkage: the shortest crank that still swings the rocker 50 degrees."""
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    doc = App.getDocument(smoke.motion_docs[-1])
+    App.setActiveDocument(doc.Name)
+    doc.getObject("Lengths").set("crank", "=60 mm")
+    doc.recompute()
+    doc.getObject("Assembly").solve()
+    Gui.Selection.clearSelection()
+    made = []
+    click(smoke, "NXStyle_DesignVariable", "Optimization")
+    w = field("Parameter")
+    w.setCurrentIndex(w.findData("Lengths.crank"))
+    made += [field("Lower").value() == 30.0, field("Upper").value() == 90.0, field("Lower").suffix() == " mm"]
+    field("Lower").setValue(40)
+    field("Upper").setValue(80)
+    shot(smoke, "22_variable.png")
+    made.append(ok())
+    click(smoke, "NXStyle_DesignGoal", "Optimization")
+    made += [field("Quantity").currentText() == "Mass", not field("Limit").isVisible(), ok()]
+    click(smoke, "NXStyle_DesignGoal", "Optimization")
+    field("Aim").setCurrentText("At Least")
+    field("Quantity").setCurrentText("Motion Result")
+    w = field("Result")
+    w.setCurrentIndex(w.findData("D angle"))
+    field("Measure").setCurrentText("Range")
+    field("Limit").setValue(50)
+    made += [field("Limit").suffix() == " deg", ok()]
+    smoke.check("a variable and two goals through their dialogs", all(made), made)
+    click(smoke, "NXStyle_Optimize", "Optimization")
+    text = field("optimizeSummary", QtWidgets.QLabel).text()
+    shot(smoke, "23_optimize.png")
+    smoke.check("Optimize says what it will do", "Lengths.crank: 40 to 80 mm, now 60" in text
+                and "At Least 50 deg: D angle, range" in text, text)
+    smoke.motion_before_cells = doc.getObject("Lengths").getContents("B2")
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    ok()
+
+
+def optimize_found(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    doc, dialog = App.getDocument(smoke.motion_docs[-1]), panel() if Gui.Control.activeDialog() else None
+    result = getattr(dialog, "result", None)
+    if not hasattr(result, "best"):
+        smoke.check("the shortest crank for a swing of 50 degrees", False, information())
+        return
+
+    def swing(a, b=180.0, c=150.0, r=120.0):
+        ends = [math.acos((b * b + r * r - x * x) / (2 * b * r)) for x in (c + a, c - a)]
+        return math.degrees(ends[0] - ends[1])
+    low, high = 40.0, 60.0
+    for _ in range(50):
+        middle = (low + high) / 2
+        low, high = (middle, high) if swing(middle) < 50 else (low, middle)
+    shot(smoke, "24_best_design.png")
+    crank = result.best.x[0]
+    smoke.check("the shortest crank for a swing of 50 degrees, as from the linkage's triangles", abs(crank - low) < 0.02
+                and doc.getObject("Lengths").getContents("B2") == smoke.motion_before_cells, (crank, low, len(result.history)))
+    ok()
+    now = float(doc.getObject("Lengths").get("crank"))
+    smoke.check("OK takes the best design over", abs(now - crank) < 1e-9, now)
+    doc.undo()
+    doc.recompute()
+    smoke.check("and Undo brings the old one back", doc.getObject("Lengths").getContents("B2") == smoke.motion_before_cells,
+                doc.getObject("Lengths").getContents("B2"))
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    click(smoke, "NXStyle_MotionSolve")
+
+
+def optimize_swept(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    if Gui.Control.activeDialog():
+        panel().reject()
+    doc = App.getDocument(smoke.motion_docs[-1])
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, "Crank")
+    click(smoke, "NXStyle_SweptVolume", "Optimization")
+    field("sweptPositions").setValue(8)
+    field("sweptClaim").setChecked(True)
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    ok()
+
+
+def optimize_claims(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    from . import claims
+    doc = App.getDocument(smoke.motion_docs[-1])
+    swept, found = doc.getObject("SweptVolume"), claims.claims(doc)
+    full = math.pi * (70 ** 2 - 4 ** 2) * 8                  # the disc that the crank's end reaches
+    smoke.check("the crank's swept volume, reserved as a Volume Claim", swept is not None and len(found) == 1
+                and 0.4 * full < swept.Shape.Volume < full and found[0].Members == [doc.getObject("Crank")], information()[:600])
+    shot(smoke, "25_swept_volume.png")
+    done = []
+    from . import background, optimize_ui
+    optimize_ui.claims_over_motion(done.append)
+    end = time.monotonic() + 120
+    while background.busy() and time.monotonic() < end:
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.02)
+    smoke.check("the other bars stay out of it during the whole motion", bool(done) and not any(c.violated for c in done[0]),
+                information()[:900])
 
 
 def end(smoke):

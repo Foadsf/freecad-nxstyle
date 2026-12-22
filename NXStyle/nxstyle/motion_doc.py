@@ -20,7 +20,7 @@ ALONG = ["Automatic", "Rotation", "Translation"]
 
 class Field:
     """A property of an element and how its dialog shows it. ``unit``: a text, or a pair for turning and
-    sliding joints. ``when``: (other field, values) for which it has a meaning."""
+    sliding joints, or "@..." for what the dialog finds out. ``when``: (other field, values) for which it has a meaning."""
 
     def __init__(self, name, label, kind, default=None, unit="", when=None, choices=None, tip=""):
         self.name, self.label, self.kind, self.default = name, label, kind, default
@@ -28,8 +28,8 @@ class Field:
 
 
 TYPES = {"number": "App::PropertyFloat", "text": "App::PropertyString", "choice": "App::PropertyEnumeration",
-         "yes": "App::PropertyBool", "vector": "App::PropertyVector", "part": "App::PropertyLinkGlobal",
-         "joint": "App::PropertyLinkGlobal"}
+         "any part": "App::PropertyLinkGlobal", "yes": "App::PropertyBool", "vector": "App::PropertyVector", "part": "App::PropertyLinkGlobal",
+         "joint": "App::PropertyLinkGlobal", "parameter": "App::PropertyString", "result": "App::PropertyString"}
 SPEED, ACCELERATION = ("deg/s", "mm/s"), ("deg/s²", "mm/s²")
 FORMULA_TIP = ("A formula of time (s), such as 30*sin(2*pi*time), 90*time^2 or step(time, 0, 0, 1, 90): sin, cos, tan, "
                "asin, acos, atan, exp, log, sqrt, abs, pi, step and step5 (time, start, value, end, value)")
@@ -149,11 +149,30 @@ ELEMENTS = {
               tip="Over the Motion looks for the worst position of the solved motion"),
         Field("UsePMI", "Use the parts' PMI", "yes", True, tip="Distances, positions, orientations and sizes at the joints"),
         Field("Samples", "Simulated assemblies", "number", 100000.0)]),
+    "DesignVariable": ("Variable", "A dimension or setting that Optimize may change", [
+        Field("Parameter", "Parameter", "parameter", "", tip="A spreadsheet's alias, a sketch's named dimension, a feature's "
+              "length or angle, or a number of the Solution's drivers, springs and loads. Type to search"),
+        Field("Lower", "Lower limit", "number", 0.0, "@parameter"),
+        Field("Upper", "Upper limit", "number", 0.0, "@parameter"),
+        Field("Step", "Multiples of", "number", 0.0, "@parameter", tip="The sizes there are, such as 5 mm; 0: any")]),
+    "DesignGoal": ("Goal", "What Optimize aims at, or has to keep to", [
+        Field("Aim", "Goal", "choice", choices=["Minimize", "Maximize", "At Most", "At Least"],
+              tip="One goal is minimized or maximized; the others are limits"),
+        Field("Quantity", "Of", "choice", choices=["Mass", "Volume", "Space of the Motion", "Motion Result",
+                                                   "Clearance over Motion", "Volume Claims"],
+              tip="Space of the Motion: the box around all parts over the whole motion. Volume Claims: the room the parts "
+              "keep to where they may not be; negative: how deep they are in there"),
+        Field("Part", "Part", "any part", when=("Quantity", ("Mass", "Volume"))),
+        Field("Result", "Result", "result", "", when=("Quantity", ("Motion Result",))),
+        Field("Measure", "Its", "choice", choices=["Largest Size", "Largest", "Smallest", "Range", "Final", "RMS", "Mean"],
+              when=("Quantity", ("Motion Result",)), tip="Largest Size: whatever its sign; RMS: the root of the mean square"),
+        Field("Limit", "Limit", "number", 0.0, "@goal", ("Aim", ("At Most", "At Least")))]),
 }
 
 
 ROBOT = ("Robot", "RobotMove")
 ACCURACY = ("LengthTolerance", "JointTolerance", "Accuracy")
+OPTIMIZE = ("DesignVariable", "DesignGoal")
 
 
 def _prop(obj, kind, name, group, doc="", value=None):
@@ -177,7 +196,7 @@ class ElementFeature:
             if f.name in obj.PropertiesList:
                 continue
             unit = " or ".join(f.unit) if isinstance(f.unit, tuple) else f.unit
-            obj.addProperty(TYPES[f.kind], f.name, title, f.label + (f" ({unit})" if unit else ""))
+            obj.addProperty(TYPES[f.kind], f.name, title, f.label + (f" ({unit})" if unit and unit[0] != "@" else ""))
             if f.kind == "choice":
                 setattr(obj, f.name, f.choices)
             elif f.default is not None:
@@ -271,12 +290,24 @@ def create_element(sim, kind, label="", **values):
     for name, value in values.items():
         setattr(o, name, value)
     target = values.get("Joint") or values.get("Part")
-    o.Label = label or ELEMENTS[kind][0] + (f" {target.Label}" if target is not None else "")
+    o.Label = label or (own_title(values) if kind in OPTIMIZE else
+                        ELEMENTS[kind][0] + (f" {target.Label}" if target is not None else ""))
     if App.GuiUp:
         from . import motion_panels
         motion_panels.ElementView(o.ViewObject)
     sim.addObject(o)
     return o
+
+
+def own_title(values):
+    """What a Variable or a Goal is called: what it is about."""
+    if "Parameter" in values:
+        return f"Variable {values['Parameter']}"
+    what = values.get("Quantity", "Mass")
+    if what == "Motion Result":
+        return f"{values.get('Result', '')}, {values.get('Measure', 'Largest Size').lower()}"
+    part = values.get("Part")
+    return what + (f" of {part.Label}" if part is not None and what in ("Mass", "Volume") else "")
 
 
 # --------------------------------------------------------------------------
@@ -392,6 +423,9 @@ def validate(element, reading):
     if kind_of(element) in ACCURACY:
         from . import tolerance_fc
         return tolerance_fc.check(element, trial)
+    if kind_of(element) in OPTIMIZE:
+        from . import optimize_fc
+        return optimize_fc.check(element, trial)
     overrides([element])
     sim = simulation_of(element)
     together = kind_of(element) in ROBOT and sim is not None     # the moves depend on the tool and on each other

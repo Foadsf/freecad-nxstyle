@@ -211,6 +211,10 @@ def test_clearance():
     pairs, notes = motion_clearance.gather(reading)
     rows = motion_clearance.check(pairs, (s.Q, s.d))
     by = {frozenset((p.a.Label, p.b.Label)): p for p in rows}
+    apart = [p for p in rows if abs(motion_clearance.room(p)) > 1e-3]
+    least = motion_clearance.closest([(p.a, p.b) for p in apart], (s.Q, s.d))
+    check(motion_clearance.room(least) == min(map(motion_clearance.room, apart)), "the closest pair without measuring the others "
+          "in full", f"{least.a.Label}, {least.b.Label}: {motion_clearance.room(least):.6f} mm")
     p = by[frozenset(("Crank", "Near"))]
     check(abs(p.distance - (85 - 70 - 3)) < 1e-6 and abs(s.time[p.at] * 360 - 140) < 1e-6 and p.kind is None,
           "the crank passes a post at the distance between the circles", f"{p.distance:.6f} mm at {s.time[p.at]:.4f} s")

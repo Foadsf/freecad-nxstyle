@@ -84,19 +84,45 @@ def gather(reading, cset=None):
     return out, notes
 
 
-def examine(a, b, poses, zone, cancelled=lambda: False):
-    """The Pair over ``poses``: [(rotation matrices (n, 3, 3), displacements (n, 3) in m)]."""
-    from . import clearance
-    out = Pair(a, b, zone)
+def boxes_apart(a, b, poses):
+    """b seen from a at every position: (rotations, displacements in mm, its box's corners, the distance between the two
+    boxes, which is never more than the true one, and whether the boxes share a face at most, so that the parts cannot
+    overlap)."""
     Q, d = poses
-    n = len(Q)
-    # b seen from a: a point x of b (design pose) is at R x + t in a's frame
+    # a point x of b (design pose) is at R x + t in a's frame
     R = np.swapaxes(Q[:, a.link], 1, 2) @ Q[:, b.link]
     t = np.einsum("kji,kj->ki", Q[:, a.link], d[:, b.link] - d[:, a.link]) * 1000
     corners = np.einsum("kij,cj->kci", R, b.corners) + t[:, None]
     low, high = corners.min(1), corners.max(1)
     gap = np.maximum(np.maximum(low - a.corners.max(0), a.corners.min(0) - high), 0)
-    boxes = np.linalg.norm(gap, axis=1)                      # never more than the true distance
+    shared = np.minimum(high, a.corners.max(0)) - np.maximum(low, a.corners.min(0))
+    return R, t, corners, np.linalg.norm(gap, axis=1), shared.min(1) <= 1e-7
+
+
+def room(pair):
+    """How far the two stay apart, mm; negative: how deep one is in the other."""
+    return -pair.penetration if pair.volume else pair.distance
+
+
+def closest(pairs, poses, cancelled=lambda: False):
+    """The Pair [(Body, Body)] with the least room. Of the others it is only known that they have more."""
+    best = None
+    for a, b in sorted(pairs, key=lambda p: boxes_apart(*p, poses)[3].min()):
+        if cancelled():
+            break
+        found = examine(a, b, poses, 0.0, cancelled, math.inf if best is None else max(room(best), 0.0))
+        if best is None or room(found) < room(best):
+            best = found
+    return best
+
+
+def examine(a, b, poses, zone, cancelled=lambda: False, below=math.inf):
+    """The Pair over ``poses``: [(rotation matrices (n, 3, 3), displacements (n, 3) in m)]. With ``below``, the smallest
+    distance is only looked for as far as it is less than that."""
+    from . import clearance
+    out = Pair(a, b, zone)
+    n = len(poses[0])
+    R, t, corners, boxes, flat = boxes_apart(a, b, poses)
     before = b.shape.Placement
     moved = b.shape.copy()
     known = {}
@@ -110,7 +136,7 @@ def examine(a, b, poses, zone, cancelled=lambda: False):
         contained = distance > cc.DISTANCE_TOL and (
             a.shape.isInside(App.Vector(*(R[k] @ b.inside + t[k])), 1e-6, False)
             or b.shape.isInside(App.Vector(*(R[k].T @ (a.inside - t[k]))), 1e-6, False))
-        if contained or distance <= cc.DISTANCE_TOL:
+        if contained or distance <= cc.DISTANCE_TOL and not flat[k]:
             common = a.shape.common(moved)
             volume = common.Volume if not common.isNull() else 0.0
             if volume > cc.VOLUME_TOL:
@@ -132,13 +158,13 @@ def examine(a, b, poses, zone, cancelled=lambda: False):
     while k < n:
         if cancelled():
             return out
-        floor = max(out.distance, zone)
-        if boxes[k] > floor:
-            k += 1
+        floor = max(min(out.distance, below), zone)
+        if boxes[k] > floor or flat[k] and out.kind and rank(out.kind) <= rank("touching"):
+            k += 1                                           # too far, or cannot get worse than touching
             continue
         distance = note(k)
         step = np.linalg.norm(corners[k + 1:] - corners[k], axis=2).max(1)
-        reach = np.nonzero(step >= distance - max(out.distance, zone) - 1e-9)[0]
+        reach = np.nonzero(step >= distance - max(min(out.distance, below), zone) - 1e-9)[0]
         k = k + 1 + int(reach[0]) if len(reach) else n
     here = Pair(a, b, zone)
     distance = clearance.analyse_pair(a, b, a.shape, b.shape, zone)

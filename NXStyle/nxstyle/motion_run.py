@@ -266,6 +266,14 @@ def solve(mechanism, stop, steps, tolerance=1e-8, installation=None, name="", ca
     return solution.check() if check else solution
 
 
+def quantities(model):
+    """[(title, unit)] of the results that a solution of ``model`` will have."""
+    from collections import defaultdict
+    with np.errstate(all="ignore"):
+        empty = Solution(model, np.array([0.0, 1.0]), defaultdict(lambda: np.zeros(2)))
+        return [(title, unit) for title, unit, _values in empty.table()[1:]]
+
+
 def program(model, installation, cancelled=lambda: False, text=None):
     """(the compiled FMU, the parameters to set) for ``model``. Models that differ only in numbers that are parameters
     (masses, loads' constants, a path's points) share one, so only the first is compiled."""
