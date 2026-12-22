@@ -213,7 +213,14 @@ class AssemblyNavigator(QtWidgets.QWidget):
         lay.addWidget(self.status)
         self.split = QtWidgets.QSplitter(Qt.Vertical, self)
         self.split.setChildrenCollapsible(False)
-        lay.addWidget(self.split, 1)
+        # The trees and panels scroll in a short window: their minimum height would otherwise be the whole
+        # window's, so the ribbon could neither fit nor minimise at 1366x768.
+        scroll = QtWidgets.QScrollArea(self)
+        scroll.setObjectName("nxAsmScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        scroll.setWidget(self.split)
+        lay.addWidget(scroll, 1)
 
         self.comp_tree = QtWidgets.QTreeWidget(self)
         self.comp_tree.setObjectName("nxAssemblyTree")
