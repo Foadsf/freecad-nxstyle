@@ -86,6 +86,7 @@
 * xref:tutorials/ba.adoc[BA: PMI on the Impeller]
 * xref:tutorials/bb.adoc[BB: Hex Bolt Drawing]
 * xref:tutorials/bc.adoc[BC: Release to manufacturing (Carbon)]
+* xref:tutorials/bd.adoc[BD: Driving a linkage (Motion)]
 
 .Reference
 * xref:nx-to-freecad.adoc[NX commands and their FreeCAD equivalents]

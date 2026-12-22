@@ -168,6 +168,11 @@ class Loops(unittest.TestCase):
         d = -np.einsum("kij,kj->ki", s.Q[:, 3] @ m.joints[3].axes_a, s.reaction(3)[0])
         self.assertLess(np.abs(a + d - inertia)[:, [0, 2]].max(), 1e-9)
         self.assertEqual(len(s.not_determined()), 4)
+        # the rates of the joint that closes the loop, against the differences of its angle
+        for order, of in (("_v", ""), ("_a", "_v")):
+            for make, joint, row in ((s, 3, "rz"), (solved("slider crank", mm.slider_crank, 0.4, 400, 1e-10), 3, "tz")):
+                rate, slope = make.coordinate(joint, row, order), np.gradient(make.coordinate(joint, row, of), make.time)
+                self.assertLess(np.abs(rate - slope)[2:-2].max(), 2e-3 * np.abs(rate).max())
 
     def test_sides_of_a_joint_do_not_matter(self):
         s, t = solved("fourbar", mm.fourbar, 1.0, 360, 1e-10), solved("swapped", lambda: mm.fourbar(swap=True), 1.0, 360,

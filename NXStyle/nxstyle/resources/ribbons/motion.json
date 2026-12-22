@@ -2,11 +2,14 @@
   "_comment": "Motion (NX Motion): the active assembly as a mechanism of rigid bodies, compiled by JModelica (motion_ui.py). The joints are FreeCAD's assembly joints under NX Motion's names; what cannot be converted is refused by name.",
   "title": "Motion",
   "workbench": "AssemblyWorkbench",
-  "essential": ["NXStyle_MotionMechanism", "NXStyle_MotionExportModelica"],
+  "essential": ["NXStyle_MotionSolution", "NXStyle_MotionDriver", "NXStyle_MotionSolve", "NXStyle_MotionAnimation",
+                "NXStyle_MotionGraph"],
   "tabs": [
     {"name": "Home", "groups": [
       {"name": "Mechanism", "items": [
-        {"cmd": "NXStyle_MotionMechanism", "label": "Mechanism Check", "size": "large"},
+        {"cmd": "NXStyle_MotionSolution", "label": "Solution", "size": "large"},
+        {"cmd": "NXStyle_MotionMechanism", "label": "Mechanism Check"},
+        {"cmd": "NXStyle_MotionLink", "label": "Link"},
         {"cmd": "Assembly_ToggleGrounded", "label": "Fix"},
         {"cmd": "Std_SetMaterial", "label": "Assign Material"},
         {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"}
@@ -18,10 +21,24 @@
         {"cmd": "Assembly_CreateJointBall", "label": "Spherical"},
         {"cmd": "Assembly_CreateJointDistance", "label": "Planar"},
         {"cmd": "Assembly_CreateJointParallel", "label": "Parallel"},
-        {"cmd": "Assembly_CreateJointFixed", "label": "Fixed"}
+        {"cmd": "Assembly_CreateJointFixed", "label": "Fixed"},
+        {"cmd": "NXStyle_MotionDriver", "label": "Driver", "size": "large"},
+        {"cmd": "NXStyle_MotionJoint", "label": "Joint Properties"}
+      ]},
+      {"name": "Loads", "items": [
+        {"cmd": "NXStyle_MotionForce", "label": "Force"},
+        {"cmd": "NXStyle_MotionTorque", "label": "Torque"},
+        {"cmd": "NXStyle_MotionSpring", "label": "Spring and Damper"}
+      ]},
+      {"name": "Analysis", "items": [
+        {"cmd": "NXStyle_MotionSolve", "label": "Solve", "size": "large"},
+        {"cmd": "NXStyle_MotionAnimation", "label": "Animation", "size": "large"},
+        {"cmd": "NXStyle_MotionGraph", "label": "Graph", "size": "large"},
+        {"cmd": "NXStyle_MotionExportCsv", "label": "Export Results"},
+        {"cmd": "NXStyle_MotionRestore", "label": "Restore Design Position"}
       ]},
       {"name": "Modelica", "items": [
-        {"cmd": "NXStyle_MotionExportModelica", "label": "Export Modelica Model", "size": "large"},
+        {"cmd": "NXStyle_MotionExportModelica", "label": "Export Modelica Model"},
         {"cmd": "NXStyle_MotionExportFmu", "label": "Export FMU"},
         {"cmd": "NXStyle_MotionSetup", "label": "Install JModelica"}
       ]},
