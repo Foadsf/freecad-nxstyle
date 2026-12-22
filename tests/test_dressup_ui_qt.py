@@ -248,6 +248,16 @@ class CollectorRefusals(Harness):
         self.assertFalse(panel.accept())
         panel.reject()
 
+    def test_refused_preselection_is_deselected(self):
+        removed = []
+        self.Gui.Selection.removeSelection = lambda obj, sub: removed.append((obj.Name, sub))
+        self.preselect(("Pad", "Edge1"), ("Pad", "Face1"))
+        panel = self.open_panel("blend")
+        self.assertEqual(removed, [("Pad", "Face1")])          # the edge it took stays selected
+        self.assertEqual(len(panel.picks["edges"]), 1)
+        self.assertIn("takes an edge", panel.refused["edges"])
+        panel.reject()
+
     def test_pick_outside_a_body_refused_with_reason(self):
         box = FakeObject("Box", "Part::Box", self.doc, None)
         self.doc.objects["Box"] = box
