@@ -1941,10 +1941,12 @@ class Controller:
             Gui.getDocument(s.doc.Name).setEdit(f, 0)
             QtCore.QTimer.singleShot(0, self._attach)
 
-    def _restart(self, mode, plan):
+    def _restart(self, mode, plan, sync=True):
+        """sync: False when the caller has already read FreeCAD's panel and then set a new value: reading it
+        again would put the old feature's value back."""
         s = self.session
         f = s.feature()
-        if f is not None:
+        if f is not None and sync:
             s.adapter.sync(s, f)                 # the box's limits/draft follow the panel into the rebuild
         s.carried = s.adapter.carry(f) if f is not None else {}
         s.swapping = True
@@ -1960,6 +1962,9 @@ class Controller:
         s = self.session
         if s is None or s.stage != "parameterize" or s.swapping or s.edit or vector == "other":
             return False
+        f = s.feature()
+        if f is not None:
+            s.adapter.sync(s, f)                 # what FreeCAD's panel changed, before the box's new value
         axis = {"vector": vector or s.axis["vector"], "point": tuple(point) if point is not None else s.axis["point"]}
         if axis == s.axis:
             return False
@@ -1971,7 +1976,7 @@ class Controller:
             return False
         s.axis, s.axis_error, s.axis_pick = axis, None, False
         self.log(f"axis: {axis}")
-        self._restart(s.mode, self._plan(s, s.mode))
+        self._restart(s.mode, self._plan(s, s.mode), sync=False)
         return True
 
     def change_limits(self, start, end):
