@@ -2829,7 +2829,7 @@ class Smoke:
                 texts.append(clearance.last.get("text", "did not run"))
             Gui.getMainWindow().findChild(QtWidgets.QDialog, "NXInformation").close()
             self.check("Simple Interference on an assembly measures a part inside it where it was just moved, before "
-                       "any recompute", "hard interference, volume 125.00" in texts[0] and
+                       "any recompute", "containment interference, volume 125.00" in texts[0] and
                        "no interference (distance 30.000 mm)" in texts[1], texts)
         finally:
             Gui.Selection.clearSelection()
