@@ -345,6 +345,44 @@ class Harness(unittest.TestCase):
         self.assertTrue(self.panel.apply())
         self.assertNotIn("flag", self.doc.sheet.aliases.values())
 
+    def break_pad_like_the_host(self):
+        """FreeCAD marks a feature Invalid when its binding names nothing or gives 0."""
+        plain = self.doc.recompute
+
+        def recompute():
+            plain()
+            cell = self.doc.sheet.getCellFromAlias("width")
+            value = self.doc.sheet.get(cell) if cell else None
+            ok = isinstance(value, Q) and value.Value != 0
+            self.doc.pad.State = ["Up-to-date"] if ok else ["Invalid"]
+            return 1
+
+        self.doc.recompute = recompute
+        self.doc.pad.getStatusString = lambda: "the pad failed"
+
+    def test_deleting_a_driving_expression_is_refused_with_the_feature_named(self):
+        self.break_pad_like_the_host()
+        self.panel.table.setCurrentCell(0, 0)
+        self.assertTrue(self.panel.delete_selected())
+        self.panel._validate()
+        self.assertIn("Pad: the pad failed", self.panel.error or "")
+        self.assertFalse(self.panel.apply())
+        self.assertIn("width", self.doc.sheet.aliases.values())
+        self.assertEqual(self.doc.transactions[-1][0], "abort")
+
+    def test_value_that_breaks_the_model_is_not_committed(self):
+        self.break_pad_like_the_host()
+        self.set_cell(0, 1, "0 mm")
+        self.assertIn("Pad: the pad failed", self.panel.error or "")
+        self.assertFalse(self.panel.apply())
+        self.assertEqual(self.doc.sheet.getContents("B2"), "=40 mm")
+
+    def test_feature_already_failed_does_not_block_other_edits(self):
+        self.doc.pad.State = ["Invalid"]
+        self.set_cell(1, 1, "0")
+        self.assertIsNone(self.panel.error)
+        self.assertTrue(self.panel.apply())
+
     def test_circular_definition_refused_before_apply(self):
         self.panel.new_expression("loop", "loop + 1 mm")
         self.panel._validate()

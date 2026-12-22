@@ -179,6 +179,30 @@ def _staged_errors(sheet, staged):
     return errors
 
 
+def _failed_objects(doc, sheet):
+    """{name: (label, host status)} of objects the host has marked as failed.
+
+    The sheet is left out: its cells are reported one by one by _staged_errors.
+    """
+    failed = {}
+    for obj in doc.Objects:
+        if obj.Name == sheet.Name:
+            continue
+        state = getattr(obj, "State", []) or []
+        if "Invalid" in state or "Error" in state:
+            try:
+                why = obj.getStatusString()
+            except Exception:
+                why = ""
+            failed[obj.Name] = (obj.Label, why or "the feature failed to update")
+    return failed
+
+
+def _new_failures(doc, sheet, before):
+    """[(label, host status)] for objects that failed only since ``before``."""
+    return [row for name, row in _failed_objects(doc, sheet).items() if name not in before]
+
+
 def _interpart_problems(doc, staged):
     problems = []
     by_label = {}
@@ -210,11 +234,12 @@ def trial(doc, sheet, staged):
     if problems or App.getActiveTransaction() is not None:
         return problems, {}
     current = read_rows(sheet)
+    failed = _failed_objects(doc, sheet)
     doc.openTransaction("Expressions (check)")
     try:
         _apply_plan(sheet, current, staged)
         doc.recompute()
-        errors = _staged_errors(sheet, staged)
+        errors = _staged_errors(sheet, staged) + _new_failures(doc, sheet, failed)
         values = {r["name"]: (r["value"], r["unit"]) for r in read_rows(sheet)}
     except Exception as e:
         errors, values = [("", str(e))], {}
@@ -245,11 +270,12 @@ def apply_rows(doc, sheet, staged, transaction="Expressions"):
     if problems:
         return False, problems
     current = read_rows(sheet)
+    failed = _failed_objects(doc, sheet)
     doc.openTransaction(transaction)
     try:
         _apply_plan(sheet, current, staged)
         doc.recompute()
-        errors = _staged_errors(sheet, staged)
+        errors = _staged_errors(sheet, staged) + _new_failures(doc, sheet, failed)
     except Exception as e:
         doc.abortTransaction()
         doc.recompute()
