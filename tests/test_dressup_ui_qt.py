@@ -5,7 +5,7 @@ host is mocked.
 Tranche 2 slice A of the NX parity programme. These tests fail on the base tree
 (dressup_ui did not exist there). They cover dialog construction per command,
 collector refusals with reasons, validation blocking OK, Apply/Cancel transaction
-semantics, the variable-radius and Join/Mode honesty rules, and the Edit Parameters
+semantics, the no-variable-radius and Join/Mode honesty rules, and the Edit Parameters
 round-trip against stand-in PartDesign dressup features.
 """
 import importlib
@@ -312,18 +312,14 @@ class BlendSession(Harness):
         self.assertEqual(panel.committed, [])
         self.assertEqual(self.feature_ui.HISTORY[-1]["outcome"], "cancelled")
 
-    def test_variable_radius_named_unsupported_not_faked(self):
+    def test_variable_radius_has_no_control_and_is_listed_as_not_offered(self):
         self.preselect(("Pad", "Edge1"))
         panel = self.open_panel("blend")
-        panel.radius_type.setCurrentIndex(panel.radius_type.findData("variable"))
-        panel.start_radius.set_value_mm(5.0)
-        panel.end_radius.set_value_mm(2.0)
-        panel._changed()
-        self.assertFalse(panel.variable_note.isHidden())
-        self.assertIn("Variable radius", panel.dialog.status.text())
-        self.assertTrue(panel.start_radius.isEnabled())   # it is the applied constant
-        self.assertTrue(panel.accept())               # warning, not a silent dead control
-        self.assertEqual(self.body.made[0].Radius, 5.0)
+        for name in ("nxBlendRadiusType", "nxBlendStartRadius", "nxBlendEndRadius"):
+            self.assertIsNone(panel.form.findChild(QtWidgets.QWidget, name), name)
+        note = panel.form.findChild(QtWidgets.QLabel, "nxNotOffered")
+        self.assertIn("Variable radius", note.text())
+        panel.reject()
 
 
 class ChamferDraftShell(Harness):
