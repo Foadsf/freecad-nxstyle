@@ -167,6 +167,8 @@ class PMIFeature:
                   "Movable datum target: the simulator adjusts to the part", False)
             _prop(obj, "App::PropertyVector", "TargetLocation", t,
                   "Where the target seats on the model (mm); zero: the attachment point")
+            _prop(obj, "App::PropertyBool", "TargetLocated", t,
+                  "TargetLocation is set, even at the model origin", False)
         elif k == "Surface Texture":
             t = "Surface Texture"
             _prop(obj, "App::PropertyEnumeration", "Parameter", t, "Surface parameter")
@@ -236,7 +238,8 @@ def evaluate(obj):
     except Exception as e:
         return f"its face cannot be found ({e})"
     obj.Anchor = refs.anchor(shapes[0])
-    if obj.PMIType == "Datum Target" and App.Vector(obj.TargetLocation).Length > 1e-9:
+    if obj.PMIType == "Datum Target" and (getattr(obj, "TargetLocated", False)
+                                          or App.Vector(obj.TargetLocation).Length > 1e-9):
         obj.Anchor = App.Vector(obj.TargetLocation)
     obj.FeatureType = classify(shapes)
     if obj.PMIType == "Dimension":
@@ -1203,7 +1206,8 @@ class DimensionPanel(_Panel):
         self.layout.addRow(note)
         self.uncertainty_row()
         self.shapes = shapes
-        self.type.currentIndexChanged.connect(lambda *_: self.nominal.setText(self.measure(shapes)))
+        for combo in (self.type, self.axis):
+            combo.currentIndexChanged.connect(lambda *_: self.nominal.setText(self.measure(shapes)))
         self.fit.textChanged.connect(self.show_fit)
 
     def show_fit(self, *_):
@@ -1510,13 +1514,77 @@ class DatumTargetPanel(_Panel):
                               ("Area size (Ø / width)", self.size), ("Rectangle length", self.length)):
             self.layout.addRow(label, widget)
         self.layout.addRow(self.movable)
+        self.location = []
+        at = _target_start(self.picks)
+        for axis, value in zip("XYZ", at or (0.0, 0.0, 0.0)):
+            spin = QtWidgets.QDoubleSpinBox()
+            spin.setObjectName(f"target{axis}")
+            spin.setRange(-1e6, 1e6)
+            spin.setDecimals(3)
+            spin.setSuffix(" mm")
+            spin.setValue(value)
+            self.location.append(spin)
+            self.layout.addRow(f"Location {axis}", spin)
+        hint = QtWidgets.QLabel("Where the target seats, in model coordinates. It starts at the point you "
+                                "clicked to select the face: click where the target goes, or type it.")
+        hint.setWordWrap(True)
+        self.layout.addRow(hint)
         self.uncertainty_row()
 
     def values(self):
-        return {"Letter": self.letter.text().strip().upper() or "A", "TargetNumber": self.number.value(),
-                "TargetType": self.target_type.currentText(), "TargetShape": self.shape.currentText(),
-                "TargetSize": self.size.value(), "TargetLength": self.length.value(),
-                "Movable": self.movable.isChecked()}
+        values = {"Letter": self.letter.text().strip().upper() or "A", "TargetNumber": self.number.value(),
+                  "TargetType": self.target_type.currentText(), "TargetShape": self.shape.currentText(),
+                  "TargetSize": self.size.value(), "TargetLength": self.length.value(),
+                  "Movable": self.movable.isChecked()}
+        if self.picks:
+            values["TargetLocation"] = App.Vector(*[s.value() for s in self.location])
+            values["TargetLocated"] = True
+        return values
+
+    def accept(self):
+        if self.picks:
+            values = self.values()
+            problem = target_problem(App.ActiveDocument, self.picks, values["Letter"],
+                                     values["TargetLocation"])
+            if problem:
+                QtWidgets.QMessageBox.information(self.form, self.title, problem)
+                return False
+        return super().accept()
+
+
+def _target_start(picks):
+    """(x, y, z) a new datum target starts at: the point clicked on the face, else its attachment point."""
+    if not picks:
+        return None
+    try:
+        for sel in Gui.Selection.getSelectionEx("", 0):
+            if sel.PickedPoints:
+                p = sel.PickedPoints[0]
+                return p.x, p.y, p.z
+    except Exception:
+        pass
+    try:
+        p = refs.anchor(refs.resolve(*picks[0]))
+        return p.x, p.y, p.z
+    except Exception:
+        return None
+
+
+def target_problem(doc, picks, letter, point):
+    """Why a datum target of this letter cannot seat at point, or None."""
+    import Part
+    try:
+        shape = refs.resolve(*picks[0])
+        gap = shape.distToShape(Part.Vertex(point))[0]
+    except Exception as e:
+        return f"The selected face cannot be measured ({e})."
+    if gap > 0.01:
+        return f"The location is {gap:.3f} mm off the selected face. Enter a point on the face."
+    for o in all_pmi(doc):
+        if o.PMIType == "Datum Target" and (o.Letter or "").strip().upper() == letter \
+                and (App.Vector(o.Anchor) - point).Length < 0.01:
+            return f"Datum target {letter}{o.TargetNumber} is already there. Move this one."
+    return None
 
 
 class SurfaceTexturePanel(_Panel):
@@ -1643,6 +1711,8 @@ class PlacementSession:
     def press(self, point):
         if self.done:
             return
+        if not self.dragging:
+            self._transaction("open")            # the whole drag is one undo step
         self.dragging = True
         place_label(self.obj, point)
 
@@ -1653,8 +1723,10 @@ class PlacementSession:
     def release(self, point=None):
         if self.done:
             return
-        if point is not None and self.dragging:
-            place_label(self.obj, point)
+        if self.dragging:
+            if point is not None:
+                place_label(self.obj, point)
+            self._transaction("commit")
         self.dragging = False
         self.done = True
         self._uninstall()
@@ -1665,11 +1737,22 @@ class PlacementSession:
         if self.done:
             return
         self.obj.LabelOffset = self.original
+        if self.dragging:
+            self._transaction("abort")
         self.dragging = False
         self.done = True
         self._uninstall()
         if placement.get("session") is self:
             placement["session"] = None
+
+    def _transaction(self, step):
+        doc = getattr(self.obj, "Document", None)
+        if doc is None:
+            return
+        if step == "open":
+            doc.openTransaction("Move PMI Label")
+        else:
+            getattr(doc, step + "Transaction")()
 
     # Coin wiring (GUI only)
     def install(self):
@@ -1767,8 +1850,12 @@ def datum_targets(doc, letter):
         picks = [(p, s) for p, subs in o.References for s in (subs or [""])]
         try:
             shape = refs.resolve(*picks[0])
-            normal = refs.plane_normal(shape) if refs.surface_kind(shape) == "plane" else \
-                (App.Vector(o.Anchor) - refs.cylinder_axis(shape)[0]).normalize()
+            if refs.surface_kind(shape) == "plane":
+                normal = refs.plane_normal(shape)
+            else:                              # radial: the target may sit anywhere along the axis
+                c, d = refs.cylinder_axis(shape)
+                r = App.Vector(o.Anchor) - c
+                normal = (r - d * r.dot(d)).normalize()
         except Exception:
             continue
         targets.append((o.TargetType.lower(), tuple(o.Anchor), tuple(normal), bool(o.Movable)))

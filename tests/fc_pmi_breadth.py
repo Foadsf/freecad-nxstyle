@@ -84,6 +84,28 @@ def main():
         pmi_ui.create("Datum Target", [(plate, bottom)], doc, Letter="A", TargetNumber=n,
                       TargetType=kind, TargetSize=size, Movable=(n == 3),
                       TargetLocation=App.Vector(x, y, 0))
+    picks = [(plate, bottom)]
+    check(pmi_ui.target_problem(doc, picks, "A", App.Vector(30, 30, 0)) is None,
+          "a free point on the face takes a datum target")
+    check("already there" in str(pmi_ui.target_problem(doc, picks, "A", App.Vector(50, 10, 0))),
+          "two targets of one letter cannot share a point")
+    check("off the selected face" in str(pmi_ui.target_problem(doc, picks, "A", App.Vector(30, 30, 3))),
+          "a location off the face is refused")
+    at_origin = pmi_ui.create("Datum Target", picks, doc, Letter="B", TargetNumber=1,
+                              TargetLocation=App.Vector(0, 0, 0), TargetLocated=True)
+    check(at_origin.Anchor.Length < 1e-9, "a target located at the model origin stays there",
+          str(at_origin.Anchor))
+    doc.removeObject(at_origin.Name)
+    rod = doc.addObject("Part::Cylinder", "Rod")
+    rod.Radius, rod.Height = 4, 30
+    doc.recompute()
+    on_rod = pmi_ui.create("Datum Target", [(rod, "Face1")], doc, Letter="C", TargetNumber=1,
+                           TargetLocation=App.Vector(4, 0, 27), TargetLocated=True)
+    normal = pmi_ui.datum_targets(doc, "C")[1][0][2]
+    check(close(normal[0], 1.0) and close(normal[2], 0.0),
+          "a target near the end of a cylinder keeps a radial normal", str(normal))
+    doc.removeObject(on_rod.Name)
+    doc.removeObject(rod.Name)
     frames = pmi_ui.frames(doc)
     check(not frames, "no frames yet, no DRF rows", str(frames))
     pos = pmi_ui.create("Feature Control Frame", [(plate, bore)], doc, Characteristic="Position",
@@ -135,6 +157,15 @@ def main():
     session.release(App.Vector(-5, 0, 45))
     at = placed.Anchor + placed.LabelOffset
     check(close(at.x, -5.0) and close(at.z, 45.0), "drag-to-move after placement", f"{at}")
+    doc.UndoMode = 1
+    before = App.Vector(placed.LabelOffset)
+    session = pmi_ui.PlacementSession(placed)
+    session.press(App.Vector(-30, 0, 30))
+    session.release(App.Vector(-35, 0, 30))
+    moved = (placed.LabelOffset - before).Length > 1.0
+    doc.undo()
+    check(moved and (placed.LabelOffset - before).Length < 1e-9, "a label move is one undo step",
+          f"{before} / {placed.LabelOffset}")
 
     # ---------------------------------------------------------- save / load round trip
     path = os.path.join(OUT, "breadth.FCStd")

@@ -22,7 +22,7 @@ image::tutorial-T-03-pmi.png[The guide bush of tutorial T with its PMI: ISO fits
 | *Centerline* | The axis of the selected cylindrical face, drawn long dash, short dash a little past both ends of the cylinder. It follows the face when the model changes.
 | *Feature Control Frame* | A geometrical tolerance on the selected face: characteristic, Ø zone, tolerance, Ⓜ or Ⓛ, up to three datums with modifiers, datum translation, and the frame modifiers Ⓟ (with its projection height), Ⓕ, Ⓣ, CZ, SZ and the unequally disposed zone UZ with its offset. The same dialog as Drafting's. *Frame Style* makes it a two-row frame (below).
 | *Datum Feature Symbol* | A datum letter on the selected face.
-| *Datum Target* | A point, line or area datum target (A1, A2 …) on the selected face, fixed or movable, an area target with its size. Targets of one letter establish that datum: the inspection plan, the functional gauge (simulator pads) and the datum reference frame analysis use them.
+| *Datum Target* | A point, line or area datum target (A1, A2 …) on the selected face, fixed or movable, an area target with its size. The target seats where you clicked to select the face; the dialog's *Location* X, Y and Z change it, and two targets of one letter cannot share a point. Targets of one letter establish that datum: the inspection plan, the functional gauge (simulator pads) and the datum reference frame analysis use them.
 | *Surface Texture* | An ISO 1302 surface texture on the selected face: Ra or Rz with its limit, lay and process.
 | *Weld* | An ISO 2553 weld on the selected edge or face: type, size, length and pitch, contour, other side.
 | *Edge Condition* | An ISO 13715 edge condition: external or internal edge, chamfer/rounded/undercut/burr/sharp, size range.
