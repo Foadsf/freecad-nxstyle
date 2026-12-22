@@ -110,7 +110,11 @@ class FakeDoc:
         self.recomputes += 1
 
 
-@unittest.skipIf(QtCore is None, "PySide6 required for the UI bug-hunt tests")
+# the classes below name Qt types in their bodies, so without PySide6 the module cannot even be defined
+if QtCore is None:
+    raise unittest.SkipTest("PySide6 required for the UI bug-hunt tests")
+
+
 class Harness(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -448,11 +452,15 @@ class EscTests(Harness):
         anchor = QtWidgets.QWidget(self.mw)
         ctl.session = types.SimpleNamespace(stage="parameterize", swapping=False, filtered=[],
                                             anchor=anchor, box=None)
-        filt = ctl_mod._CancelFilter(ctl)
         finder = QtWidgets.QLineEdit(self.mw)
         finder.setObjectName("NXCommandFinder")
-        self.assertFalse(filt.eventFilter(finder, self.key()))
-        self.assertTrue(filt.eventFilter(anchor, self.key()))
+        # Esc queues the cancel on the event loop: run it here, or it fires in a later test's loop
+        with mock.patch.object(ctl, "cancel") as cancel:
+            filt = ctl_mod._CancelFilter(ctl)
+            self.assertFalse(filt.eventFilter(finder, self.key()))
+            self.assertTrue(filt.eventFilter(anchor, self.key()))
+            self.app.processEvents()
+        cancel.assert_called_once()
 
     def test_dialog_button_is_scoped_to_the_panel(self):
         prim = self.mods["primitive_ui"]
