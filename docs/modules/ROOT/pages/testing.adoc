@@ -195,6 +195,7 @@ On Windows both runs use a hidden desktop, so nothing appears on your screen; `-
 Every run is capped at 4 GB of memory (`--max-memory-gb`) inside a Windows job object.
 FreeCAD's allocations beyond the ceiling are refused and the run ends with exit code 4, so a runaway cannot take the machine down.
 Run one at a time.
+JModelica's C compiler counts towards the ceiling, so these runs compile one file at a time (`--env NXSTYLE_COMPILE_JOBS=4` for the usual four).
 
 [cols="1,3",options="header"]
 |===
