@@ -60,7 +60,7 @@ def main():
     painter.end()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.out.with_suffix(args.out.suffix + ".tmp")
-    if not image.save(str(tmp)):
+    if not image.save(str(tmp), "PNG"):     # the temporary name has no image suffix to go by
         raise OSError(f"Cannot save {args.out}")
     tmp.replace(args.out)
     print(f"Rendered {len(files)} icons at four sizes and disabled state ({font.family()}): {args.out}")
