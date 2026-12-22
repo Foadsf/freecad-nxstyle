@@ -205,6 +205,25 @@ class Running(Base):
         self.assertIn("make: ***", text)
 
 
+class Compiling(Base):
+    def options(self):
+        """The compiler options of the command that would run."""
+        seen = []
+        with mock.patch.object(jmodelica, "run", lambda command, *a, **k: seen.extend(command) or (1, "stopped")), \
+                self.assertRaises(jmodelica.JModelicaError):
+            jmodelica.compile_model("model M end M;", "M", jmodelica.discover())
+        return next(c for c in seen if c.startswith("-opt=")).removeprefix("-opt=").split(",")
+
+    def test_the_number_of_c_compilers_at_once(self):
+        fake_home(jmodelica.install_dir())
+        self.assertEqual(self.options(), list(jmodelica.OPTIONS))
+        os.environ["NXSTYLE_COMPILE_JOBS"] = "1"
+        self.assertEqual(self.options(), [*jmodelica.OPTIONS, "max_n_proc:1"])
+        for wrong in ("0", "-1", "many"):
+            os.environ["NXSTYLE_COMPILE_JOBS"] = wrong
+            self.assertEqual(self.options(), list(jmodelica.OPTIONS))
+
+
 class Fmu(Base):
     def test_an_fmu_cannot_write_outside(self):
         path = self.tmp / "bad.fmu"
