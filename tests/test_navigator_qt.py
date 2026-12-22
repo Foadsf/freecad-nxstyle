@@ -192,6 +192,64 @@ class Harness(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("only solid features", problem)
 
+    def test_rollback_bar_can_be_dragged_with_the_mouse(self):
+        tree = self.nav.tree
+        tree.resize(400, 300)
+        tree.show()
+        self.app.processEvents()
+        bar = next(tree.topLevelItem(0).child(i)
+                   for i in range(tree.topLevelItem(0).childCount())
+                   if tree.topLevelItem(0).child(i).data(0, QtCore.Qt.UserRole)
+                   .startswith("__rollback__"))
+        started = []
+
+        def start_drag(_actions):
+            started.append(tree.currentItem())
+            tree.setState(QtWidgets.QAbstractItemView.NoState)
+
+        tree.startDrag = start_drag
+        viewport = tree.viewport()
+        at = tree.visualItemRect(bar).center()
+
+        def send(kind, pos, button, buttons):
+            QtWidgets.QApplication.sendEvent(viewport, QtGui.QMouseEvent(
+                kind, QtCore.QPointF(pos), QtCore.QPointF(viewport.mapToGlobal(pos)),
+                button, buttons, QtCore.Qt.NoModifier))
+
+        send(QtCore.QEvent.MouseButtonPress, at, QtCore.Qt.LeftButton, QtCore.Qt.LeftButton)
+        # the timer refresh between press and move must not take the bar away
+        self.adapter.selected = ["Boss"]
+        self.nav.refresh()
+        for dy in (5, 20, 40):
+            send(QtCore.QEvent.MouseMove, at - QtCore.QPoint(0, dy), QtCore.Qt.NoButton,
+                 QtCore.Qt.LeftButton)
+        self.assertEqual(started, [bar])
+
+    def test_details_follow_a_changed_value_without_a_forced_refresh(self):
+        def value():
+            return next(self.nav.details.topLevelItem(i).text(1)
+                        for i in range(self.nav.details.topLevelItemCount())
+                        if self.nav.details.topLevelItem(i).text(0) == "Length")
+
+        self.select("Pad")
+        before = value()
+        self.pad.Length = 33.0
+        self.nav.refresh()
+        self.assertNotEqual(value(), before)
+        self.assertIn("33", value())
+
+    def test_disabled_reasons_show_as_menu_tooltips(self):
+        self.select("Boss")
+        seen = []
+        with mock.patch.object(self.ui, "exec_menu",
+                               lambda menu, _pos: seen.append(
+                                   (menu.toolTipsVisible(),
+                                    [a.toolTip() for a in menu.actions()]))):
+            self.nav._context_menu(QtCore.QPoint(-1, -1))
+        visible, tips = seen[0]
+        self.assertTrue(visible)
+        self.assertIn("already the current feature", tips)
+
     def test_suppress_and_rename(self):
         self.select("Boss")
         self.assertTrue(self.nav.toggle_suppress_selected())
