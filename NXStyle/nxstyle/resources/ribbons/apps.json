@@ -12,7 +12,8 @@
       {"id": "part", "title": "Basic Modeling (Part)", "workbench": "PartWorkbench", "ribbon": null}
     ]},
     {"name": "Simulation", "apps": [
-      {"id": "simulation", "title": "Pre/Post", "workbench": "FemWorkbench", "ribbon": "simulation.json", "guide": "fem", "size": "large"}
+      {"id": "simulation", "title": "Pre/Post", "workbench": "FemWorkbench", "ribbon": "simulation.json", "guide": "fem", "size": "large"},
+      {"id": "motion", "title": "Motion", "workbench": "AssemblyWorkbench", "ribbon": "motion.json", "size": "large"}
     ]},
     {"name": "Manufacturing", "apps": [
       {"id": "manufacturing", "title": "Manufacturing", "workbench": "CAMWorkbench", "ribbon": null, "size": "large"}
