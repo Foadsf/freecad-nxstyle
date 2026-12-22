@@ -489,10 +489,7 @@ class Shell(QtCore.QObject):
         return self.shell_store.role(name) if name else None
 
     def _effective_qat(self):
-        role = self._active_role()
-        if role and role.get("qat"):
-            return list(role["qat"])
-        return self.shell_store.qat
+        return self.shell_store.effective_qat
 
     def rebuild_qat(self):
         """The Quick Access Toolbar from the store (or the active role's own list)."""
@@ -524,7 +521,7 @@ class Shell(QtCore.QObject):
         menu.addAction("Customize Quick Access Toolbar…").triggered.connect(
             lambda _=False: self.open_customize("Quick Access"))
         menu.addAction("Reset Quick Access Toolbar").triggered.connect(
-            lambda _=False: (self.shell_store.reset("qat"), self.rebuild_qat()))
+            lambda _=False: (self.shell_store.reset_effective_qat(), self.rebuild_qat()))
         from .qt import exec_menu
         exec_menu(menu, pos)
 
@@ -532,7 +529,8 @@ class Shell(QtCore.QObject):
         self._qat_menu(pos, command)
 
     def _qat_remove(self, command):
-        self.shell_store.set_qat(customize_core.qat_remove(self.shell_store.qat, command))
+        self.shell_store.set_effective_qat(
+            customize_core.qat_remove(self.shell_store.effective_qat, command))
         self.rebuild_qat()
 
     def _ribbon_button_menu(self, button, pos):
@@ -561,7 +559,8 @@ class Shell(QtCore.QObject):
         exec_menu(menu, pos)
 
     def _qat_add(self, command):
-        self.shell_store.set_qat(customize_core.qat_add(self.shell_store.qat, command))
+        self.shell_store.set_effective_qat(
+            customize_core.qat_add(self.shell_store.effective_qat, command))
         self.rebuild_qat()
         self.mw.statusBar().showMessage(f"Added {command} to the Quick Access Toolbar", 2500)
 
@@ -643,6 +642,7 @@ class Shell(QtCore.QObject):
                        "shortcuts_changed": shortcuts_changed,
                        "role_applied": self.apply_role, "theme_changed": self.set_theme_mode,
                        "current_layout": self.current_layout},
+            theme_default=self.cfg.get("theme_mode", "light"),
             parent=self.mw)
         if tab:
             dlg.show_tab(tab)
@@ -990,7 +990,8 @@ class Shell(QtCore.QObject):
         # the NX layer; re-apply once it has settled (the tick guard also catches it)
         QtCore.QTimer.singleShot(400, self._apply_theme)
         self.mw.statusBar().showMessage(
-            f"Theme: {mode}" + (f" ({variant})" if mode == "system" else ""), 2500)
+            f"Theme: {self._theme_mode()}"
+            + (f" ({variant})" if self._theme_mode() == "system" else ""), 2500)
         return variant
 
     def _apply_theme(self):

@@ -71,6 +71,9 @@ class ClipSectionDialog(QtWidgets.QDialog):
         buttons.addWidget(close)
         root.addLayout(buttons)
         polish(self, self.source)
+        self._applied = False
+        # the section is a way of looking: it goes with its dialog, not into the saved part
+        self.finished.connect(lambda _result: self._applied and self._remove())
 
     def plane(self):
         """(point, normal) the dialog currently defines; ValueError with the reason when the
@@ -93,11 +96,13 @@ class ClipSectionDialog(QtWidgets.QDialog):
             return False
         if self.on_apply:
             self.on_apply(point, normal, self.cap.isChecked(), self.curves.isChecked())
+            self._applied = True
         self.status.setText(f"Section at {tuple(round(c, 3) for c in point)}, "
                             f"normal {tuple(round(c, 3) for c in normal)}.")
         return True
 
     def _remove(self):
+        self._applied = False
         if self.on_clear:
             self.on_clear()
         self.status.setText("Section removed.")

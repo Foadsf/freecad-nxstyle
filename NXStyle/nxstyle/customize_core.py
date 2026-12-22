@@ -340,6 +340,42 @@ class ShellStore:
         self.data["qat"] = None if commands == DEFAULT_QAT else commands
         self.save()
 
+    # An active role with its own list shows that list: editing the toolbar edits the role.
+    def _qat_role(self):
+        role = self.role(self.active_role) if self.active_role else None
+        return role if role and role.get("qat") is not None else None
+
+    @property
+    def effective_qat(self):
+        """The commands the Quick Access Toolbar shows."""
+        role = self._qat_role()
+        return list(role["qat"]) if role else self.qat
+
+    def set_effective_qat(self, commands):
+        role = self._qat_role()
+        if role is None:
+            self.set_qat(commands)
+        else:
+            self._set_role_qat(dict(role, qat=_clean_commands(commands, [])))
+
+    def reset_effective_qat(self):
+        """Back to the shipped list: the role's if it shipped with one, else the default."""
+        role = self._qat_role()
+        if role is None:
+            self.reset("qat")
+            return
+        shipped = DEFAULT_ROLES.get(self.active_role) or {}
+        self._set_role_qat(dict(role, qat=copy.deepcopy(shipped.get("qat"))))
+        if shipped.get("qat") is None:
+            self.reset("qat")
+
+    def _set_role_qat(self, role):
+        if role == DEFAULT_ROLES.get(self.active_role):
+            self.data["roles"].pop(self.active_role, None)     # the shipped role again
+            self.save()
+        else:
+            self.save_role(self.active_role, role)
+
     def ribbon_customisation(self, app):
         return copy.deepcopy(self.data["ribbon"].get(app) or {})
 

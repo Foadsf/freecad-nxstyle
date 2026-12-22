@@ -144,6 +144,48 @@ class ShellPolishQt(unittest.TestCase):
         self.assertIn(theme.DARK["panel"], theme.stylesheet("nx_theme.qss"))
         self.assertIn(theme.DARK["chrome"], theme.stylesheet("ribbon.qss"))
 
+    def test_qat_edits_the_list_an_active_role_shows(self):
+        dlg = self.dlg
+        dlg._fill_roles("Essentials")
+        dlg._role_apply()
+        shipped = list(core.DEFAULT_ROLES["Essentials"]["qat"])
+        self.assertEqual(dlg.qat_list.count(), len(shipped))
+        dlg.qat_available.setCurrentRow(0)                    # Extrude
+        dlg._qat_add()
+        self.assertEqual(self.store.effective_qat, shipped + ["NXStyle_Extrude"])
+        self.assertEqual(core.ShellStore(self.folder.name).effective_qat,
+                         shipped + ["NXStyle_Extrude"])
+        self.assertEqual(self.store.qat, list(core.DEFAULT_QAT))   # the own list is untouched
+        dlg.qat_list.setCurrentRow(0)
+        dlg._qat_remove()
+        self.assertNotIn(shipped[0], self.store.effective_qat)
+        dlg._qat_reset()
+        self.assertEqual(self.store.effective_qat, shipped)
+        self.assertNotIn("Essentials", self.store.data["roles"])
+
+    def test_theme_tab_shows_the_settings_default_and_reset_keeps_it(self):
+        dlg = self.customize_ui.CustomizeDialog(
+            self.store, theme_default="dark",
+            callbacks={"theme_changed": lambda mode: self.calls.append(("theme", mode))})
+        self.addCleanup(dlg.deleteLater)
+        self.assertTrue(dlg.theme_buttons["dark"].isChecked())
+        dlg.theme_buttons["light"].setChecked(True)
+        dlg._reset_all()
+        self.assertTrue(dlg.theme_buttons["dark"].isChecked())
+        self.assertEqual(self.store.theme_mode, "")           # nxstyle.json decides again
+
+    def test_closing_the_clip_dialog_removes_its_section(self):
+        removed = []
+        for applied in (True, False):
+            dlg = self.clip_ui.ClipSectionDialog(on_apply=lambda *a: None,
+                                                 on_clear=lambda: removed.append(1))
+            dlg.show()
+            if applied:
+                dlg.apply_now()
+            dlg.close()
+            dlg.deleteLater()
+        self.assertEqual(removed, [1])          # an unused dialog leaves the view alone
+
     def test_measure_dialog_keep_and_units(self):
         rows = iter([[("Distance", 25.4, "mm")], [("Angle", 90.0, "°")]])
         dlg = self.measure_ui.MeasureDialog(on_measure=lambda: next(rows))

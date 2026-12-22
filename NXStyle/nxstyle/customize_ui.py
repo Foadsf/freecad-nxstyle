@@ -49,8 +49,9 @@ def _button(text, tip, slot):
 
 class CustomizeDialog(QtWidgets.QDialog):
     def __init__(self, store, commands=(), ribbon_tabs=(), app_id="", shortcut_entries=(),
-                 callbacks=None, parent=None):
+                 callbacks=None, parent=None, theme_default="light"):
         super().__init__(parent)
+        self.theme_default = theme_default        # nxstyle.json's, until one is chosen here
         self.store = store
         self.commands = list(commands)
         self.labels = dict(self.commands)
@@ -138,7 +139,7 @@ class CustomizeDialog(QtWidgets.QDialog):
 
     def _fill_qat(self, select=None):
         self.qat_list.clear()
-        for name in self.store.qat:
+        for name in self.store.effective_qat:
             item = QtWidgets.QListWidgetItem(f"{self.labels.get(name, name)}  ({name})")
             item.setData(Qt.UserRole, name)
             self.qat_list.addItem(item)
@@ -146,7 +147,7 @@ class CustomizeDialog(QtWidgets.QDialog):
                 self.qat_list.setCurrentItem(item)
 
     def _qat_changed(self, qat, select=None):
-        self.store.set_qat(qat)
+        self.store.set_effective_qat(qat)
         self._fill_qat(select)
         self._call("qat_changed")
 
@@ -154,21 +155,23 @@ class CustomizeDialog(QtWidgets.QDialog):
         item = self.qat_available.currentItem()
         if item is not None:
             name = item.data(Qt.UserRole)
-            self._qat_changed(core.qat_add(self.store.qat, name), select=name)
+            self._qat_changed(core.qat_add(self.store.effective_qat, name), select=name)
 
     def _qat_remove(self):
         item = self.qat_list.currentItem()
         if item is not None:
-            self._qat_changed(core.qat_remove(self.store.qat, item.data(Qt.UserRole)))
+            self._qat_changed(core.qat_remove(self.store.effective_qat,
+                                              item.data(Qt.UserRole)))
 
     def _qat_move(self, delta):
         item = self.qat_list.currentItem()
         if item is not None:
             name = item.data(Qt.UserRole)
-            self._qat_changed(core.qat_move(self.store.qat, name, delta), select=name)
+            self._qat_changed(core.qat_move(self.store.effective_qat, name, delta),
+                              select=name)
 
     def _qat_reset(self):
-        self.store.reset("qat")
+        self.store.reset_effective_qat()
         self._fill_qat()
         self._call("qat_changed")
 
@@ -423,6 +426,7 @@ class CustomizeDialog(QtWidgets.QDialog):
             self._fill_roles(name)
             self.role_status.setText(f"Role {name} applied.")
             self._call("role_applied", name, self.store.role(name))
+            self._fill_qat()
 
     def _role_save(self):
         name = self.role_name.text().strip()
@@ -494,7 +498,7 @@ class CustomizeDialog(QtWidgets.QDialog):
         lay.addWidget(QtWidgets.QLabel("Theme"))
         self.theme_buttons = {}
         group = QtWidgets.QButtonGroup(page)
-        current = self.store.theme_mode or "light"
+        current = self.store.theme_mode or self.theme_default
         for mode, label, tip in (
                 ("light", "Light", "The NX light theme"),
                 ("dark", "Dark", "The NX dark theme: ribbon, dialogs, navigators and cue line"),
@@ -524,7 +528,10 @@ class CustomizeDialog(QtWidgets.QDialog):
         self._fill_ribbon()
         self._keys_reset()
         self._fill_roles()
-        self.theme_buttons["light"].setChecked(True)
+        shipped = self.theme_buttons.get(self.theme_default, self.theme_buttons["light"])
+        shipped.blockSignals(True)          # show it without saving it as a choice
+        shipped.setChecked(True)
+        shipped.blockSignals(False)
         self._call("qat_changed")
         self._call("ribbon_changed")
-        self._call("theme_changed", "light")
+        self._call("theme_changed", "")

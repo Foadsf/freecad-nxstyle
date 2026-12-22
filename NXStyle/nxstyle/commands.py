@@ -818,6 +818,7 @@ class ViewStyle:
 
 
 _clip_dialog = None
+_clip_view = None                        # the view our clipping plane is in
 SECTION_OBJECTS = ("NXStyle_SectionCap", "NXStyle_SectionCurves")
 
 
@@ -856,6 +857,7 @@ def _section_shapes(point, normal):
 def apply_clip_section(point, normal, cap=True, curves=True):
     """Clip the active view at the plane; cap/curves are computed section geometry kept
     in two named objects so the cut does not look hollow. Returns True when clipped."""
+    global _clip_view
     from . import view_core
     view = _view3d()
     if view is None:
@@ -865,9 +867,13 @@ def apply_clip_section(point, normal, cap=True, curves=True):
                    x_axis[1], y_axis[1], normal[1], point[1],
                    x_axis[2], y_axis[2], normal[2], point[2],
                    0, 0, 0, 1)
+    # toggle 1 leaves an existing plane where it is (View3DInventorViewer), so drop it first
+    view.toggleClippingPlane(0, False, True)
     view.toggleClippingPlane(1, False, True, App.Placement(m))
+    _clip_view = view
     doc = App.ActiveDocument
     cap_shape, wire_shape = _section_shapes(point, normal) if (cap or curves) else (None, None)
+    doc.openTransaction("Clip Section")
     for name, shape, colour in ((SECTION_OBJECTS[0], cap_shape if cap else None, (0.85, 0.55, 0.20)),
                                 (SECTION_OBJECTS[1], wire_shape if curves else None, (0.75, 0.10, 0.10))):
         old = doc.getObject(name)
@@ -881,19 +887,29 @@ def apply_clip_section(point, normal, cap=True, curves=True):
         if obj.ViewObject is not None:
             obj.ViewObject.ShapeColor = colour
             obj.ViewObject.Visibility = True
+    doc.commitTransaction()
     doc.recompute()
     return True
 
 
 def clear_clip_section():
-    view = _view3d()
-    if view is not None and view.hasClippingPlane():
-        view.toggleClippingPlane(0, False, True)
-    doc = App.ActiveDocument
-    if doc is not None:
-        for name in SECTION_OBJECTS:
-            if doc.getObject(name) is not None:
-                doc.removeObject(name)
+    global _clip_view
+    for view in (_clip_view, _view3d()):
+        try:
+            if view is not None and view.hasClippingPlane():
+                view.toggleClippingPlane(0, False, True)
+        except Exception:
+            pass                         # its document was closed
+    _clip_view = None
+    # in whichever document it was made: the active one may have changed since
+    for doc in list(App.listDocuments().values()):
+        names = [n for n in SECTION_OBJECTS if doc.getObject(n) is not None]
+        if not names:
+            continue
+        doc.openTransaction("Remove Section")
+        for name in names:
+            doc.removeObject(name)
+        doc.commitTransaction()
         doc.recompute()
 
 

@@ -92,6 +92,7 @@ image::ui-simulation.png[Pre/Post application: the Home tab shows the analysis s
 
 Left of the tabs: New, Open, Save, Undo, Redo, Cut, Copy, Paste and *Repeat Command* (kbd:[F4] runs the last command again, with its remembered values; view, file and shell commands never replace it).
 The toolbar is yours: MB3 a ribbon button for *Add to Quick Access Toolbar*, MB3 a Quick Access button to remove it, and MB3 the toolbar itself to customise or reset it.
+While a role with its own Quick Access list is active (*Essentials*), these edit that role's list.
 
 Right of the tabs, the *Command Finder* searches NX names, FreeCAD names, command IDs, ribbon locations and shortcuts.
 Results show the command title above its location and native alias, with a separate shortcut badge.
@@ -185,7 +186,7 @@ FreeCAD's own customiser stays available as *Tools › FreeCAD Customize*.
 
 * *Analysis › Measure* infers distance, angle, radius, area or volume from the selection (point, edge, face, body), keeps a result list with *Keep Measurements*, and switches mm/inch. *Measure Bodies* adds mass, centre of mass, the inertia tensor, principal moments and axes and radii of gyration, with an assembly roll-up over the selected bodies or assembly. Without an assigned material the properties are at unit density and say so; FreeCAD's placeholder *Default* material does not count as assigned.
 * *View › Style* offers NX's view styles mapped to the host renderer (Shaded with Edges, Shaded, Wireframe with Hidden Edges, Static Wireframe, No Shading, Points); each button's tooltip names where the host drawing differs. Studio and the analysis shadings are not offered (xref:differences.adoc[]).
-* *View › Clip Section* (kbd:[Ctrl+H]) sections the view at a datum plane or a selected planar face, with offset and flip; *Cap* fills the cut face and *Section curves* draws the cut edges, computed from the solids. The host view holds one clipping plane, so two-plane and box sections are not offered.
+* *View › Clip Section* (kbd:[Ctrl+H]) sections the view at a datum plane or a selected planar face, with offset and flip; *Cap* fills the cut face and *Section curves* draws the cut edges, computed from the solids. The section lasts while the dialog is open: closing it removes the clipping plane, cap and curves. The host view holds one clipping plane, so two-plane and box sections are not offered.
 * *Home › Feature › More* is the NX More gallery: Block, Cylinder, Cone, Sphere, Thread, Groove, Sweep (Subtract), Trim / Split Body and Scale Body. *Surface › Sew* joins selected sheet bodies or faces into a shell.
 
 == Touch Mode and FreeCAD's own interface
@@ -217,7 +218,7 @@ red sketch curves and consistent outlines, with a dark-palette variant for the d
 not Siemens icon files or a claim of pixel-identical NX 2212 artwork.
 The same command action supplies the ribbon, native menus and toolbars, Command Finder and radial menu.
 Grouped tools keep the icon of their remembered subcommand; tools without replacement artwork retain
-their native FreeCAD icon. Commands without replacement artwork keep their native FreeCAD icon.
+their native FreeCAD icon.
 
 .Original Modeling and Sketch icons at toolbar sizes, with disabled states
 image::nx-icon-theme.png[NXStyle icon catalogue at 16, 24, 32 and 44 pixels]
