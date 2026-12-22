@@ -10,6 +10,7 @@ import re
 import FreeCAD as App
 import numpy as np
 
+from . import clearance_core as cc
 from . import motion_clearance, motion_doc, motion_fc, motion_run, motion_space
 from .motion_core import MotionError
 from .optimize_core import Failure, Goal, OptimizeError, Variable, optimize
@@ -177,11 +178,15 @@ def check(e, reading):
 
 
 class Job:
-    """One trial after ``build``: what is left to simulate and measure."""
+    """One trial after ``build``: what is left to simulate and measure, with nothing of the document in it that has to
+    be read again: that may only be done in FreeCAD's thread, and the trial has been taken back by then."""
 
-    def __init__(self, reading, given):
+    def __init__(self, reading, given, sim, elements):
         self.reading, self.given = reading, given            # given: {goal index: value} that needs no motion
+        self.duration, self.steps, self.tolerance = sim.Duration, sim.Steps, sim.Tolerance
+        self.wanted = [(e.Quantity, e.Measure, e.Result) for e in elements]
         self.model = self.pairs = self.checks = self.points = None
+        self.contacts = []                                   # pairs that the clearance goal leaves out
 
 
 class Study:
@@ -205,7 +210,8 @@ class Study:
         if not self.variables or not self.goals:
             raise MotionError(f"{sim.Label} has no {'Variable' if not self.variables else 'Goal'}. Add one with "
                               f"Optimization > {'Variable' if not self.variables else 'Goal'}.")
-        self.kinds = {e.Quantity for e in self.elements}
+        self.quantities = [e.Quantity for e in self.elements]
+        self.kinds = set(self.quantities)
         self.moves = bool(self.kinds & set(MOTION))
         if self.moves and sim.ModelFile:
             raise MotionError(f"{sim.Label} uses an edited model, which would not follow the dimensions. Clear Edited model "
@@ -219,13 +225,17 @@ class Study:
         self.held = {(name, row): m.joints[i].zero[row] for name, i in reading.joint_of.items() for row in ("rz", "tz")
                      if (i, row) in free}
         self.clearance_set = None
-        self.known_contacts = set()                          # pairs that touch as drawn: not for the motion to solve
+        # pairs that touch or overlap as drawn, such as the two sides of a hinge: no dimension gives them room, so they
+        # do not count. {(Name, Name): (label, label, how deep they overlap)}
+        self.known_contacts = {}
         if "Clearance over Motion" in self.kinds:
             from . import clearance
             self.clearance_set = (clearance.sets(self.document)[-1:] or [None])[0]
             for a, b, _zone in motion_clearance.gather(reading, self.clearance_set)[0]:
                 if clearance.distance(a.shape, b.shape) <= 1e-4:
-                    self.known_contacts.add((a.Name, b.Name))
+                    common = a.shape.common(b.shape)
+                    deep = clearance.penetration(common) if not common.isNull() and common.Volume > cc.VOLUME_TOL else 0.0
+                    self.known_contacts[a.Name, b.Name] = a.Label, b.Label, deep
 
     def _behind(self, o):
         """What the assembly's parts are made from, in this document."""
@@ -288,14 +298,15 @@ class Study:
             for k, e in enumerate(self.elements):
                 if e.Quantity in ("Mass", "Volume"):
                     given[k] = self._amount(e, reading)
-            job = Job(reading, given)
+            job = Job(reading, given, self.sim, self.elements)
             if self.moves:
                 job.model = motion_run.generate(reading.mechanism, self.asm.Label, adjustable=True)
             if "Space of the Motion" in self.kinds:
                 job.points = motion_space.outline(motion_space.bodies(reading))
             if "Clearance over Motion" in self.kinds:
-                job.pairs = [p for p in motion_clearance.gather(reading, self.clearance_set)[0]
-                             if (p[0].Name, p[1].Name) not in self.known_contacts]
+                pairs = motion_clearance.gather(reading, self.clearance_set)[0]
+                job.pairs = [p for p in pairs if (p[0].Name, p[1].Name) not in self.known_contacts]
+                job.contacts = [p for p in pairs if (p[0].Name, p[1].Name) in self.known_contacts]
             if "Volume Claims" in self.kinds:
                 job.checks = motion_space.claim_checks(reading)
         except MotionError as e:
@@ -331,28 +342,31 @@ class Study:
         self.document.commitTransaction()
 
     # ---- in any thread
+    def _solve(self, job, cancelled):
+        from . import jmodelica
+        try:
+            return motion_run.solve(job.model.mechanism, job.duration, job.steps, job.tolerance, self.installation,
+                                    cancelled=cancelled, model=job.model)
+        except (MotionError, jmodelica.JModelicaError) as e:
+            raise Failure(str(e)) from None
+
     def values(self, job, cancelled=lambda: False):
         """The goals' values of a trial."""
         solution = None
         if self.moves:
-            from . import jmodelica
-            try:
-                solution = motion_run.solve(job.model.mechanism, self.sim.Duration, self.sim.Steps, self.sim.Tolerance,
-                                            self.installation, cancelled=cancelled, model=job.model)
-            except (MotionError, jmodelica.JModelicaError) as e:
-                raise Failure(str(e)) from None
+            solution = self._solve(job, cancelled)
             poses, table = (solution.Q, solution.d), None
         out = []
-        for k, (e, g) in enumerate(zip(self.elements, self.goals)):
+        for k, ((quantity, measure, name), g) in enumerate(zip(job.wanted, self.goals)):
             if k in job.given:
                 out.append(job.given[k])
-            elif e.Quantity == "Motion Result":
+            elif quantity == "Motion Result":
                 table = table or {title: v for title, _unit, v in solution.table()}
-                out.append(float(MEASURES[e.Measure](table[e.Result])))
-            elif e.Quantity == "Space of the Motion":
+                out.append(float(MEASURES[measure](table[name])))
+            elif quantity == "Space of the Motion":
                 low, high = motion_space.box(job.points, poses)
                 out.append(float(np.prod(high - low)))
-            elif e.Quantity == "Clearance over Motion":
+            elif quantity == "Clearance over Motion":
                 if not job.pairs:
                     raise Failure(f"{g.name}: no two parts are left to check")
                 out.append(self._room([p[:2] for p in job.pairs], poses, cancelled))
@@ -386,7 +400,36 @@ class Study:
             raise MotionError(str(e)) from None
         if found and self.loose:
             found.notes.append(LOOSE + ", ".join(self.loose) + ".")
+        if found and self.known_contacts:
+            try:
+                self._left_out(found, in_freecad, cancelled, progress)
+            except Failure as e:
+                found.notes.append(f"The pairs that were left out could not be checked in the best design: {e}")
+            if cancelled():
+                return None
         return found
+
+    def _left_out(self, found, in_freecad, cancelled, progress):
+        """Name the pairs that did not count, and look whether they collide in the best design."""
+        goals = [g.name for g, e in zip(self.goals, self.quantities) if e == "Clearance over Motion"]
+        for how, chosen in (("touch", [c for c in self.known_contacts.values() if not c[2]]),
+                            ("overlap", [c for c in self.known_contacts.values() if c[2]])):
+            if chosen:
+                names = [f"{a} and {b}" + (f" ({deep:.3g} mm)" if deep else "") for a, b, deep in chosen]
+                more = f", and {len(names) - 12} more" if len(names) > 12 else ""
+                found.notes.append(f"Not counted in {', '.join(goals)}, because they {how} as drawn: "
+                                   f"{', '.join(names[:12])}{more}.")
+        progress(None, "Checking the pairs that were left out")
+        job = in_freecad(lambda: self.build(found.best.x))
+        solution = self._solve(job, cancelled)
+        for a, b, _zone in job.contacts:
+            if cancelled():
+                return
+            p = motion_clearance.examine(a, b, (solution.Q, solution.d), 0.0, cancelled)
+            if p.volume > cc.VOLUME_TOL and p.penetration > self.known_contacts[a.Name, b.Name][2] + 1e-3:
+                found.notes.append(f"But in this design {a.Label} and {b.Label} go {p.penetration:.3g} mm into each other at "
+                                   f"{solution.time[p.at]:.4g} s. Clearance over Motion shows it.")
+                found.doubts.update(dict.fromkeys(goals, "but see the pairs not counted"))
 
 
 # --------------------------------------------------------------------------
@@ -406,6 +449,8 @@ def rows(result):
             size = abs(g.limit) or abs(a) or 1.0
             over = (b - g.limit if g.aim == "At Most" else g.limit - b) / size
             remark = "NOT KEPT" if over > 1e-5 else "just kept" if over > -1e-3 else "kept"
+        if g.name in result.doubts:
+            remark = ", ".join(x for x in (remark, result.doubts[g.name]) if x)
         reached.append((g.name, g.aim + (f" {g.limit:g}" if g.is_limit else ""), a, b, g.unit, remark))
     return changed, reached
 

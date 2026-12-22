@@ -328,6 +328,34 @@ def test_limits():
     result = study.run()
     check(result.best.feasible and abs(result.best.x[0] - 61) < 1e-3, "and 1 mm clear of a post; bars that touch do not count",
           f"{result.best.x[0]:.5f} of 61 mm; {len(result.history)} designs")
+    text = optimize_fc.report(result, sim.Label)
+    named = "touch as drawn" in text and "Crank and Coupler" in text and "Base and Crank" in text
+    check(named and "into each other" not in text, "the report names the pairs that do not count", text[-900:])
+
+    # what a trial simulates and measures in another thread needs nothing from the document
+    whole = optimize_fc.Study(sim, jmodelica.require())
+    job = whole.build([v.start for v in whole.variables])
+    before = whole.values(job)
+    whole.sim = whole.elements = whole.asm = whole.document = None
+    try:
+        same = whole.values(job) == before
+    except AttributeError as e:
+        same = str(e)
+    check(same is True, "a trial is measured without the document", same)
+
+    # a stop that the crank touches as drawn, and runs into when it turns
+    turn = math.radians(60) + 2 * math.asin(13 / 2 / 60)
+    stop = asm.newObject("Part::Feature", "Stop")
+    stop.Shape = Part.makeCylinder(3, 40, V(60 * math.cos(turn), 15, 60 * math.sin(turn)), V(0, -1, 0))
+    stop.ShapeMaterial = ex.material(ex.STEEL)
+    ex.ground(asm, stop)
+    doc.recompute()
+    study = optimize_fc.Study(sim, jmodelica.require())
+    result = study.run(limit=8)
+    text = optimize_fc.report(result, sim.Label)
+    row = next(r for r in optimize_fc.rows(result)[1] if "Clearance" in r[0])
+    check("Crank and Stop" in text and "into each other" in text and row[-1] not in ("kept", "just kept"),
+          "a left-out pair that collides in the best design is reported, not called kept", (row, text[-900:]))
     App.closeDocument(doc.Name)
 
 

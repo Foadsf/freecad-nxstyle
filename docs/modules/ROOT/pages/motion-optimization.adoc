@@ -37,7 +37,7 @@ A design costs a rebuild of the document and a simulation, a few seconds for a s
 
 === How it searches
 
-Sequential quadratic programming from the present design: the slope of every goal comes from a small change of each Variable, and the search goes along the limits it meets. Then it tries both sides of every Variable, and goes on where that helps. With _Multiples of_ it looks at the combinations of sizes around the optimum, with the other Variables following, and then one step to each side.
+Sequential quadratic programming from the present design: the slope of every goal comes from a small change of each Variable, and the search goes along the limits it meets. Then it tries both sides of every Variable, and goes on where that helps. With _Multiples of_ it looks at the combinations of sizes around the optimum, with the other Variables following, and then one step to each side. The present design counts too when its sizes are such multiples. If the largest number of designs is reached before that, you get the best design so far, and the report says when it is not on its multiples yet.
 
 It finds the best design of the region it starts in. More _Starting points_, spread over the limits, look for others, and the report says how many of them led to the best design. No search of this kind proves that there is no better design.
 
@@ -53,6 +53,7 @@ A spring and a damper on a joint are a position controller with a proportional a
 
 * The search runs outside the compiled model, one simulation for each design. JModelica's own optimization (Optimica) is not used.
 * A goal is measured at the stored positions; give the Solution enough steps.
+* _Clearance over Motion_ does not count pairs that touch or overlap as drawn, such as the two bars of a hinge: no size gives them room. The report names them, looks at them once more in the best design, and says when they go into each other there.
 * Volume Claims stand still. A claim cannot move with a part.
 * An edited Modelica model does not follow the dimensions, so a Solution that uses one is refused.
 * Parts in other documents are measured, but their dimensions are not on offer.

@@ -78,6 +78,47 @@ class Known(unittest.TestCase):
         self.assertEqual(found.best.values[0], min(fits)[0])
         self.assertTrue(all(abs(x / 5 - round(x / 5)) < 1e-9 for x in found.best.x))
 
+    def test_steps_do_not_lose_the_design_there_was(self):
+        """The present design can be the best one on the steps: it has been tried, and still counts."""
+        bowl = lambda x: [(x[0] - 10) ** 2 + 1]
+        found = optimize(bowl, [Variable("x", 0, 20, 10, 1)], [Goal("f", "Minimize")])
+        self.assertEqual(found.best.x, (10.0,))
+        found = optimize(lambda x: [x[0], x[0]], [Variable("x", 40, 90, 50, 5)], [Goal("m", "Minimize"), Goal("g", "At Least", 50)])
+        self.assertEqual(found.best.x, (50.0,))
+        found = optimize(lambda x: [x[0], x[0]], [Variable("x", 40, 90, 60, 5)], [Goal("m", "Minimize"), Goal("g", "At Least", 50)])
+        self.assertEqual(found.best.x, (50.0,))              # exactly, not the 49.99999999999 that the search ran into
+        # better than what the search finds near its own optimum: a narrow valley at the start, on the steps
+        narrow = lambda x: [min(abs(x[0] - 4) * 50, 1 + (x[0] - 15.5) ** 2)]
+        found = optimize(narrow, [Variable("x", 0, 20, 4, 1)], [Goal("f", "Minimize")], starts=4)
+        self.assertEqual(found.best.x, (4.0,))
+        rng = np.random.default_rng(8)
+        for _ in range(25):
+            top, start = rng.uniform(1, 19, 2), rng.integers(0, 21, 2).astype(float)
+            f = lambda x, top=top: [(x[0] - top[0]) ** 2 + 2 * (x[1] - top[1]) ** 2 + (x[0] - top[0]) * (x[1] - top[1])]
+            found = optimize(f, [Variable(n, 0, 20, s, 1) for n, s in zip("xy", start)], [Goal("f", "Minimize")])
+            every = min(f(x)[0] for x in itertools.product(range(21), repeat=2))
+            self.assertAlmostEqual(found.best.values[0], every)
+
+    def test_the_largest_number_of_designs_while_going_to_the_steps(self):
+        """Whenever it ends, there is a design, never worse than the first one, and it is said when it is off its steps."""
+        bowl = lambda x: [(x[0] - 13.4) ** 2 + (x[1] - 7.3) ** 2]
+        kinds = set()
+        for limit in range(1, 60):
+            found = optimize(bowl, [Variable("x", 0, 20, 2, 1), Variable("y", 0, 20, 2, 1)], [Goal("f", "Minimize")], limit=limit)
+            self.assertIsNotNone(found.best, limit)
+            self.assertLessEqual(found.best.values[0], found.first.values[0])
+            if limit >= 12:                                  # the optimum is known: at most a step away from it from now on
+                self.assertLessEqual(found.best.values[0], 1.0, limit)
+            off = any(abs(x - round(x)) > 1e-9 for x in found.best.x)
+            self.assertEqual(off, any("not on their steps" in n for n in found.notes), limit)
+            kinds.add((found.complete, off))
+        self.assertEqual(kinds, {(True, False), (False, False), (False, True)})
+        # on the steps already, but not yet within the limit: the design that keeps it is worth more
+        for limit in range(3, 60):
+            found = optimize(lambda x: [x[0] + x[1], x[0] * x[1]], [Variable("x", 1, 20, 9, 1), Variable("y", 1, 20, 9.5)],
+                             [Goal("f", "Minimize"), Goal("g", "At Least", 30.5)], limit=limit)
+            self.assertTrue(found.best.feasible, limit)
+
     def test_one_variable_on_steps_and_one_free(self):
         # a flat bar of 3, 4, 5... mm sheet whose width follows
         found = optimize(lambda x: (x[0] * x[1] + 0.1 * x[1] ** 2, x[0] * x[1] ** 2),

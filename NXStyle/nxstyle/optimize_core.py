@@ -89,6 +89,7 @@ class Result:
     def __init__(self, variables, goals, first, best, history, notes, complete):
         self.variables, self.goals, self.first, self.best = variables, goals, first, best
         self.history, self.notes, self.complete = history, notes, complete
+        self.doubts = {}                                     # goal's name: why its value is not the whole truth
 
 
 class _Search:
@@ -98,13 +99,19 @@ class _Search:
         self.low = np.array([v.low for v in variables])
         self.span = np.array([v.high - v.low for v in variables])
         self.known, self.history, self.best, self.scale = {}, [], None, None
+        self.free = None                                     # the best design before the steps counted
+        self.placed = False                                  # whether the sizes around it have been looked at
 
     def look(self, x):
-        """The Design at ``x`` (the variables' own units); each is evaluated once."""
+        """The Design at ``x`` (the variables' own units); each is evaluated once, but counts for the best one every
+        time."""
         x = np.clip(np.asarray(x, float), self.low, self.low + self.span)
         key = tuple(np.round((x - self.low) / self.span, 12))
         if key in self.known:
-            return self.known[key]
+            out = self.known[key]
+            if out.values is not None and out.better_than(self.best):
+                self.best = out
+            return out
         if self.cancelled():
             raise Enough
         if len(self.history) >= self.limit:
@@ -233,11 +240,17 @@ class _Search:
                 self.best = before
         return outer
 
+    def on_steps(self, design):
+        return all(not v.step or abs(v.rounded(x) - x) <= 1e-9 * v.step for v, x in zip(self.variables, design.x))
+
     def steps(self, notes):
         """The best design with every stepped variable on a multiple of its step."""
         stepped = [k for k, v in enumerate(self.variables) if v.step]
         rest = [k for k, v in enumerate(self.variables) if not v.step]
-        target, self.best = np.array(self.best.x), None
+        target, self.free, self.best = np.array(self.best.x), self.best, None
+        for d in self.history:                               # the present design may be on its steps, and others
+            if d.values is not None and self.on_steps(d) and d.better_than(self.best):
+                self.best = d
 
         def on_steps(x):
             x = np.array(x, float)
@@ -246,13 +259,18 @@ class _Search:
             return x
 
         def follow(x):
-            """Look at ``x``, the variables without steps following."""
+            """Look at ``x``, the variables without steps following. Whether a design there keeps the limits."""
             trial = self.look(on_steps(x))
+            found = trial
             if rest and trial.values is not None:
                 before, self.best = self.best, trial
-                self.slide(trial.x, rest)
-                if before is not None and not self.best.better_than(before):
-                    self.best = before
+                try:
+                    self.slide(trial.x, rest)
+                finally:                                     # also when the largest number of designs is reached
+                    found = self.best
+                    if before is not None and not self.best.better_than(before):
+                        self.best = before
+            return found.feasible
 
         def around(k, reach):
             v = self.variables[k]
@@ -265,12 +283,14 @@ class _Search:
             if np.prod([len(c) for c in choices]) > 300:     # too many neighbours: one after the other
                 follow(target)
                 break
+            works = False
             for values in itertools.product(*choices):
                 x = target.copy()
                 x[stepped] = values
-                follow(x)
-            if self.best is not None and self.best.feasible:
+                works = follow(x) or works
+            if works:
                 break
+        self.placed = True
         if self.best is None:
             raise Failure("no design near the optimum can be built with its variables on their steps")
         while True:
@@ -322,11 +342,14 @@ def optimize(evaluate, variables, goals, starts=1, limit=300, cancelled=lambda: 
             return None
         complete = False
         notes.append(f"Stopped after {limit} designs, before the search had ended; allow more of them.")
-        if any(v.step for v in variables) and search.best is not None and any(
-                v.step and abs(v.rounded(x) - x) > 1e-9 * v.step for v, x in zip(variables, search.best.x)):
+        if search.free is not None and not search.placed and search.free.better_than(search.best):
+            search.best = search.free
+        if search.best is not None and not search.on_steps(search.best):
             notes.append("The variables are not on their steps yet.")
     except Failure as e:
         raise OptimizeError(str(e)) from None
     if cancelled():
         return None
+    if search.best is not None and search.on_steps(search.best):         # to the last digit
+        search.best.x = tuple(float(v.rounded(x)) if v.step else x for v, x in zip(variables, search.best.x))
     return Result(variables, goals, first, search.best, search.history, notes, complete)
