@@ -43,6 +43,7 @@ The penetration depth is the smallest extent of the interference volume along it
 Parts are taken where their assembly puts them. A link or a body inside an assembly or an `App::Part` that has its own placement counts at that placement.
 A hidden part that links only show (the source of the instances) is not counted as a part of its own.
 Clearance and volume claims both do this. Before 2026-10-14 they used the part's own placement only, and a part in a moved assembly was checked where it would be without the move.
+A part just moved inside an assembly, for instance by dragging it, is measured where it is now, also before the document is recomputed.
 
 [#components]
 === Top level and components
