@@ -28,7 +28,7 @@ Delete the profile folder (or run `--reset-profile`) and it is gone.
 
 ## What you get
 
-  NX   Here |
+| NX | Here |
 |---|---|
 | Ribbon: File, Home, Assemblies, Curve, Surface, Analysis, View, Render, Tools, Application | Same tabs (plus PLM, see Teamcenter below) and groups, with NX command names (Extrude, Edge Blend, Pattern Feature, WAVE Linker, …) driving FreeCAD's real commands. Tooltips also show the FreeCAD name. |
 | Quick Access Toolbar, Command Finder | Left and right of the tab row. The finder searches NX and FreeCAD names and shows where each command lives. |
@@ -58,6 +58,7 @@ Delete the profile folder (or run `--reset-profile`) and it is gone.
 | Drafting › Populate Title Block | The ISO 7200 title block from the part's Strata release (or its DB_PART_NO / DB_PART_REV attributes) and its PMI's general tolerances; a revision block from the release history |
 | Sheet Metal (Ctrl+Shift+M) | FreeCAD's SheetMetal add-on, bundled, with NX's ribbon: Tab, Flange, Bend, Hem Flange, Normal Cutout, Convert to Sheet Metal; Sheet Metal Preferences (thickness, bend radius, neutral factor, with bend allowance and deduction) and a Flat Pattern that uses them. Checked against Shih's hand-calculated flat length |
 | Laser Cut (Application tab) | The LCInterlocking add-on, bundled, on its own ribbon (NX has no laser-cut application): Panel Box, Tabs and Slots, Cross Halving, Living Hinge, Export Flat Parts. Flat panels joined by tabs and slots, then laid flat for the laser cutter |
+| Motion (Application tab) | The active assembly as a mechanism of rigid bodies, NX Motion's role: links with mass from the assigned materials, FreeCAD's assembly joints under NX's names, degrees of freedom and redundant constraints; written as an editable Modelica model and compiled to an FMU by [JModelica](https://github.com/JModelica/JModelica), a separate program that `--install-jmodelica` fetches once. A part without a material or a joint it cannot convert is refused by name. `--no-motion` or `"motion": "none"` turns it off |
 | Analysis › Molded Part Validation | The DFM Workbench add-on, bundled: Moldability Validation checks a part against injection-molding rules (draft, minimum and maximum wall thickness, undercuts, sharp internal and external corners) per material and lists each finding on its face or edge; Check Wall Thickness and Draft Analysis colour the part; Process Library edits the rules. `--no-dfm` or `"dfm": "none"` turns it off |
 | Assemblies › Clearance Analysis, Simple Interference | NX's Assembly Clearance: clearance sets saved in the part, hard / containment / touching / soft interference, penetration depth, Clearance Browser with Study Interference, Restore Visibility, Exclude Pair and New/Gone status |
 | Assemblies › Volume Claim, Check Volume Claims | Space reservations for system layouts: keep-in and keep-out claims with margins; finds parts outside their claim, intrusions and space claimed twice |
