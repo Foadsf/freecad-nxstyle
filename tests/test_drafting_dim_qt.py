@@ -144,6 +144,66 @@ class Harness(unittest.TestCase):
         dlg.scope_profile.setChecked(True)
         self.assertEqual(dlg.values()["scope"], "profile")
 
+    def run_command(self, command, host, choose):
+        """Run a command against a stub host, `choose` acting on its dialog."""
+        config = types.SimpleNamespace(get=lambda: {})
+        seen = []
+
+        def run(dialog):
+            self.addCleanup(dialog.deleteLater)
+            seen.append(dialog)
+            return choose(dialog)
+
+        page = mock.Mock()
+        host.parts_list_objects.return_value = (object(), None, [])
+        assembly = types.ModuleType(PKG + ".assembly_host")
+        assembly.active_assembly = lambda _doc: object()
+        assembly.components = lambda _asm: []
+        with mock.patch.object(self.ui, "_host",
+                               return_value=(None, None, config, host)), \
+                mock.patch.object(self.ui, "_selection",
+                                  return_value=(page, None, [], None)), \
+                mock.patch.object(self.ui, "_run_dialog", run), \
+                mock.patch.object(self.ui, "_transact",
+                                  lambda _doc, _name, work: work()), \
+                mock.patch.dict(sys.modules, {assembly.__name__: assembly}), \
+                mock.patch.object(sys.modules[PKG], "assembly_host", assembly,
+                                  create=True), \
+                mock.patch.object(self.ui, "_save_profile_prefs"):
+            command().Activated()
+        return seen[0]
+
+    def test_preferences_command_opens_on_the_sheet_override(self):
+        for override, scope in (({}, "profile"), ({"decimals": 4}, "sheet")):
+            host = mock.Mock()
+            host.sheet_prefs.return_value = override
+            dlg = self.run_command(self.ui.DraftingPreferencesCommand, host,
+                                   lambda _d: False)
+            self.assertEqual(dlg.values()["scope"], scope)
+
+    def test_profile_preferences_set_the_new_sheet_projection(self):
+        host = mock.Mock()
+        host.sheet_prefs.return_value = {}
+
+        def third(dialog):
+            self.set_combo(dialog.projection, "Third angle")
+            return True
+
+        self.run_command(self.ui.DraftingPreferencesCommand, host, third)
+        values = host.set_new_sheet_projection.call_args[0][0]
+        self.assertEqual(values["projection"], "Third angle")
+
+    def test_parts_list_again_keeps_the_users_order(self):
+        parts = [{"name": n, "label": n, "source": n, "qty": 1}
+                 for n in ("Plate", "Pin", "Nut")]
+        host = mock.Mock()
+        host.sheet_prefs.return_value = {}
+        host.component_dicts.return_value = parts
+        host.untag.return_value = '[{"source": "Pin"}, {"source": "Plate"}]'
+        dlg = self.run_command(self.ui.PartsListCommand, host, lambda _d: False)
+        self.assertEqual([(r["item"], r["source"]) for r in dlg.rows],
+                         [(1, "Pin"), (2, "Plate"), (3, "Nut")])
+
     # ---------------------------------------------------------- views / callout
     def test_view_dialog_needs_an_edge(self):
         dlg = self.dialog(self.ui.ViewDialog, "auxiliary", edge_text="")

@@ -127,6 +127,13 @@ class _HostAdapter:
         Gui.setActiveDocument(linked.Document.Name)
         return True, [f"Opened {linked.Document.Label}"]
 
+    def pattern_component(self, name):
+        doc, asm = self._doc_asm()
+        comp = doc.getObject(name) if doc is not None else None
+        if comp is None:
+            return False, ["component is gone"]
+        return _pattern_dialog(doc, asm, comp)
+
     def replace_component(self, name):
         """Replace with another open part, chosen in a list dialog."""
         import FreeCAD as App
@@ -192,6 +199,7 @@ class AssemblyNavigator(QtWidgets.QWidget):
         self.setObjectName("NXAssemblyNavigator")
         self.adapter = adapter or _HostAdapter()
         self.data = None
+        self._signature = None
         self._syncing = False
         self._comp_items = {}
         self._constraint_items = {}
@@ -294,7 +302,17 @@ class AssemblyNavigator(QtWidgets.QWidget):
 
     # ------------------------------------------------------------ building
     def refresh(self):
-        self.data = self.adapter.diagnose()
+        """Rebuild only when the assembly changed: the shell calls this every
+        300 ms, and a rebuild loses the selection, scroll and messages."""
+        data = self.adapter.diagnose()
+        signature = repr(data)
+        if signature == self._signature:
+            return
+        self._signature = signature
+        self.data = data
+        trees = (self.comp_tree, self.constraint_tree)
+        kept = [(self._selected(tree), tree.verticalScrollBar().value())
+                for tree in trees]
         self._syncing = True
         try:
             self.comp_tree.clear()
@@ -364,6 +382,11 @@ class AssemblyNavigator(QtWidgets.QWidget):
             for tree in (self.comp_tree, self.constraint_tree):
                 for col in range(tree.columnCount()):
                     tree.resizeColumnToContents(col)
+            for tree, items, (name, scroll) in zip(
+                    trees, (self._comp_items, self._constraint_items), kept):
+                if name in items:
+                    tree.setCurrentItem(items[name])
+                tree.verticalScrollBar().setValue(scroll)
         finally:
             self._syncing = False
 
@@ -466,9 +489,9 @@ class AssemblyNavigator(QtWidgets.QWidget):
 
     def _run(self, result):
         ok, problems = result
+        self.refresh()
         if problems:
             self.status.setText("; ".join(problems))
-        self.refresh()
         return ok
 
     def _edit_constraint(self, row):
@@ -673,6 +696,7 @@ class WaveLinkerDialog(_Dialog):
 
     def __init__(self, source_label="", links=(), parent=None):
         super().__init__("WAVE Geometry Linker", parent)
+        self.update_link = None
         section = self.add_section("Geometry")
         section.add_row("Source", QtWidgets.QLabel(source_label or "(selected)"))
         self.type_combo = QtWidgets.QComboBox(self)
@@ -693,20 +717,42 @@ class WaveLinkerDialog(_Dialog):
                     f" ({link['update']})")
             if link.get("broken"):
                 text += f"  BROKEN: {link['broken']}"
-            self.links_list.addItem(text)
+            item = QtWidgets.QListWidgetItem(text, self.links_list)
+            if link.get("update") == "frozen" and not link.get("broken"):
+                item.setData(Qt.UserRole, link.get("name"))
         if not links:
             self.links_list.addItem("No WAVE links yet")
         section.add_widget(self.links_list)
+        self.update_button = QtWidgets.QPushButton("Update WAVE Link", self)
+        self.update_button.setObjectName("nxWaveUpdateLink")
+        self.update_button.setAutoDefault(False)
+        self.update_button.setEnabled(False)
+        self.update_button.setToolTip("Select an update-on-demand link")
+        self.update_button.clicked.connect(self._update_selected)
+        self.links_list.currentItemChanged.connect(
+            lambda item, _old=None: self.update_button.setEnabled(
+                item is not None and bool(item.data(Qt.UserRole))))
+        section.add_widget(self.update_button)
         self.finish("Update on demand keeps the copied geometry until Update "
                     "WAVE Link is run; Detached drops the link. There is no "
                     "timestamp comparison against the source part.")
+
+    def _update_selected(self):
+        item = self.links_list.currentItem()
+        if item is not None and item.data(Qt.UserRole):
+            self.update_link = item.data(Qt.UserRole)
+            self.accept()
 
 
 class ExplodedViewDialog(_Dialog):
     """NX Exploded View: distance field, tracelines, apply/restore/drawing."""
 
-    def __init__(self, steps=(), distance=0.0, parent=None):
+    def __init__(self, steps=(), distance=0.0, parent=None, views=()):
         super().__init__("Exploded View", parent)
+        self.action = None        # (verb, view name) for a saved view
+        self._views = list(views)
+        if self._views:
+            self._add_saved_views()
         section = self.add_section("Explosion")
         self.distance = _spin("nxExplodedDistance", distance, lo=0.0)
         section.add_row("Distance", self.distance)
@@ -728,16 +774,68 @@ class ExplodedViewDialog(_Dialog):
                     "explosion.")
         self.set_problems([] if steps else ["select components to explode first"])
 
+    def _add_saved_views(self):
+        section = self.add_section("Saved exploded views")
+        self.view_combo = QtWidgets.QComboBox(self)
+        self.view_combo.setObjectName("nxExplodedViews")
+        for view in self._views:
+            self.view_combo.addItem(
+                view["label"] + (" (exploded)" if view["applied"] else ""),
+                view["name"])
+        applied = next((i for i, v in enumerate(self._views) if v["applied"]), 0)
+        section.add_row("View", self.view_combo)
+        self.view_buttons = {}
+        for verb, text in (("explode", "Explode"), ("restore", "Restore Assembly"),
+                           ("drawing", "Place on Drawing")):
+            button = QtWidgets.QPushButton(text, self)
+            button.setObjectName(f"nxExploded_{verb}")
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda _c=False, v=verb: self._act(v))
+            section.add_widget(button)
+            self.view_buttons[verb] = button
+        self.view_combo.currentIndexChanged.connect(lambda *_: self._sync_buttons())
+        self.view_combo.setCurrentIndex(applied)
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        applied = self._views[self.view_combo.currentIndex()]["applied"]
+        self.view_buttons["explode"].setEnabled(not applied)
+        self.view_buttons["restore"].setEnabled(applied)
+
+    def _act(self, verb):
+        self.action = (verb, self.view_combo.currentData())
+        self.accept()
+
 
 # ------------------------------------------------------------------ commands
-def _picks():
-    """[(component, sub, label)] from the current selection."""
+def _picks(asm=None):
+    """[(component, sub, label)] from the current selection. A pick in the
+    graphics window reports the assembly and a path ("Pin.Face1"): the
+    component on that path is the pick, the rest is the sub-element."""
     import FreeCADGui as Gui
+    from . import assembly_host as host
+    comps = {c.Name: c for c in host.components(asm)} if asm is not None else {}
     out = []
     for sel in Gui.Selection.getSelectionEx("", 0):
         for sub in sel.SubElementNames or [""]:
-            out.append((sel.Object, sub, f"{sel.Object.Label} {sub}".strip()))
+            obj = sel.Object
+            path = sub.split(".")
+            if obj.Name not in comps:
+                for i, name in enumerate(path[:-1]):
+                    if name in comps:
+                        obj, sub = comps[name], ".".join(path[i + 1:])
+                        break
+            out.append((obj, sub, f"{obj.Label} {sub}".strip()))
     return out
+
+
+def _pattern_dialog(doc, asm, comp):
+    """Pattern Component for one component: (ok, problems); cancel is ok."""
+    from . import assembly_host as host
+    dialog = PatternComponentDialog(comp.Label, host.pattern_params(comp))
+    if exec_dialog(dialog) != QtWidgets.QDialog.Accepted:
+        return True, []
+    return host.apply_component_pattern(doc, asm, comp, dialog.values())
 
 
 def _assembly_or_warn():
@@ -793,7 +891,7 @@ class _ConstraintCommand(_Command):
         doc, asm = _assembly_or_warn()
         if asm is None:
             return
-        picks = _picks()
+        picks = _picks(asm)
         dialog = ConstraintDialog(self.MODE, [p[2] for p in picks])
         if exec_dialog(dialog) != QtWidgets.QDialog.Accepted:
             return
@@ -865,15 +963,12 @@ class PatternComponentCommand(_Command):
         doc, asm = _assembly_or_warn()
         if asm is None:
             return
-        picks = _picks()
+        picks = _picks(asm)
         comp = picks[0][0] if picks else None
         if comp is None or comp not in host.components(asm):
             show_information("Select a component to pattern first.")
             return
-        dialog = PatternComponentDialog(comp.Label, host.pattern_params(comp))
-        if exec_dialog(dialog) != QtWidgets.QDialog.Accepted:
-            return
-        ok, problems = host.apply_component_pattern(doc, asm, comp, dialog.values())
+        _ok, problems = _pattern_dialog(doc, asm, comp)
         if problems:
             show_information("\n".join(problems))
         _refresh_navigator()
@@ -890,13 +985,19 @@ class WaveLinkerCommand(_Command):
         doc, asm = _assembly_or_warn()
         if asm is None:
             return
-        picks = _picks()
+        picks = _picks(asm)
         source, sub, label = picks[0] if picks else (None, "", "")
         dialog = WaveLinkerDialog(label, host.wave_links(doc))
         if source is not None:
             dialog.type_combo.setCurrentIndex(max(
                 dialog.type_combo.findData(core.wave_type(source.TypeId, sub)), 0))
         if exec_dialog(dialog) != QtWidgets.QDialog.Accepted:
+            return
+        if dialog.update_link:
+            _ok, problems = host.wave_update(doc, doc.getObject(dialog.update_link))
+            if problems:
+                show_information("\n".join(problems))
+            _refresh_navigator()
             return
         if source is None:
             show_information("Select the geometry to link first.")
@@ -920,7 +1021,11 @@ class ExplodedViewCommand(_Command):
         doc, asm = _assembly_or_warn()
         if asm is None:
             return
-        comps = [p[0] for p in _picks() if p[0] in host.components(asm)]
+        comps = []
+        for obj, _sub, _label in _picks(asm):
+            # one step per component, however many of its faces are picked
+            if obj in host.components(asm) and obj not in comps:
+                comps.append(obj)
         # default explosion: away from the assembly centre, 20 mm
         steps = []
         if comps:
@@ -936,8 +1041,22 @@ class ExplodedViewCommand(_Command):
                 unit = delta.multiply(20.0 / delta.Length)
                 steps.append((comp, (unit.x, unit.y, unit.z)))
         dialog = ExplodedViewDialog(
-            [(c.Label, v) for c, v in steps], distance=20.0)
+            [(c.Label, v) for c, v in steps], distance=20.0,
+            views=[{"name": v.Name, "label": v.Label,
+                    "applied": bool(v.NXExplodedApplied)}
+                   for v in host.exploded_views(asm)])
         if exec_dialog(dialog) != QtWidgets.QDialog.Accepted:
+            return
+        if dialog.action:
+            verb, name = dialog.action
+            view = doc.getObject(name)
+            if verb == "drawing":
+                _page, problems = host.exploded_to_drawing(doc, asm, view)
+            else:
+                _ok, problems = host.exploded_apply(doc, view, verb == "explode")
+            if problems:
+                show_information("\n".join(problems))
+            _refresh_navigator()
             return
         ev, problems = host.exploded_create(doc, asm, steps,
                                             distance=dialog.distance.value())

@@ -134,6 +134,53 @@ class Harness(unittest.TestCase):
         self.assertEqual(values["DatumReferences"], ["A", "B(M)(T)"])
         self.assertEqual(self.ui.parse_datum("B(M)(T)"), ["B", "MMC", "T"])
 
+    def test_datum_target_takes_the_clicked_point_and_typed_coordinates(self):
+        gui = sys.modules["FreeCADGui"]
+        clicked = [types.SimpleNamespace(PickedPoints=[Vector(12, 7, 0)])]
+        with mock.patch.object(self.ui.refs, "selection_refs", return_value=[("plate", "Face1")]), \
+                mock.patch.object(self.ui.refs, "describe", return_value="Plate:Face1"), \
+                mock.patch.object(gui.Selection, "getSelectionEx", create=True,
+                                  return_value=clicked):
+            target = self.panel(self.ui.DatumTargetPanel)
+        self.assertEqual(tuple(target.values()["TargetLocation"]), (12, 7, 0))
+        target.location[0].setValue(40.0)
+        self.assertEqual(tuple(target.values()["TargetLocation"]), (40, 7, 0))
+        self.assertTrue(target.values()["TargetLocated"])
+        with mock.patch.object(self.ui, "target_problem", return_value="off the face"), \
+                mock.patch.object(self.ui.QtWidgets.QMessageBox, "information") as told:
+            self.assertFalse(target.accept())
+        told.assert_called_once()
+
+    def test_coordinate_axis_updates_the_nominal_preview(self):
+        def measure(panel, _shapes):
+            axis = getattr(panel, "axis", None)
+            return axis.currentText() if axis is not None else "X"
+
+        with mock.patch.object(self.ui.CoordinatePanel, "measure", measure):
+            coord = self.panel(self.ui.CoordinatePanel)
+            coord.axis.setCurrentText("Z")
+            self.assertEqual(coord.nominal.text(), "Z")
+
+    def test_label_drag_is_one_transaction(self):
+        doc = mock.Mock()
+        obj = types.SimpleNamespace(Anchor=Vector(0, 0, 0), LabelOffset=Vector(-30, 0, 20),
+                                    Views=[], Document=doc)
+        session = self.ui.PlacementSession(obj)
+        session.press(Vector(5, 0, 5))
+        session.move(Vector(6, 0, 6))
+        session.release()
+        self.assertEqual([c[0] for c in doc.method_calls],
+                         ["openTransaction", "commitTransaction"])
+        doc.reset_mock()
+        session = self.ui.PlacementSession(obj)
+        session.press(Vector(9, 0, 9))
+        session.cancel()
+        self.assertEqual([c[0] for c in doc.method_calls],
+                         ["openTransaction", "abortTransaction"])
+        doc.reset_mock()
+        self.ui.PlacementSession(obj).cancel()          # Esc before any click: nothing to undo
+        self.assertEqual(doc.method_calls, [])
+
     def test_place_at_click_is_offered(self):
         for cls in (self.ui.DimensionPanel, self.ui.FramePanel, self.ui.DatumTargetPanel):
             self.assertTrue(self.panel(cls).place_at_click.isChecked())

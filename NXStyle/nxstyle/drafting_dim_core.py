@@ -26,6 +26,7 @@ faked with a dead control (NOT_OFFERED). Measured on FreeCAD 1.1.4:
   and the dialog says so.
 """
 
+import json
 import math
 import re
 
@@ -337,6 +338,16 @@ def renumber(rows, order):
         row["item"] = i + 1
         out[i] = row
     return out
+
+
+def keep_order(rows, previous):
+    """`rows` in the order of an earlier list (its rows as JSON text), new
+    parts at the end: regenerating keeps the user's reordering."""
+    try:
+        order = [r["source"] for r in json.loads(previous or "[]")]
+    except (ValueError, TypeError, KeyError):
+        order = []
+    return renumber(rows, order)
 
 
 def balloon_number(rows, source):

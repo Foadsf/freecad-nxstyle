@@ -410,8 +410,20 @@ def main():
     check(updated and list(note.Text) == ["Ø8.00 ↧8.00"],
           "refreshed callout text follows the edit", list(note.Text))
 
+def new_sheet_projection():
+    doc = App.newDocument("Projection")
+    for wanted in ("Third angle", "First angle"):
+        host.set_new_sheet_projection({"projection": wanted})
+        page = doc.addObject("TechDraw::DrawPage", "Page")
+        check(page.ProjectionType == wanted,
+              "profile projection reaches a new sheet: " + wanted,
+              page.ProjectionType)
+    App.closeDocument(doc.Name)
+
+
 try:
     main()
+    new_sheet_projection()
 except Exception:
     import traceback
     check(False, "the test ran to its end", traceback.format_exc())

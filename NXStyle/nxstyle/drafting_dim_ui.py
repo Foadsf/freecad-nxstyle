@@ -586,6 +586,9 @@ class PartsListCommand(_Command):
             _warn("No assembly in this document: a parts list lists assembly components.")
             return
         rows = core.parts_list_rows(host.component_dicts(doc, asm))
+        old_table = host.parts_list_objects(page)[0]
+        if old_table is not None:
+            rows = core.keep_order(rows, host.untag(old_table, "parts_list"))
         dialog = PartsListDialog(rows)
         if not _run_dialog(dialog):
             return
@@ -650,7 +653,11 @@ class DraftingPreferencesCommand(_Command):
     def Activated(self):
         App, Gui, config, host = _host()
         page, _view, _subs, _dim = _selection()
-        dialog = DraftingPreferencesDialog(_prefs(page))
+        # a sheet with an override opens on "This Sheet Only", or OK would
+        # copy the sheet's values into the profile
+        dialog = DraftingPreferencesDialog(
+            _prefs(page),
+            scope="sheet" if page is not None and host.sheet_prefs(page) else "profile")
         if not _run_dialog(dialog):
             return
         values = dialog.values()
@@ -663,6 +670,7 @@ class DraftingPreferencesCommand(_Command):
                       lambda: host.set_sheet_prefs(page, values))
         else:
             _save_profile_prefs(config, values)
+            host.set_new_sheet_projection(values)
         HISTORY.append({"command": "drafting_preferences", "scope": scope, "values": values})
 
 
