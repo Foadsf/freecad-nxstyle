@@ -293,6 +293,100 @@ def test_refusals():
     del pin
 
 
+def bench(name):
+    doc = App.newDocument(name)
+    asm = ex.new_assembly(doc)
+    base = box(asm, "Foot", (50, 50, 10), (0, 0, 0))
+    ex.ground(asm, base)
+    return doc, asm, base
+
+
+def test_parts_without_a_solid():
+    """A surface or a mesh has no volume, so its mass must not be left out without a word."""
+    import Mesh
+    import Part
+    for kind in ("surface", "mesh"):
+        for place in ("welded", "in a group", "alone"):
+            doc, asm, base = bench("Hollow")
+            arm = box(asm, "Lever", (80, 10, 10), (0, 0, 10))
+            ex.joint(asm, "Hinge", "Revolute", (base, P(V(0, 0, 10), R())), (arm, P()))
+            owner = asm.newObject("App::Part", "Bag") if place == "in a group" else asm
+            if kind == "surface":
+                weight = owner.newObject("Part::Feature", "Weight")
+                weight.Shape = Part.makeBox(30, 30, 30).Shells[0]
+            else:
+                weight = owner.newObject("Mesh::Feature", "Weight")
+                weight.Mesh = Mesh.createBox(30, 30, 30)
+            fixed = weight if place == "welded" else owner
+            if place == "in a group":
+                inner = owner.newObject("Part::Box", "Inner")
+                inner.ShapeMaterial = ex.material("Steel-Generic")
+            if place != "alone":
+                doc.recompute()
+                ex.joint(asm, "Weld", "Fixed", (arm, P(V(80, 0, 0), R())), (fixed, fixed.Placement.inverse().multiply(
+                    arm.Placement).multiply(P(V(80, 0, 0), R()))))
+            doc.recompute()
+            refused(f"a {kind} {place} is refused by its name", ["Weight", "solid"], lambda: motion_fc.read(asm))
+            check(len(motion_fc.read(asm, masses=False).mechanism.links) >= 2, "but it can move, without masses")
+            own = {"mass": 0.5, "com": [0, 0, 0], "inertia": np.eye(3) * 1e-4}
+            name = fixed.Name if place != "alone" else "Weight"
+            masses = [k.mass for k in motion_fc.read(asm, overrides={name: own}).mechanism.links[1:]]
+            check(abs(sum(masses) - 0.5 - 7900 * 80 * 100e-9) < 1e-9, "and a mass that is given counts", masses)
+            App.closeDocument(doc.Name)
+    doc, asm, base = bench("Datums")
+    arm = box(asm, "Lever", (80, 10, 10), (0, 0, 10))
+    ex.joint(asm, "Hinge", "Revolute", (base, P(V(0, 0, 10), R())), (arm, P()))
+    asm.newObject("Sketcher::SketchObject", "Sketch").addGeometry(Part.LineSegment(V(0, 0, 0), V(10, 0, 0)))
+    asm.newObject("App::LocalCoordinateSystem", "Frame")
+    body = asm.newObject("PartDesign::Body", "Empty")
+    body.newObject("PartDesign::Plane", "Datum")
+    doc.recompute()
+    try:
+        links = motion_fc.read(asm).mechanism.links
+        check(len(links) == 2, "sketches, coordinate systems and datum planes are no parts", [k.label for k in links])
+    except MotionError as e:
+        check(False, "sketches, coordinate systems and datum planes are no parts", e)
+    App.closeDocument(doc.Name)
+
+
+def test_link_array():
+    for shown in (True, False):
+        doc, asm, base = bench("Array")
+        source = doc.addObject("Part::Box", "Source")
+        source.ShapeMaterial = ex.material("Steel-Generic")
+        array = asm.newObject("App::Link", "Row")
+        array.LinkedObject, array.ElementCount, array.ShowElement = source, 3, shown
+        array.Placement = P(V(0, 0, 40), R())
+        doc.recompute()
+        links = motion_fc.read(asm).mechanism.links[1:]
+        total = sum(k.mass for k in links)
+        check(abs(total - 3 * 7900 * 1e-6) < 1e-12 and len(links) == (3 if shown else 1),
+              "the elements of a link array count one by one" if shown else "a link array without elements in the tree is one part",
+              [(k.label, k.mass) for k in links])
+        App.closeDocument(doc.Name)
+
+
+def test_turns():
+    """The angle between two parts does not say how often they have turned: the limits do."""
+    doc, asm, base = bench("Turns")
+    arm = box(asm, "Lever", (80, 10, 10), P(V(0, 0, 10), R(V(0, 0, 1), 200)))
+    joint = ex.joint(asm, "Hinge", "Revolute", (base, P(V(0, 0, 10), R())), (arm, P()))
+    doc.recompute()
+
+    def zero(low, high):
+        joint.EnableAngleMin, joint.EnableAngleMax = low is not None, high is not None
+        joint.AngleMin, joint.AngleMax = low or 0, high or 0
+        return math.degrees(motion_fc.read(asm).mechanism.joints[0].zero["rz"])
+    for low, high, want in ((None, None, -160), (90, 270, 200), (190, None, 200), (None, -170, -520), (-350, 350, -160)):
+        try:
+            got = zero(low, high)
+        except MotionError as e:
+            got = str(e)
+        check(not isinstance(got, str) and abs(got - want) < 1e-6, f"200 degrees between {low} and {high} is {want}", got)
+    refused("an angle that no turn brings within the limits", ["Hinge", "outside its own limits"], lambda: zero(0, 90))
+    App.closeDocument(doc.Name)
+
+
 def test_solve():
     try:
         installed = jmodelica.discover()
@@ -301,6 +395,16 @@ def test_solve():
     if installed is None:
         print("SKIP JModelica is not installed", flush=True)
         return
+    asm, _links, joints = ex.fourbar(App.newDocument("Limited"))
+    for j in joints.values():
+        j.EnableAngleMin = j.EnableAngleMax = True
+        j.AngleMin, j.AngleMax = -179, 179
+    asm.Document.recompute()
+    try:
+        s = motion_run.solve(motion_fc.read(asm).mechanism, 0.5, 50, installation=installed)
+        check(max(s.closure()) < 1e-6, "a four-bar with limits on all four joints", max(s.closure()))
+    except MotionError as e:
+        check(False, "a four-bar with limits on all four joints", e)
     asm, _links, _joints = ex.fourbar(App.newDocument("Solved"))
     reading = motion_fc.read(asm)
     m, index = reading.mechanism, reading.joint_of["A"]
@@ -320,7 +424,8 @@ def test_solve():
 
 
 def main():
-    tests = (test_fourbar, test_against_freecad, test_slider_crank, test_robot, test_groups, test_refusals, test_solve)
+    tests = (test_fourbar, test_against_freecad, test_slider_crank, test_robot, test_groups, test_refusals,
+             test_parts_without_a_solid, test_link_array, test_turns, test_solve)
     only = os.environ.get("NXSTYLE_ONLY", "").split(",")
     for test in [t for t in tests if t.__name__ in only] or tests:
         try:
