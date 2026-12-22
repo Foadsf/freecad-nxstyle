@@ -677,6 +677,20 @@ class ShellAndWorkflowGuardTests(unittest.TestCase):
         self.assertIn("contents: write", publish)
         self.assertNotIn("contents: write", text[:text.index("  publish:")])
 
+    def test_scripts_run_by_path_are_executable_in_git(self):
+        # a commit made on Windows can drop the bit; the release then fails with "Permission denied"
+        paths = ["packaging/linux/AppRun", "packaging/linux/build.sh",
+                 "packaging/macos/NX-Style", "packaging/macos/build.sh"]
+        try:
+            listed = subprocess.run(["git", "ls-files", "-s", "--", *paths], cwd=ROOT,
+                                    capture_output=True, text=True, timeout=30)
+        except OSError:
+            self.skipTest("git is not available")
+        if listed.returncode or not listed.stdout:
+            self.skipTest("not a git checkout")
+        modes = {line.split("\t")[1]: line.split()[0] for line in listed.stdout.splitlines()}
+        self.assertEqual(modes, dict.fromkeys(paths, "100755"))
+
     def test_la28_build_scripts_use_the_pinned_asset(self):
         for rel in ("packaging/linux/build.sh", "packaging/macos/build.sh",
                     "packaging/windows/build.ps1"):
