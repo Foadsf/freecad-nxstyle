@@ -116,8 +116,12 @@ def discover_freecadcmd(env, which=shutil.which):
             return None, "$%s=%r cannot be parsed (%s)" % (FREECADCMD_ENV, raw, e)
         # a first word with a path separator in it must exist as a file;
         # only a bare name is looked up on PATH
+        if parts:
+            parts = [p.strip('"') for p in parts]     # non-POSIX splitting keeps the quotes
+        # Windows takes both separators, so a word with either is a path, not a name
         if parts and (Path(parts[0]).is_file()
-                      or (os.sep not in parts[0] and which(parts[0]))):
+                      or (not any(s and s in parts[0] for s in (os.sep, os.altsep))
+                          and which(parts[0]))):
             return parts, "$%s" % FREECADCMD_ENV
         return None, ("$%s=%r does not name an existing file or a command on PATH"
                       % (FREECADCMD_ENV, raw))
