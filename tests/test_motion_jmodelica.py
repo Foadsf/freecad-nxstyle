@@ -236,10 +236,10 @@ class Failures(unittest.TestCase):
 
     def test_cancel_ends_the_compiler(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, NXSTYLE_FMU_CACHE=folder):
-            begin = time.monotonic()
-            with self.assertRaises(jmodelica.Cancelled):
+            begin, asked = time.monotonic(), []
+            with self.assertRaises(jmodelica.Cancelled):     # the third time it asks, whatever the computer's speed
                 jmodelica.compile_model("model Slow\n  Real x = time;\nend Slow;\n", "Slow", jmodelica.require(),
-                                        cancelled=lambda: time.monotonic() - begin > 1.0)
+                                        cancelled=lambda: asked.append(1) or len(asked) > 2)
             self.assertLess(time.monotonic() - begin, 20)
             self.assertEqual(list(Path(folder).iterdir()), [])
 
