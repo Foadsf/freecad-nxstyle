@@ -94,6 +94,32 @@ class FakeObj:
         return ""
 
 
+class FakeExtrusion(FakeObj):
+    """Part::Extrusion as FreeCAD 1.1 has it: its own length and taper names, and a Base that takes one
+    object (a (sketch, subs) pair raises TypeError)."""
+    LENGTHS = ("LengthFwd", "LengthRev", "TaperAngle", "TaperAngleRev")
+
+    def __init__(self, doc, type_id, name):
+        super().__init__(doc, type_id, name)
+        self.PropertiesList = ["Base", "Dir", "DirLink", "DirMode", "FaceMakerClass", "InnerWireTaper",
+                               "LengthFwd", "LengthRev", "Reversed", "Solid", "Symmetric", "TaperAngle",
+                               "TaperAngleRev"]
+        self.LengthFwd = self.LengthRev = self.TaperAngle = self.TaperAngleRev = 0.0
+        self.Symmetric = self.Reversed = False
+        self.Base, self.DirMode, self.Dir = None, "Custom", None
+        del self.Profile
+
+    def __setattr__(self, name, value):
+        if name == "Base" and isinstance(value, (tuple, list)):
+            raise TypeError("Type must be App.DocumentObject or None, not tuple")
+        if name in ("Length", "Length2", "Midplane", "SideType", "Type", "TaperAngle2") \
+                and name in self.__dict__.get("PropertiesList", ()):
+            raise AttributeError(f"Part::Extrusion has no property {name}")
+        if name in self.LENGTHS and not isinstance(value, Quantity):
+            value = Quantity(value)
+        object.__setattr__(self, name, value)
+
+
 class FakeBody(FakeObj):
     def __init__(self, doc, type_id, name):
         super().__init__(doc, type_id, name)
@@ -127,7 +153,7 @@ class FakeDoc:
         while unique in self.objects:
             unique = f"{name}{n:03d}"
             n += 1
-        cls = FakeBody if type_id == "PartDesign::Body" else FakeObj
+        cls = {"PartDesign::Body": FakeBody, "Part::Extrusion": FakeExtrusion}.get(type_id, FakeObj)
         obj = cls(self, type_id, unique)
         self.objects[unique] = obj
         return obj
@@ -287,10 +313,70 @@ class Builds(Harness):
         self.assertIs(result, feature)
         self.assertEqual(feature.TypeId, "Part::Extrusion")
         self.assertFalse(feature.Solid)
-        self.assertEqual(feature.Base[0], self.sketch)
-        self.assertEqual(feature.Length, 25.0)
-        self.assertEqual(feature.TaperAngle, 5.0)
+        self.assertIs(feature.Base, self.sketch)
+        self.assertEqual((feature.LengthFwd.Value, feature.LengthRev.Value), (25.0, 0.0))
+        self.assertEqual(feature.TaperAngle.Value, 5.0)
         self.assertTrue(self.controller.ExtrudeAdapter().accepts(feature))
+
+
+class Sheet(Harness):
+    def session(self, **over):
+        s = fake_session(self.controller, self.doc, self.sketch, self.body, mode="new_body",
+                         body_type="sheet", **over)
+        ctl = self.controller.Controller()
+        ctl.session, ctl.validate, s.stage = s, lambda force=False: None, "parameterize"
+        return ctl, s
+
+    def built(self, **over):
+        ctl, s = self.session(**over)
+        plan = self.core.plan_extrude("new_body", True, True, body_type="sheet")
+        feature, _result = s.adapter.build(s, plan)
+        s.feature_name = feature.Name
+        return ctl, s, feature
+
+    @staticmethod
+    def shown(f):
+        return (f.LengthFwd.Value, f.LengthRev.Value, f.Symmetric, f.Reversed,
+                f.TaperAngle.Value, f.TaperAngleRev.Value)
+
+    def test_start_end_symmetric_and_second_draft_reach_the_extrusion(self):
+        ctl, s, f = self.built()
+        self.assertTrue(ctl.change_extrude_limits(-4.0, 10.0))
+        self.assertTrue(ctl.change_draft(5.0, 10.0))
+        self.assertEqual(self.shown(f), (10.0, 4.0, False, False, 5.0, 10.0))
+        self.assertEqual(s.adapter._limits_of(f), (-4.0, 10.0))
+        self.assertTrue(ctl.change_extrude_limits(-6.0, 6.0))       # symmetric: one draft on both halves
+        self.assertEqual(self.shown(f), (12.0, 0.0, True, False, 5.0, 5.0))
+        self.assertEqual(s.adapter._limits_of(f), (-6.0, 6.0))
+        self.assertTrue(ctl.change_extrude_limits(-8.0, 0.0))
+        self.assertEqual(self.shown(f)[:4], (8.0, 0.0, False, True))
+        self.assertEqual(s.adapter._limits_of(f), (-8.0, 0.0))
+        s.draft = (0.0, 0.0)
+        s.adapter.read(s, f)
+        self.assertEqual((s.body_type, s.draft[0], s.extrude_limits), ("sheet", 5.0, (-8.0, 0.0)))
+
+    def test_sheet_of_picked_curves_is_refused_not_widened_to_the_sketch(self):
+        ctl, s = self.session(edges=["Edge1"])
+        plan = self.core.plan_extrude("new_body", True, True, body_type="sheet")
+        with self.assertRaisesRegex(self.core.CommandError, "picked curves"):
+            s.adapter.build(s, plan)
+        self.assertIn("picked curves", s.adapter.problem(s))
+        s.body_type = "solid"
+        self.assertFalse(ctl.change_body_type("sheet"))
+        self.assertEqual(s.body_type, "solid")
+        self.assertIn("picked curves", s.notice)
+
+    def test_edit_parameters_reads_a_bare_base(self):
+        ctl, s, f = self.built()
+        s.edit, s.sketch = True, None
+        s.remember_visibility = lambda *a: None
+        for name in ("_suspend_gate", "_start_timer", "_listen", "_watch"):
+            patch = mock.patch.object(ctl, name)
+            patch.start()
+            self.addCleanup(patch.stop)
+        ctl._edit(s, f)
+        self.assertIs(s.sketch, self.sketch)
+        self.assertIsNone(s.edges)
 
 
 class SwapOnEdit(Harness):

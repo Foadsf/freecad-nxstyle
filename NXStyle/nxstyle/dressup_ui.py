@@ -11,9 +11,8 @@ in NX). Edit Parameters reopens the same dialog with the feature's collectors an
 Parameter mapping and validation are dressup_core's, testable headless.
 
 NX options with no PartDesign equivalent are listed in each dialog as not offered
-(dressup_core.NOT_OFFERED), never shown as dead controls: variable radius shows its
-start/end fields but names itself unsupported in the dialog when the host Fillet has no
-such properties, and Shell's Join/Mode choices are the host feature's own enumerations,
+(dressup_core.NOT_OFFERED), never shown as dead controls: Edge Blend has one
+constant radius, and Shell's Join/Mode choices are the host feature's own enumerations,
 disabled until a host feature proves it has them. Exact NX section order/naming beyond
 the gap analysis is low-confidence and follows the existing NXStyle dialogs.
 """
@@ -83,12 +82,12 @@ class _DressupPanel(FeaturePanel):
         return out
 
     def _verdict_for(self, key, pick):
-        ok, why = super()._verdict_for(key, pick)
-        if ok and key == self.MAIN and pick.body is None:
+        # before the one-body rule, which would otherwise call a loose solid "another body"
+        if key == self.MAIN and pick.kind in self.specs[key].kinds and pick.body is None:
             return False, (f"{self.NAME} works on the edges/faces of a body; "
                            f"{pick.label} is not in one (a Part workbench solid: "
                            f"use the Part workbench's own dressup)")
-        return ok, why
+        return super()._verdict_for(key, pick)
 
     def extra_problems(self, params, picks):
         problems = []
@@ -168,59 +167,17 @@ class EdgeBlendPanel(_EdgePanel):
         self.collector_block(section, "edges")
         self._use_all_box(section)
         section = dlg.add_section("Radius")
-        self.radius_type = _combo("nxBlendRadiusType", "Radius Type", core.RADIUS_TYPES)
-        section.add_row("Radius Type", self.radius_type)
         self.radius = LengthField("nxBlendRadius", minimum=0.0)
         section.add_row("Radius", self.radius)
-        self.start_radius = LengthField("nxBlendStartRadius", minimum=0.0)
-        section.add_row("Start Radius", self.start_radius)
-        self.end_radius = LengthField("nxBlendEndRadius", minimum=0.0)
-        section.add_row("End Radius", self.end_radius)
-        self.variable_note = QtWidgets.QLabel(
-            "Variable radius is not offered on this FreeCAD: its Fillet has no "
-            "start/end radius properties, so the start radius is applied as a "
-            "constant Radius (see the status line).")
-        self.variable_note.setObjectName("nxBlendVariableNote")
-        self.variable_note.setWordWrap(True)
-        self.variable_note.setVisible(False)
-        section.add_widget(self.variable_note)
-        self._radius_section = section
-        self._wire(self.radius_type, self.radius, self.start_radius, self.end_radius)
+        self._wire(self.radius)
 
     def load(self, params):
         super().load(params)
-        _set_combo(self.radius_type, params["radius_type"])
         self.radius.set_value_mm(params["radius"])
-        self.start_radius.set_value_mm(params["start_radius"])
-        self.end_radius.set_value_mm(params["end_radius"])
-        self._refresh_rows()
 
     def values(self):
-        return {"radius_type": self.radius_type.currentData(),
-                "radius": self.radius.value_mm(),
-                "start_radius": self.start_radius.value_mm(),
-                "end_radius": self.end_radius.value_mm(),
+        return {"radius": self.radius.value_mm(),
                 "use_all_edges": self.use_all.isChecked()}
-
-    def _refresh_rows(self):
-        variable = self.radius_type.currentData() == "variable"
-        self._radius_section.set_row_visible(self.radius, not variable)
-        self._radius_section.set_row_visible(self.start_radius, variable)
-        self._radius_section.set_row_visible(self.end_radius, variable)
-        if not variable:
-            self.variable_note.setVisible(False)
-
-    def _changed(self):
-        self._refresh_rows()
-        super()._changed()
-
-    def apply_params(self, feature, params, picks):
-        skipped = super().apply_params(feature, params, picks)
-        unsupported = any(name == "Variable radius" for name, _why in skipped)
-        # Named in the dialog, fields left editable: the start radius is the
-        # constant Radius actually applied, so it must stay changeable here.
-        self.variable_note.setVisible(unsupported)
-        return skipped
 
 
 class ChamferPanel(_EdgePanel):

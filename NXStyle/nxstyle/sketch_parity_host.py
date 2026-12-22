@@ -2,14 +2,15 @@
 """NX Sketcher parity over a real sketch (tranche 5): no Gui, so freecadcmd
 exercises it (tests/fc_sketcher.py).
 
-Host semantics measured on FreeCAD 1.1.4: geometry scales in place per curve
+Host semantics measured on FreeCAD 1.1: geometry scales in place per curve
 (Part geometry .scale about a centre, assigned back to Sketch.Geometry, the
 constraints ride along); a dimension's datum, driving flag, name and expression
 binding are the host's (setDatum / setDriving / renameConstraint /
 setExpression('Constraints[i]')); addExternal(obj, sub, defining) makes a
 projected curve defining (in the profile Shape) or reference (ExternalGeo
-only); delExternal also deletes constraints to that curve, so converting a
-projected curve refuses while such constraints exist rather than losing them.
+only), and toggleConstruction on its GeoId switches that in place, keeping
+relations. ExternalGeometry groups the sub-names by source object, so curves are
+counted on ExternalGeo (its first two entries are the axes).
 Dimension tolerances have no host field: they are stored as JSON in a dynamic
 string property on the sketch, keyed by the dimension's name (auto-named when
 a tolerance is set on an unnamed dimension), inside the same undo step.
@@ -169,14 +170,60 @@ def _store_tolerance(sk, index, values):
     sk.NXDimensionTolerances = json.dumps(data, sort_keys=True)
 
 
+def _bindings(sk, index):
+    """[(path, expression)] bound to a constraint, by index or by name."""
+    name = sk.Constraints[index].Name
+    paths = {f"Constraints[{index}]", f".Constraints[{index}]",
+             f"Constraints.{name}", f".Constraints.{name}"}
+    return [(path, expr) for path, expr in getattr(sk, "ExpressionEngine", []) or []
+            if path in paths]
+
+
+def _geos(constraint):
+    return [g for g in (constraint.First, constraint.Second, constraint.Third)
+            if g != GEO_UNDEF]
+
+
+def _dimension_head(c, target_type):
+    """The constraint spec, without its value, for target_type on c's geometry."""
+    geos = _geos(c)
+    if target_type in ("Radius", "Diameter") or len(geos) == 1:
+        return (target_type, geos[0])
+    if int(c.FirstPos) and int(c.SecondPos):
+        return (target_type, c.First, int(c.FirstPos), c.Second, int(c.SecondPos))
+    if int(c.FirstPos):
+        return (target_type, c.First, int(c.FirstPos), geos[1])
+    return (target_type, geos[0], geos[1])
+
+
+def method_values(sk, index):
+    """{method: dialog value} for the methods this dimension's geometry can take."""
+    c = sk.Constraints[index]
+    out = {}
+    for method, _label in core.METHODS.get(c.Type, ()):
+        target = core.METHOD_TYPE[method]
+        if target == c.Type:
+            value = float(c.Value)
+        else:
+            head = _dimension_head(c, target)
+            if target not in ("Radius", "Diameter"):
+                if len(_geos(c)) == 1 and int(c.FirstPos):
+                    continue                # one point's offset from the origin
+                if len(head) == 4 and target != "Distance":
+                    continue                # point to line has no X or Y form
+            try:
+                value = measured_value(sk, head)
+            except Exception:
+                continue
+        out[method] = math.degrees(value) if c.Type == "Angle" else value
+    return out
+
+
 def dimension_values(sk, index):
     """The dimension dialog's starting values for a constraint."""
     c = sk.Constraints[index]
-    expression = ""
-    for path, expr in getattr(sk, "ExpressionEngine", []) or []:
-        if path in (f"Constraints[{index}]", f".Constraints[{index}]",
-                    f"Constraints.{c.Name}", f".Constraints.{c.Name}"):
-            expression = expr
+    bound = _bindings(sk, index)
+    expression = bound[-1][1] if bound else ""
     tol = tolerances(sk).get(c.Name, {}) if c.Name else {}
     value = float(c.Value)
     if c.Type == "Angle":
@@ -184,6 +231,7 @@ def dimension_values(sk, index):
     return {"type": c.Type, "method": core.method_of(c.Type), "value": value,
             "driving": bool(sk.getDriving(index)), "name": c.Name or "",
             "expression": expression, "tolerance_type": tol.get("type", "none"),
+            "method_values": method_values(sk, index),
             "upper": tol.get("upper"), "lower": tol.get("lower")}
 
 
@@ -242,6 +290,9 @@ def _apply_dimension_inner(sk, index, values, scale_first, report):
             if factor:
                 report["anchor"] = scale_sketch(sk, factor)
                 report["scaled"] = factor
+        if not expression:
+            for path, _bound in _bindings(sk, index):
+                sk.setExpression(path, None)     # cleared in the dialog
         if expression:
             sk.setExpression(f"Constraints[{index}]", expression)
             doc.recompute()
@@ -260,8 +311,6 @@ def _apply_dimension_inner(sk, index, values, scale_first, report):
             signed = _datum_value(c.Type, values["value"])
             sk.setDatum(index, App.Units.Quantity(
                 signed, App.Units.Angle if c.Type == "Angle" else App.Units.Length))
-        else:
-            sk.setExpression(f"Constraints[{index}]", None)
         if bool(sk.getDriving(index)) != driving:
             sk.setDriving(index, driving)
         name = (values.get("name") or "").strip()
@@ -277,32 +326,25 @@ def _apply_dimension_inner(sk, index, values, scale_first, report):
 def _convert_method(sk, index, target_type):
     """Replace a dimension with another method on the same geometry.
 
-    Radius<->diameter keeps the measured size; distance methods keep the datum
-    (the dialog's value then applies). The new constraint takes the old one's
-    place in the list order only approximately (host appends): the index
-    returned is the one to edit."""
+    The new dimension starts at the measured size, so converting does not move
+    anything by itself (the dialog's value then applies). The new constraint
+    takes the old one's place in the list order only approximately (host
+    appends): the index returned is the one to edit."""
     c = sk.Constraints[index]
-    geos = [g for g in (c.First, c.Second, c.Third) if g != GEO_UNDEF]
-    positions = [(c.First, int(c.FirstPos)), (c.Second, int(c.SecondPos)),
-                 (c.Third, int(c.ThirdPos))]
+    head = _dimension_head(c, target_type)
     value = float(c.Value)
     if c.Type == "Radius" and target_type == "Diameter":
         value *= 2
     elif c.Type == "Diameter" and target_type == "Radius":
         value /= 2
-    if target_type in ("Radius", "Diameter"):
-        spec = (target_type, geos[0], value)
-    elif len(geos) == 1:
-        spec = (target_type, geos[0], value)
-    elif int(c.FirstPos) and int(c.SecondPos):
-        spec = (target_type, positions[0][0], positions[0][1],
-                positions[1][0], positions[1][1], value)
     else:
-        spec = (target_type, positions[0][0], positions[0][1], geos[1], value) \
-            if int(c.FirstPos) else (target_type, geos[0], geos[1], value)
+        try:
+            value = measured_value(sk, head)
+        except Exception:
+            pass
     driving, name = bool(sk.getDriving(index)), c.Name
     sk.delConstraint(index)
-    new = sk.addConstraint(Sketcher.Constraint(*spec))
+    new = sk.addConstraint(Sketcher.Constraint(*head, value))
     if not driving:
         sk.setDriving(new, False)
     if name:
@@ -377,13 +419,18 @@ def create_dimension(sk, spec, values=None, scale_first=True):
 
 
 # ------------------------------------------------------------------ Project Curve
+def external_count(sk):
+    """How many external curves the sketch holds (ExternalGeo starts with the axes)."""
+    return max(0, len(sk.ExternalGeo) - 2)
+
+
 def project_curve(sk, obj_name, sub, defining=False, intersection=False):
     """Project an edge into the sketch: reference by default (NX), defining on
     request. Returns the external GeoId (-3, -4, …)."""
     doc = sk.Document
+    before = external_count(sk)
     doc.openTransaction("Project Curve")
     try:
-        before = len(sk.ExternalGeometry)
         sk.addExternal(obj_name, sub, bool(defining), bool(intersection))
         doc.commitTransaction()
     except Exception:
@@ -391,79 +438,47 @@ def project_curve(sk, obj_name, sub, defining=False, intersection=False):
         raise
     doc.recompute()
     sk.solve()
-    if len(sk.ExternalGeometry) != before + 1:
+    if external_count(sk) <= before:
         raise ValueError(f"the host did not project {sub} of {obj_name} "
                          "(it may already be projected)")
     return -3 - before
 
 
 def external_defining_map(sk):
-    """{external index: defining?} read from the sketch Shape.
-
-    The host exposes no defining flag (ExternalTypes stayed [0] for both on
-    1.1.4), but defining external geometry joins the profile Shape and
-    reference geometry does not, so each projected curve is matched against
-    the Shape's edges (type and end/centre points, in global coordinates).
-    A defining curve identical to an own curve can read as defining when it is
-    reference; conversion then keeps it defining, which is the safe direction
-    only for that duplicate case and is named in the docs."""
-    out = {}
-    shape = sk.Shape
-    edges = [] if shape is None or shape.isNull() else shape.Edges
-    placement = sk.getGlobalPlacement()
-    for i in range(len(sk.ExternalGeometry)):
-        geo = sk.ExternalGeo[i + 2] if i + 2 < len(sk.ExternalGeo) else None
-        out[i] = False
-        if geo is None:
-            continue
-        points = []
-        for attr in ("StartPoint", "EndPoint", "Center"):
-            point = getattr(geo, attr, None)
-            if point is not None:
-                points.append(placement.multVec(point))
-        for edge in edges:
-            curve = edge.Curve
-            if curve.TypeId.replace("Part::Geom", "") not in geo.TypeId:
-                continue
-            ends = [v.Point for v in edge.Vertexes]
-            centre = getattr(curve, "Center", None)
-            candidates = ends + ([centre] if centre is not None else [])
-            if points and all(any((p - q).Length < 1e-6 for q in candidates)
-                              for p in points):
-                out[i] = True
-                break
-    return out
+    """{external index: defining?}, from the host's flag on each external curve."""
+    return {i: bool(Sketcher.ExternalGeometryFacade(sk.ExternalGeo[i + 2]).testFlag("Defining"))
+            for i in range(external_count(sk))}
 
 
-def convert_projected(sk, ext_index, defining):
-    """Reference <-> defining for a projected curve, by re-projecting in place.
-
-    Refuses while constraints reference any projected curve: the host deletes
-    those constraints with the external link (measured on 1.1.4), and losing
-    relations silently is worse than refusing."""
-    links = list(sk.ExternalGeometry)
-    if not 0 <= ext_index < len(links):
+def set_defining(sk, ext_index, defining):
+    """Make one projected curve defining or reference, in place, as one undo step."""
+    was = external_defining_map(sk).get(ext_index)
+    if was is None:
         raise ValueError("no such projected curve")
-    if any(c.First < -2 or c.Second < -2 or c.Third < -2 for c in sk.Constraints):
-        raise ValueError("relations reference projected geometry; converting it "
-                         "would delete them on this host, so it is refused — "
-                         "delete those relations first")
-    was_defining = external_defining_map(sk)
+    if was == bool(defining):
+        return
     doc = sk.Document
     doc.openTransaction("Project Curve: " + ("Defining" if defining else "Reference"))
     try:
-        for i in reversed(range(len(links))):
-            sk.delExternal(i)
-        for i, (obj, subs) in enumerate(links):
-            for sub in subs:
-                keep = bool(defining) if i == ext_index else was_defining.get(i, False)
-                sk.addExternal(obj.Name, sub, keep)
+        sk.toggleConstruction(-3 - ext_index)
         doc.commitTransaction()
     except Exception:
         doc.abortTransaction()
         raise
     doc.recompute()
     sk.solve()
+
+
+def convert_projected(sk, ext_index, defining):
+    """Reference <-> defining for a projected curve.
+
+    Refuses while relations reference any projected curve."""
+    if not 0 <= ext_index < external_count(sk):
+        raise ValueError("no such projected curve")
+    if any(geo < -2 for c in sk.Constraints for geo in _geos(c)):
+        raise ValueError("relations reference projected geometry; delete them "
+                         "first, then convert")
+    set_defining(sk, ext_index, defining)
 
 
 def region_boundary_copy(sk, external_geo):

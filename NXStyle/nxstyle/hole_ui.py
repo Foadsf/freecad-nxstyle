@@ -211,6 +211,13 @@ class HolePanel:
         self.cut_depth.set_value_mm(p["cut_depth"])
         self.countersink_angle.setValue(p["countersink_angle"])
         self.tapered_angle.setValue(p["tapered_angle"])
+        self._cut_type = p.get("cut_type")
+        if p["form"] == "standard":
+            self.form_combo.addItem(f"{self._cut_type} (standard cut, kept)", "standard")
+            self.form_combo.setCurrentIndex(self.form_combo.count() - 1)
+        # the thread the Diameter field already belongs to (Edit Parameters keeps its value)
+        self._thread_key = ((p.get("thread_type"), p.get("thread_size"))
+                            if self.edit and p["threaded"] else None)
         self.threaded.setChecked(bool(p["threaded"]))
         self.model_thread.setChecked(bool(p["model_thread"]))
         self.direction.set_reversed(bool(p["reversed"]))
@@ -222,6 +229,8 @@ class HolePanel:
     def values(self):
         p = {
             "form": self.form_combo.currentData(),
+            "cut_type": (self._cut_type if self.form_combo.currentData() in ("standard", "tapered")
+                         else None),
             "diameter": self.diameter.value_mm(),
             "depth_type": self.limits.kind_key(),
             "depth": self.limits.value.value_mm(),
@@ -313,7 +322,9 @@ class HolePanel:
             prop = {"thread_type": "ThreadType", "thread_size": "ThreadSize",
                     "thread_class": "ThreadClass", "thread_fit": "ThreadFit"}[key]
             values = core._enumerations(feature, prop) or []
-            current = combo.currentData() or wanted.get(key) or getattr(feature, prop, None)
+            # the user's choice, else the loaded/remembered one, else what the host settled on
+            candidates = (combo.currentData(), wanted.get(key), getattr(feature, prop, None))
+            current = next((c for c in candidates if c not in core.NO_CHOICE and c in values), None)
             combo.blockSignals(True)
             combo.clear()
             for v in values:
@@ -321,6 +332,34 @@ class HolePanel:
             i = combo.findData(current)
             combo.setCurrentIndex(i if i >= 0 else 0)
             combo.blockSignals(False)
+
+    def _prepare_thread(self, f):
+        """Put the thread on the feature first: the host's size and class lists, and the hole
+        diameter, follow Threaded and Thread Type."""
+        wanted = self._thread_wanted
+        chosen = (self.thread_fields["thread_type"].currentData(), wanted.get("thread_type"),
+                  getattr(f, "ThreadType", None), core.default_thread_type(f))
+        kind = next((c for c in chosen if c not in core.NO_CHOICE), None)
+        if not getattr(f, "Threaded", False):
+            diameter = self.diameter.value_mm()
+            if diameter and diameter > 0:      # the host picks the size nearest a written Diameter
+                f.Diameter = float(diameter)
+            f.Threaded = True
+        if kind is not None and getattr(f, "ThreadType", None) != kind:
+            f.ThreadType = kind
+        self._fill_thread_choices(f)
+        size = self.thread_fields["thread_size"].currentData()
+        if size in core.NO_CHOICE or (kind, size) == self._thread_key:
+            return
+        if getattr(f, "ThreadSize", None) != size:
+            f.ThreadSize = size
+        self.doc.recompute()
+        diameter = core._num(getattr(f, "Diameter", None))
+        if diameter:
+            self.diameter.blockSignals(True)
+            self.diameter.set_value_mm(diameter)
+            self.diameter.blockSignals(False)
+        self._thread_key = (kind, size)
 
     def _poll(self, force=False):
         if not self.open:
@@ -336,17 +375,26 @@ class HolePanel:
         key = repr(sorted((k, repr(v)) for k, v in p.items()))
         if key == self.state and not force:
             return
-        self.state = key
-        problems = core.validate(p)
-        if not centres_of(self.sketch or _NoSketch):
-            problems = problems + ["no circle or arc in the sketch gives Hole an axis"]
-        self.error = "; ".join(problems) if problems else None
         self.skipped = []
+        centres = centres_of(self.sketch or _NoSketch)
+        failed = None
+        if p["threaded"] and centres:
+            try:
+                self._prepare_thread(self._ensure_feature())
+            except Exception as e:
+                failed = f"{type(e).__name__}: {e}"
+            p = self.values()
+        self.state = repr(sorted((k, repr(v)) for k, v in p.items()))
+        problems = core.validate(p)
+        if not centres:
+            problems = problems + ["no circle or arc in the sketch gives Hole an axis"]
+        self.error = failed or ("; ".join(problems) if problems else None)
         if self.error is None:
             try:
                 f = self._ensure_feature()
                 self._fill_thread_choices(f)
                 p = self.values()          # thread choices may have settled on host values
+                self.state = repr(sorted((k, repr(v)) for k, v in p.items()))
                 self.skipped = core.apply_to_feature(f, p)
                 self.doc.recompute()
                 if not f.isValid():
@@ -479,7 +527,11 @@ class HolePanel:
             if view is not None:
                 view.Visibility = True
         _remembered.clear()
-        _remembered.update(self.values())
+        values = self.values()
+        values.pop("cut_type")                     # belongs to the edited hole, not the next one
+        if values["form"] == "standard":
+            values.pop("form")
+        _remembered.update(values)
         return True
 
     def _end(self, outcome, note="", abort=False):

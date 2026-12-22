@@ -254,6 +254,7 @@ class GateManager:
         self.intent_memory = {}
         self._intent_touched = set()   # rules the user set on the Top Border Bar
         self.active_command = None          # command whose collectors are taking picks, if any
+        self._idle_rules = {}               # curve/face rules to restore when it ends
         self.cue_providers = []             # f() -> cue text, top last (the open command)
         self.intent_note = ""               # why the last intent expansion added nothing
         self._intent_busy = False
@@ -376,15 +377,18 @@ class GateManager:
             self.intent_memory.setdefault(command, {})[slot] = rule
         else:
             self._intent_touched.add(slot)
+        self._apply_intent(attr, listeners, rule)
+        return True
+
+    def _apply_intent(self, attr, listeners, rule):
         if getattr(self, attr) == rule:
-            return True
+            return
         setattr(self, attr, rule)
         for f in list(listeners):
             try:
                 f(rule)
             except Exception:
                 pass
-        return True
 
     def set_curve_rule(self, rule, command=None):
         """The curve rule a collector applies to a picked curve (it does not gate selection).
@@ -419,6 +423,8 @@ class GateManager:
         """A command's collectors start taking picks: the Top Border Bar shows (and edits)
         that command's remembered rules. Returns the rules in force."""
         rules = self.remembered_intent(command, defaults)
+        if self.active_command is None:
+            self._idle_rules = {"curve_rule": self.curve_rule, "face_rule": self.face_rule}
         self.active_command = command
         self.set_curve_rule(rules["curve"], command=command)
         self.set_face_rule(rules["face"], command=command)
@@ -426,8 +432,16 @@ class GateManager:
         return rules
 
     def deactivate_command(self, command):
-        if self.active_command == command:
-            self.active_command = None
+        """The command ended: general selection gets its own Curve and Face Rule back, not
+        the command's (Edge Blend's Tangent Curves would grow ordinary edge picks)."""
+        if self.active_command != command:
+            return
+        self.active_command = None
+        idle, self._idle_rules = self._idle_rules, {}
+        for attr, listeners in (("curve_rule", self.rule_listeners),
+                                ("face_rule", self.face_rule_listeners)):
+            if attr in idle:
+                self._apply_intent(attr, listeners, idle[attr])
 
     # -------------------------------------------------------------- cue line
     def push_cue(self, provider):
@@ -612,16 +626,14 @@ def _edited_sketch_hits(view, xy):
         if sketch is None or not sketch.isDerivedFrom("Sketcher::SketchObject"):
             return []
         project = view.getPointOnScreen
-        placement = sketch.Placement
+        placement = sketch.getGlobalPlacement()
         found = []
         for index, geo in enumerate(list(sketch.Geometry or [])):
             points = []
+            if geo.TypeId == "Part::GeomPoint":
+                continue                        # listed with the vertices below
             try:
-                if geo.TypeId == "Part::GeomPoint":
-                    points = [App.Vector(geo.X, geo.Y, 0)]
-                else:
-                    edge = geo.toShape()
-                    points = edge.discretize(Number=24)
+                points = geo.toShape().discretize(Number=24)
             except Exception:
                 continue
             screen = []
@@ -645,17 +657,25 @@ def _edited_sketch_hits(view, xy):
                 if best is None or dist < best:
                     best = dist
             if best is not None and best <= 8:
-                if geo.TypeId == "Part::GeomPoint":
-                    try:
-                        element = f"Vertex{sketch.getVertexIndex(index, 1) + 1}"
-                    except Exception:
-                        element = f"Edge{index + 1}"
-                else:
-                    element = f"Edge{index + 1}"
                 found.append((best, {"doc": sketch.Document.Name, "top": sketch.Name,
-                                     "sub": element}))
+                                     "sub": f"Edge{index + 1}"}))
+        points = []
+        # end points and centres; external geometry's vertices follow with negative ids
+        for vertex in range(3 * len(list(sketch.Geometry or []))):
+            try:
+                geo_index, position = sketch.getGeoVertexIndex(vertex)
+                if geo_index < 0:
+                    break
+                sx, sy = project(placement.multVec(sketch.getPoint(geo_index, position)))
+            except Exception:
+                break
+            dist = ((sx - xy[0]) ** 2 + (sy - xy[1]) ** 2) ** 0.5
+            if dist <= 8:
+                points.append((dist, {"doc": sketch.Document.Name, "top": sketch.Name,
+                                      "sub": f"Vertex{vertex + 1}"}))
+        points.sort(key=lambda item: item[0])
         found.sort(key=lambda item: item[0])
-        return [row for _dist, row in found]
+        return [row for _dist, row in points + found]       # points first, as they are small
     except Exception:
         return []
 
@@ -841,7 +861,9 @@ class _RuleCombo(QtWidgets.QComboBox):
     def select(self, key):
         i = self.findData(key)
         if i >= 0 and i != self.currentIndex():
+            blocked = self.blockSignals(True)      # shown, not chosen by the user
             self.setCurrentIndex(i)
+            self.blockSignals(blocked)
 
 
 class CurveRule(_RuleCombo):

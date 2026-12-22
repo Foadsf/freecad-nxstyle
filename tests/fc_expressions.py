@@ -149,6 +149,21 @@ def main():
     check(not ok and any("unit symbol" in p for p in problems),
           "unit-symbol name refused", problems)
 
+    # an edit that leaves a driven feature failed is refused, not committed
+    for what, edit in (
+            ("deleting the expression that drives the Pad",
+             lambda rows: [r for r in rows if r["name"] != "breadth"
+                           and r["name"] != "derived"]),
+            ("a value the Pad cannot build",
+             lambda rows: [dict(r, formula="0 mm") if r["name"] == "breadth" else r
+                           for r in rows])):
+        before = (pad.Length.Value, body.Shape.Volume, list(doc.UndoNames))
+        ok, problems = host.apply_rows(doc, sheet, edit(host.read_rows(sheet)))
+        after = (pad.Length.Value, body.Shape.Volume, list(doc.UndoNames))
+        check(not ok and any(p.startswith("Pad: ") for p in problems)
+              and before == after and "Invalid" not in pad.State,
+              what + " is refused and undone", (problems, before, after, pad.State))
+
     # second feature + suppression by expression
     sk2 = body.newObject("Sketcher::SketchObject", "Sketch2")
     sk2.AttachmentSupport = [(xy_plane(body), "")]
