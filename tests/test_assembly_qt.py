@@ -156,6 +156,9 @@ class Harness(unittest.TestCase):
     def tearDown(self):
         self.nav.deleteLater()
 
+    def test_panel_shrinks_so_it_does_not_hold_up_the_window_height(self):
+        self.assertLess(self.nav.minimumSizeHint().height(), 160)
+
     def rows(self, tree):
         return [[tree.topLevelItem(i).text(c) for c in range(tree.columnCount())]
                 for i in range(tree.topLevelItemCount())]
