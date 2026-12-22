@@ -108,6 +108,8 @@ class KeyboardAccess(QtCore.QObject):
 
         def enter():
             widgets = dock.findChildren(QtWidgets.QTreeWidget) if name in ("Model", "NXPartNavigator") else []
+            # findChildren lists the Part Navigator's Details panel before its tree
+            widgets.sort(key=lambda w: w.objectName() != "nxNavTree")
             widgets += self.dock_controls(dock)
             for widget in widgets:
                 if widget.isVisible() and widget.isEnabled() and widget.focusPolicy() & Qt.TabFocus:
