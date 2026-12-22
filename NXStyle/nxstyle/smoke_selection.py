@@ -309,6 +309,7 @@ def gate_layers(smoke):
         when = tf.setCurrentIndex(tf.findData("face")) or m.history[-1]
         Gui.Selection.addSelection(doc.Name, "Round", top)
         face_refused = ("Round", top) not in leaf_selected()
+        face_why = panel.refused["edges"]           # the dialog shows the latest refusal only
         Gui.Selection.addSelection(doc.Name, "Round", arc)
         chain = sorted(s for o, s in leaf_selected() if o == "Round")
         smoke.check("a Type Filter change during the command does not replace the command's gate: a face is "
@@ -321,14 +322,15 @@ def gate_layers(smoke):
                     and w.count.text() == "(3)" and w.mark.text() == "✔",
                     f"{chain}, {w.count.text()}")
         Gui.Selection.addSelection(doc.Name, "OtherBox", "Edge1")
+        other_why = panel.refused["edges"]
         Gui.Selection.addSelection(doc.Name, "Loose", "Edge1")
-        refused = panel.refused["edges"]
+        loose_why = panel.refused["edges"]
+        reasons = [face_why, other_why, loose_why]
         smoke.check("the dialog says why it refused picks: a face, an edge of another body, an edge "
                     "outside any body",
-                    "is a face" in panel.dialog.status.text() or "not in one" in refused,
-                    refused)
-        smoke.check("other-body and loose edges are refused with reasons, the collected chain stands",
-                    "not in one" in refused and len(panel.picks["edges"]) == 3, refused)
+                    "is a face" in face_why and "works on one body" in other_why
+                    and "not in one" in loose_why and "not in one" in w.message.text()
+                    and len(panel.picks["edges"]) == 3, reasons)
         panel.reject()
         qwait(100)
         restored = (m.history[-1], not Gui.Control.activeDialog(), leaf_selected())

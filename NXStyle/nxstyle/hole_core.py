@@ -54,6 +54,7 @@ NOT_OFFERED = [
 
 DEFAULTS = {
     "form": "simple",
+    "cut_type": None,             # a HoleCutType value this dialog has no form for; kept as is
     "diameter": 6.0,
     "depth_type": "dimension",
     "depth": 12.0,
@@ -79,6 +80,8 @@ _CUT_TYPE = {"simple": "None", "counterbore": "Counterbore", "countersink": "Cou
              "counterdrill": "Counterdrill", "tapered": "None"}
 _DEPTH_TYPE = {"dimension": "Dimension", "through_all": "ThroughAll"}
 _DRILL_POINT = {"angled": "Angled", "flat": "Flat"}
+# What the host's thread enumerations hold while no thread is chosen.
+NO_CHOICE = (None, "", "None", "---")
 
 
 def _num(value):
@@ -104,7 +107,10 @@ def validate(params):
     """Problems with a parameter set, in dialog order; empty when it can build."""
     p = merged(params)
     problems = []
-    if p["form"] not in FORM_LABELS:
+    if p["form"] == "standard":
+        if not p.get("cut_type"):
+            problems.append("a standard cut needs the cut type it keeps")
+    elif p["form"] not in FORM_LABELS:
         problems.append(f"unknown hole form {p['form']!r}")
     if p["depth_type"] not in dict(DEPTH_TYPES):
         problems.append(f"unknown depth type {p['depth_type']!r}")
@@ -141,7 +147,7 @@ def validate(params):
         angle = _num(p.get("tip_angle"))
         if angle is None or not 0 < angle < 180:
             problems.append("Tip Angle must be between 0 and 180 degrees")
-    if p["threaded"] and not p.get("thread_size"):
+    if p["threaded"] and p.get("thread_size") in NO_CHOICE:
         problems.append("Threaded hole needs a thread size")
     return problems
 
@@ -155,6 +161,14 @@ def _enumerations(feature, prop):
     except Exception:
         return None
     return list(values) if values else None
+
+
+def default_thread_type(feature):
+    """The host's ISO metric thread, else its first real one; None when it offers none."""
+    values = [v for v in _enumerations(feature, "ThreadType") or [] if v not in NO_CHOICE]
+    if "ISOMetricProfile" in values:
+        return "ISOMetricProfile"
+    return values[0] if values else None
 
 
 def apply_to_feature(feature, params):
@@ -177,6 +191,13 @@ def apply_to_feature(feature, params):
         if allowed is not None and isinstance(value, str) and value not in allowed:
             skipped.append((name, f"{value!r} is not one of {allowed} on this FreeCAD"))
             return False
+        # Writing a value the host already has is not neutral: PartDesign reloads a
+        # standard cut's table sizes over the sizes the feature carries.
+        current = getattr(feature, name, None)
+        if isinstance(value, float):
+            current = _num(current)
+        if current == value:
+            return True
         try:
             setattr(feature, name, value)
         except Exception as e:
@@ -194,7 +215,8 @@ def apply_to_feature(feature, params):
     set_prop("Tapered", p["form"] == "tapered")
     if p["form"] == "tapered":
         set_prop("TaperedAngle", float(p["tapered_angle"]))
-    set_prop("HoleCutType", _CUT_TYPE.get(p["form"], "None"))
+    kept = p["cut_type"] if p["form"] in ("standard", "tapered") else None
+    set_prop("HoleCutType", kept or _CUT_TYPE.get(p["form"], "None"))
     if p["form"] in ("counterbore", "countersink", "counterdrill"):
         set_prop("HoleCutDiameter", float(p["cut_diameter"]))
     if p["form"] in ("counterbore", "counterdrill"):
@@ -219,11 +241,18 @@ def params_from_feature(feature):
     """The dialog parameters an existing PartDesign::Hole carries (Edit Parameters)."""
     p = dict(DEFAULTS)
     cut = getattr(feature, "HoleCutType", "None")
+    form = {"Counterbore": "counterbore", "Countersink": "countersink",
+            "Counterdrill": "counterdrill"}.get(cut)
+    has_cut = cut not in NO_CHOICE
     if getattr(feature, "Tapered", False):
         p["form"] = "tapered"
+        p["cut_type"] = cut if has_cut else None
+    elif form:
+        p["form"] = form
+    elif has_cut:                  # a screw-standard cut set in the stock dialog
+        p["form"], p["cut_type"] = "standard", cut
     else:
-        p["form"] = {"Counterbore": "counterbore", "Countersink": "countersink",
-                     "Counterdrill": "counterdrill"}.get(cut, "simple")
+        p["form"] = "simple"
     for key, prop in (("diameter", "Diameter"), ("depth", "Depth"), ("tip_angle", "DrillPointAngle"),
                       ("cut_diameter", "HoleCutDiameter"), ("cut_depth", "HoleCutDepth"),
                       ("countersink_angle", "HoleCutCountersinkAngle"),

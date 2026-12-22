@@ -142,6 +142,26 @@ class Mapping(unittest.TestCase):
         for key, value in params.items():
             self.assertEqual(back[key], value, key)
 
+    def test_unknown_cut_type_survives_edit_parameters(self):
+        for tapered in (False, True):
+            f = FakeHole(enums={"HoleCutType": ["None", "Counterbore", "ISO 4762"]})
+            f.HoleCutType, f.Tapered, f.TaperedAngle = "ISO 4762", tapered, 2.0
+            params = hc.params_from_feature(f)
+            self.assertEqual(params["form"], "tapered" if tapered else "standard")
+            self.assertEqual(hc.validate(params), [])
+            self.assertEqual(hc.apply_to_feature(f, params), [])
+            self.assertEqual(f.HoleCutType, "ISO 4762")
+            # choosing another form still replaces it
+            hc.apply_to_feature(f, dict(params, form="simple"))
+            self.assertEqual(f.HoleCutType, "None")
+
+    def test_unchanged_values_are_not_written_again(self):
+        f = FakeHole()
+        hc.apply_to_feature(f, {"form": "counterbore"})
+        del f.set_order[:]
+        hc.apply_to_feature(f, {"form": "counterbore"})
+        self.assertEqual(f.set_order, [])
+
     def test_editable_only_holes(self):
         self.assertIsNotNone(hc.editable(FakeHole()))
         other = FakeHole()

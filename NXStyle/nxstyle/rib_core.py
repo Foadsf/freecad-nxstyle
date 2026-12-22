@@ -43,7 +43,7 @@ NOT_OFFERED = [
 
 DEFAULTS = {
     "thickness": 3.0,
-    "draft_angle": 0.0,           # degrees, Pad TaperAngle; positive narrows away from sketch
+    "draft_angle": 0.0,           # degrees, Pad TaperAngle; positive widens away from sketch
     "preview": True,
 }
 
