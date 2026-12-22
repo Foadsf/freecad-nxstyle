@@ -445,5 +445,23 @@ class ChangeRefusals(Harness):
         self.assertIn("Sheet body with Boolean Unite", s.notice)
 
 
+class RevolveAxis(Harness):
+    def test_a_new_specify_vector_survives_the_rebuild(self):
+        # the rebuild read the old feature's axis back over the one just chosen: XC was never applied
+        ctl = self.controller.Controller()
+        rebuilt = []
+        for name in ("_remove_box", "_abort", "_close_panel", "_restore_visibility", "log"):
+            setattr(ctl, name, lambda *a: None)
+        ctl._plan = lambda s, mode: {}
+        ctl._rebuild = lambda mode, plan, tries: rebuilt.append(dict(ctl.session.axis))
+        old = {"vector": "sketch_v", "point": (0.0, 0.0, 0.0)}
+        adapter = types.SimpleNamespace(sync=lambda s, f: setattr(s, "axis", dict(old)), carry=lambda f: {})
+        ctl.session = types.SimpleNamespace(stage="parameterize", swapping=False, edit=False, mode="new_body",
+                                            axis=dict(old), axis_error=None, axis_pick=False,
+                                            adapter=adapter, feature=lambda: object(), carried={})
+        self.assertTrue(ctl.change_axis("XC", None))
+        self.assertEqual(rebuilt, [{"vector": "XC", "point": (0.0, 0.0, 0.0)}])
+
+
 if __name__ == "__main__":
     unittest.main()
