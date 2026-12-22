@@ -267,6 +267,21 @@ def main():
     page, problems = host.exploded_to_drawing(doc, asm, ev)
     check(page is not None and page.Views and page.Views[0].Source,
           "exploded shape placed on a drawing page", problems)
+    check([v.Name for v in host.exploded_views(asm)] == [ev.Name],
+          "saved exploded views are listed", host.exploded_views(asm))
+    restored_top = page.Views[0].Source[0].Shape.BoundBox.ZMax
+    host.exploded_apply(doc, ev, True)
+    page2, _ = host.exploded_to_drawing(doc, asm, ev)
+    check(close(page2.Views[0].Source[0].Shape.BoundBox.ZMax, restored_top, 1e-6),
+          "drawing of an applied explosion does not move the parts twice",
+          (restored_top, page2.Views[0].Source[0].Shape.BoundBox.ZMax))
+    other, _ = host.exploded_create(doc, asm, [(pin, (0, 0, 5))])
+    host.exploded_apply(doc, other, True)
+    check(not ev.NXExplodedApplied
+          and close(pin.Placement.Base.z, pin_z + 5.0),
+          "applying another explosion restores the first", pin.Placement.Base)
+    host.exploded_apply(doc, other, False)
+    check(close(pin.Placement.Base.z, pin_z), "both restored", pin.Placement.Base)
 
     # core sanity on the same graph (guards the fc numbers' meaning)
     check(core.dof_removed("Distance") == 1 and core.dof_removed("Cylindrical") == 4,
