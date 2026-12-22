@@ -55,6 +55,8 @@ A part is named by the path of labels from the top-level object (`Water tank / T
 For a volume claim, membership stays with the top-level objects: a claim's members are the sub-assemblies it owns. At *Components*, the findings name the part that sticks out of the claim, or the other owner's part that enters it.
 This is NX's clearance set at the level of components, rather than of the top assembly's direct children.
 
+Parts that move are checked over their whole motion with xref:motion-accuracy.adoc#clearance[Clearance over Motion], which uses the same Clearance Set.
+
 == Volume claims
 
 In a high-tech system layout every module owns a volume: the space reserved for it (a space reservation, _ruimteclaim_).
@@ -84,4 +86,6 @@ The offending volumes are drawn in red (*Claim violations*), the claims turn red
 image::tutorial-U-01-claims.png[Volume claims with a keep-out for the beam path; the cable bracket enters the stage's claim and the beam path]
 
 Claims are translucent boxes in each owner's colour, kept in the *Volume Claims* folder; hide the folder for a clean view of the parts.
+Parts that move are checked over their whole motion with xref:motion-optimization.adoc#space[Claims over Motion], and *Swept Volume* reserves the space that they pass through.
+
 NX has no volume claims: its Assembly Clearance checks parts against parts.

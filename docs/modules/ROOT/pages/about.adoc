@@ -9,6 +9,7 @@ FreeCAD's https://github.com/shaise/FreeCAD_SheetMetal[SheetMetal add-on] (Shai 
 https://github.com/execuc/LCInterlocking[LCInterlocking] (execuc and contributors, LGPL-2.1) is included for the Laser Cut application as https://github.com/Foadsf/LCInterlocking[a fork] with two fixes for FreeCAD 1.1 (Qt 6), under the same licence.
 The https://github.com/ryankembrey/FreeCAD-DFM-Workbench[DFM Workbench] (Ryan Kembrey, LGPL-2.1-or-later) is included as a submodule, from https://github.com/Foadsf/FreeCAD-DFM-Workbench[a fork] that adds a CNC milling process, for xref:dfm.adoc[Molded Part Validation].
 It needs https://github.com/CadQuery/OCP[OCP] (cadquery-ocp, Apache-2.0), VTK (BSD-3-Clause) and gmsh (GPL-2.0-or-later), which are not included: `launch_nx.py --install-dfm-deps` downloads them from PyPI into a folder outside the project.
+The xref:motion.adoc[Motion application] compiles its models with https://github.com/JModelica/JModelica[JModelica] (GPL-3.0 or CPL-1.0, and other licences for what it includes), a separate program that is not included either: xref:motion.adoc#licences[it is downloaded on request].
 Katydid is not affiliated with Robert McNeel & Associates; Grasshopper is their trademark, named only to describe the style of tool.
 
 == Trademarks
