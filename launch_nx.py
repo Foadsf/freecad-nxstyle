@@ -1580,6 +1580,7 @@ def main(argv: list[str] | None = None) -> int:
     extra = dict(user_env)
     harness = "smoke" if args.smoke_test else "tutorial" if args.tutorial else "run" if args.run else None
     if harness:
+        extra.setdefault("NXSTYLE_COMPILE_JOBS", "1")      # JModelica's C compilers count towards the memory ceiling
         if harness == "run":                  # the result goes to a folder of its own, removed afterwards
             out = Path(tempfile.mkdtemp(prefix="nxstyle-run-out-"))
         else:
