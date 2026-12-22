@@ -1,0 +1,52 @@
+= Tutorial BF: How accurate is a linkage?
+:description: Tolerances on a crank-rocker linkage's lengths and play in a pin, the rocker's error over a turn against its triangles, which tolerance to tighten, and the clearance to a post over the motion.
+
+[horizontal]
+Source:: Our own; the linkage is that of xref:tutorials/bd.adoc[tutorial BD]
+You learn:: Length Tolerance, Joint Tolerance, Accuracy Requirement, Accuracy Analysis, Clearance over Motion, a Clearance Set
+Needs:: JModelica, installed once (xref:motion.adoc#install[how])
+Sizes:: Base 180, crank 60, coupler 150, rocker 120; each ±0.05; play 0.04; a post of Ø6, 75 from the crank's axis
+
+== Step by step
+
+=== 1. The linkage and its motion
+
+*Application › Motion*, *Four-Bar Linkage*. *Solution*: 1 s in 360 steps. Select joint A, *Driver*: 360 deg/s.
+
+=== 2. Tolerances
+
+On the *Tolerances* tab, select joints A and B and click *Length Tolerance*: ±0.05 on the crank. Do the same for B and C (coupler), D and C (rocker), A and D (base).
+
+Select joint B, *Joint Tolerance*, *Largest play* 0.04.
+
+image::tutorial-BF-01-play.png[The Joint Tolerance dialog]
+
+=== 3. What has to be accurate
+
+Select joint D, *Accuracy Requirement*: largest error 0.1 deg, *Position* _Over the Motion_. Then *Home › Solve*, and close the animation.
+
+=== 4. The analysis
+
+*Accuracy Analysis*. The window shows the errors of 100,000 simulated linkages, what each tolerance contributes, and the largest error over the turn.
+
+image::tutorial-BF-02-accuracy.png[Histogram, contributions and the error over the motion]
+
+The rocker's angle follows from two triangles, so the sensitivities can be computed by hand: differentiate it for each length. The replay does that at every position and gets the same largest error.
+
+=== 5. Tighten one
+
+Give the length that has the largest effect there ±0.02 and analyse again. Tightening another one costs as much and gains less.
+
+=== 6. A post in the way
+
+A post stands beside the crank, 75 mm from its axis. *Solve* again, then *Clearance over Motion*. The crank's round end turns on a circle of 60 + 10 mm and the post reaches to 75 − 3, so 2 mm are left. Choose the pair _Crank, Post_ to see it.
+
+image::tutorial-BF-03-clearance.png[The crank where it comes closest to the post]
+
+A Clearance Set (*Assemblies › Assembly Clearance*) with the three moving bars against the post and a zone of 5 mm reports the crank as a soft interference, and from when on.
+
+== The replay
+
+include::partial$generated/tutorial-BF.adoc[]
+
+include::partial$outcome-legend.adoc[]

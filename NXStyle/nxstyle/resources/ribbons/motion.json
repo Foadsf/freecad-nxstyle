@@ -1,0 +1,101 @@
+{
+  "_comment": "Motion (NX Motion): the active assembly as a mechanism of rigid bodies, compiled by JModelica (motion_ui.py). The joints are FreeCAD's assembly joints under NX Motion's names; what cannot be converted is refused by name.",
+  "title": "Motion",
+  "workbench": "AssemblyWorkbench",
+  "essential": ["NXStyle_MotionSolution", "NXStyle_MotionDriver", "NXStyle_MotionSolve", "NXStyle_MotionAnimation",
+                "NXStyle_MotionGraph"],
+  "tabs": [
+    {"name": "Home", "groups": [
+      {"name": "Mechanism", "items": [
+        {"cmd": "NXStyle_MotionSolution", "label": "Solution", "size": "large"},
+        {"cmd": "NXStyle_MotionMechanism", "label": "Mechanism Check"},
+        {"cmd": "NXStyle_MotionLink", "label": "Link"},
+        {"cmd": "Assembly_ToggleGrounded", "label": "Fix"},
+        {"cmd": "Std_SetMaterial", "label": "Assign Material"},
+        {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"}
+      ]},
+      {"name": "Joint", "items": [
+        {"cmd": "Assembly_CreateJointRevolute", "label": "Revolute", "size": "large"},
+        {"cmd": "Assembly_CreateJointSlider", "label": "Slider"},
+        {"cmd": "Assembly_CreateJointCylindrical", "label": "Cylindrical"},
+        {"cmd": "Assembly_CreateJointBall", "label": "Spherical"},
+        {"cmd": "Assembly_CreateJointDistance", "label": "Planar"},
+        {"cmd": "Assembly_CreateJointParallel", "label": "Parallel"},
+        {"cmd": "Assembly_CreateJointFixed", "label": "Fixed"},
+        {"cmd": "NXStyle_MotionDriver", "label": "Driver", "size": "large"},
+        {"cmd": "NXStyle_MotionJoint", "label": "Joint Properties"}
+      ]},
+      {"name": "Loads", "items": [
+        {"cmd": "NXStyle_MotionForce", "label": "Force"},
+        {"cmd": "NXStyle_MotionTorque", "label": "Torque"},
+        {"cmd": "NXStyle_MotionSpring", "label": "Spring and Damper"}
+      ]},
+      {"name": "Analysis", "items": [
+        {"cmd": "NXStyle_MotionSolve", "label": "Solve", "size": "large"},
+        {"cmd": "NXStyle_MotionAnimation", "label": "Animation", "size": "large"},
+        {"cmd": "NXStyle_MotionGraph", "label": "Graph", "size": "large"},
+        {"cmd": "NXStyle_MotionExportCsv", "label": "Export Results"},
+        {"cmd": "NXStyle_MotionRestore", "label": "Restore Design Position"}
+      ]},
+      {"name": "Modelica", "items": [
+        {"cmd": "NXStyle_MotionExportModelica", "label": "Export Modelica Model"},
+        {"cmd": "NXStyle_MotionExportFmu", "label": "Export FMU"},
+        {"cmd": "NXStyle_MotionSetup", "label": "Install JModelica"}
+      ]},
+      {"name": "Examples", "items": [
+        {"cmd": "NXStyle_MotionExampleFourBar", "label": "Four-Bar Linkage"},
+        {"cmd": "NXStyle_MotionExampleArm", "label": "Robot Arm"}
+      ]}
+    ]},
+    {"name": "Robotics", "groups": [
+      {"name": "Robot", "items": [
+        {"cmd": "NXStyle_RobotTool", "label": "Robot Tool", "size": "large"},
+        {"cmd": "NXStyle_RobotPosition", "label": "Robot Position", "size": "large"},
+        {"cmd": "NXStyle_RobotWorkspace", "label": "Workspace", "size": "large"}
+      ]},
+      {"name": "Moves", "items": [
+        {"cmd": "NXStyle_RobotMoves", "label": "Check Moves", "size": "large"},
+        {"cmd": "NXStyle_MotionSolve", "label": "Solve", "size": "large"},
+        {"cmd": "NXStyle_MotionAnimation", "label": "Animation"},
+        {"cmd": "NXStyle_MotionGraph", "label": "Graph"},
+        {"cmd": "NXStyle_MotionExportCsv", "label": "Export Results"}
+      ]},
+      {"name": "Exchange", "items": [
+        {"cmd": "NXStyle_RobotExportUrdf", "label": "Export URDF", "size": "large"}
+      ]}
+    ]},
+    {"name": "Tolerances", "groups": [
+      {"name": "Deviations", "items": [
+        {"cmd": "NXStyle_MotionLengthTolerance", "label": "Length Tolerance", "size": "large"},
+        {"cmd": "NXStyle_MotionJointTolerance", "label": "Joint Tolerance", "size": "large"}
+      ]},
+      {"name": "Accuracy", "items": [
+        {"cmd": "NXStyle_MotionAccuracyRequirement", "label": "Accuracy Requirement", "size": "large"},
+        {"cmd": "NXStyle_MotionAccuracy", "label": "Accuracy Analysis", "size": "large"}
+      ]},
+      {"name": "Interference", "items": [
+        {"cmd": "NXStyle_MotionClearance", "label": "Clearance over Motion", "size": "large"},
+        {"cmd": "NXStyle_ClearanceAnalysis", "label": "Assembly Clearance"}
+      ]}
+    ]},
+    {"name": "Optimization", "groups": [
+      {"name": "Space", "items": [
+        {"cmd": "NXStyle_SweptVolume", "label": "Swept Volume", "size": "large"},
+        {"cmd": "NXStyle_ClaimsOverMotion", "label": "Claims over Motion", "size": "large"},
+        {"cmd": "NXStyle_VolumeClaim", "label": "Volume Claim"},
+        {"cmd": "NXStyle_CheckVolumeClaims", "label": "Check Volume Claims"}
+      ]},
+      {"name": "Optimization", "items": [
+        {"cmd": "NXStyle_DesignVariable", "label": "Variable", "size": "large"},
+        {"cmd": "NXStyle_DesignGoal", "label": "Goal", "size": "large"},
+        {"cmd": "NXStyle_Optimize", "label": "Optimize", "size": "large"}
+      ]}
+    ]},
+    {"include": "modeling:Assemblies"},
+    {"include": "modeling:Analysis"},
+    {"include": "common:View"},
+    {"include": "common:Tools"},
+    {"include": "common:PLM"},
+    {"include": "common:Application"}
+  ]
+}

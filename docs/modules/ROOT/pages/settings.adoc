@@ -72,6 +72,8 @@ include::partial$generated/settings.adoc[]
 | No Algorithmic Modeling (Katydid) | `"algorithmic_modeling": "none"`
 | No Sheet Metal (SheetMetal add-on) | `"sheet_metal": "none"`
 | No Laser Cut (LCInterlocking add-on) | `"laser_cut": "none"`
+| No Motion application (JModelica) | `"motion": "none"`
+| A JModelica of your own | `"jmodelica_home": "D:/tools/jmodelica-2.15"`
 | No Molded Part Validation (DFM Workbench) | `"dfm": "none"`
 | No Manufacturing commands (Carbon) | `"manufacturing": "none"`
 | The FreeCAD-Nxt add-on, a trial (off by default; xref:nxt.adoc[]) | `"nxt": true`

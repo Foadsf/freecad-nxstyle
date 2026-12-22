@@ -124,6 +124,7 @@ QDockWidget QTreeWidget, QDockWidget QListWidget, QDockWidget QTableWidget {
 QDockWidget QTreeWidget::item:selected, QDockWidget QListWidget::item:selected {
     background: @nx-tint2; color: @nx-text;
 }
+QDockWidget QTableView::item:selected { background: @nx-tint2; color: @nx-text; }
 QDockWidget QAbstractItemView::item:focus { border: 1px solid @nx-accent; }
 QDockWidget QPushButton:focus, QToolBar#NXResourceBar QToolButton:focus,
 QToolBar#NXTopBorderBar QToolButton:focus { border: 1px solid @nx-accent; }

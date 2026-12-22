@@ -1204,6 +1204,30 @@ DFM_DEPS = ("cadquery-ocp==7.8.1.1.post1", "vtk==9.3.1", "gmsh==4.15.2")
 DFM_VTK_SHADOWS = ("vtkmodules", "vtk.py")     # the vtk wheel's Python side, removed after installing
 
 
+# --------------------------------------------------------------------------
+# JModelica: the Modelica compiler behind the Motion application. A program of its own with its own licences, started as
+# a separate process, never bundled: --install-jmodelica or Motion > Install JModelica downloads one pinned release
+# --------------------------------------------------------------------------
+def jmodelica_module():
+    """NXStyle/nxstyle/jmodelica.py, which needs no FreeCAD, loaded without the package around it."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("nxstyle_jmodelica", MODULE_DIR / "nxstyle" / "jmodelica.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def find_jmodelica(profile: Path, disabled: bool = False) -> str:
+    """What the Motion application will compile with, for the start-up lines."""
+    if disabled:
+        return "off (--no-motion)"
+    cfg = read_settings(profile)
+    if cfg.get("motion", "jmodelica") != "jmodelica":
+        return f"off (nxstyle.json: motion = {cfg.get('motion')!r})"
+    return jmodelica_module().status(str(cfg.get("jmodelica_home") or ""))
+
+
 def freecad_python(install: Install, probe: bool = False) -> tuple[Path | None, str]:
     """FreeCAD's own python.exe and its tag ('py311'); (None, '') where FreeCAD has no separate
     interpreter (AppImage, macOS bundle). The tag comes from the pythonXY.dll beside the binary
@@ -1352,7 +1376,7 @@ TUTORIAL_OUTCOMES = ("same", "differs", "missing", "limit", "skipped", "FAILED")
 TUTORIAL_KEYS = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R",
                  "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH",
                  "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ", "AR", "AS", "AT", "AU", "AV", "AW", "AX",
-                 "AY", "AZ", "BA", "BB", "BC")
+                 "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG")
 
 # A run's time limit grows with what it plans to do, so adding self-test steps or tutorials does not push a
 # healthy run over a fixed limit, while a run that hangs still ends. The self-test's 87 steps took 679 s on an
@@ -1867,7 +1891,8 @@ def main(argv: list[str] | None = None) -> int:
                          "BA PMI on the impeller: Linear, Radial, Centerline, Note, inherited by a drawing (runs AU first), "
                          "BB Hex bolt drawing: hidden lines, dimensions, a thread note with a leader (runs AQ first), "
 
-                         "BC release to manufacturing in Carbon (runs T and V first))")
+                         "BC release to manufacturing in Carbon (runs T and V first), "
+                         "BD a crank-rocker linkage driven and solved in Motion, BE a robot arm taught two moves, BF the linkage's accuracy and clearance, BG the lightest linkage for a swing (these need JModelica))")
     ap.add_argument("--keep-open", action="store_true", help="with --smoke-test: leave FreeCAD open afterwards")
     ap.add_argument("--require-all", action="store_true",
                     help="with --smoke-test: a check skipped because this FreeCAD lacks what it needs (no pythonocc, "
@@ -1898,6 +1923,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-dfm", action="store_true",
                     help="start without the DFM add-on (Analysis > Molded Part Validation; on by default once "
                          "--install-dfm-deps has run)")
+    ap.add_argument("--no-motion", action="store_true",
+                    help="start without the Motion application (mechanisms and robots, compiled by JModelica)")
+    ap.add_argument("--install-jmodelica", nargs="?", const="", metavar="ARCHIVE",
+                    help="install the JModelica release the Motion application uses (a download of 55 to 191 MB, or the "
+                         "release's ARCHIVE you downloaded; its SHA-256 is checked), then exit")
     ap.add_argument("--import-preferences", nargs="?", const="navigation", metavar="GROUPS",
                     help=f"copy preferences from your normal FreeCAD profile, which is only read: a comma list of "
                          f"{', '.join(IMPORT_GROUPS)} or all (default: navigation); \"import_preferences\" in "
@@ -1946,6 +1976,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{inst.version_str:>10}  {inst.exe}")
         return 0
 
+    if args.install_jmodelica is not None:                    # needs no FreeCAD
+        if args.dry_run:
+            print(json.dumps({"dry_run": True, "would": "download and install JModelica",
+                              "into": args.install_jmodelica or "the default folder"}, indent=2))
+            return 0
+        return jmodelica_module().main(["install", *([args.install_jmodelica] if args.install_jmodelica else [])])
+
     # --dry-run starts nothing: no version probe, no download, no check, no folder created
     install = pick_install(args.freecad, probe=not args.dry_run)
     if install.version is None:
@@ -1970,6 +2007,7 @@ def main(argv: list[str] | None = None) -> int:
     extra = dict(user_env)
     harness = "smoke" if args.smoke_test else "tutorial" if args.tutorial else "run" if args.run else None
     if harness:
+        extra.setdefault("NXSTYLE_COMPILE_JOBS", "1")      # JModelica's C compilers count towards the memory ceiling
         if harness == "run":                  # the result goes to a folder of its own, removed afterwards
             out = Path(tempfile.gettempdir()) / "nxstyle-run-out-<temporary>" if args.dry_run \
                 else Path(tempfile.mkdtemp(prefix="nxstyle-run-out-"))
@@ -2035,6 +2073,9 @@ def main(argv: list[str] | None = None) -> int:
     carbon_why = find_carbon(reading, disabled=args.no_carbon)
     if args.no_carbon:
         extra["NXSTYLE_CARBON"] = "0"
+    jmodelica_why = find_jmodelica(reading, disabled=args.no_motion)
+    if args.no_motion:
+        extra["NXSTYLE_MOTION"] = "0"
     dfm, dfm_why = find_dfm(reading, install, disabled=args.no_dfm)
     extra["NXSTYLE_DFM_EXPECTED"] = "1" if dfm_why.startswith(("bundled", "installed")) else "0"
     nxt, nxt_why = find_nxt(reading, install, enabled=args.nxt)
@@ -2053,7 +2094,7 @@ def main(argv: list[str] | None = None) -> int:
                           "profile": str(profile.resolve()), "settings": settings_why,
                           "strata": strata_why, "katydid": katydid_why,
                           "sheetmetal": sheetmetal_why, "lcinterlocking": lcinterlocking_why, "dfm": dfm_why,
-                          "nxt": nxt_why, "carbon": carbon_why, "import_preferences": groups,
+                          "nxt": nxt_why, "carbon": carbon_why, "jmodelica": jmodelica_why, "import_preferences": groups,
                           "user_addons": addons_why,
                           "command": cmd},
                          indent=2))
@@ -2073,6 +2114,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"LCInterlocking: {lcinterlocking_why}")
     print(f"Carbon: {carbon_why}")
     print(f"DFM: {dfm_why}")
+    print(f"JModelica: {jmodelica_why}")
     print(f"Nxt: {nxt_why}")
     print(f"Preferences: {prefs_why}")
     print(f"Your add-ons: {addons_why}")

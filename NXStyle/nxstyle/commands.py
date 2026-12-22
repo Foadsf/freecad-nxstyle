@@ -1456,7 +1456,7 @@ def register(apps):
                                   "(thickness, draft)", "PartDesign_Pad"),
     }
     from . import (alignment_ui, assembly_ui, carbon_ui, claims, clearance, collector_ui, drafting_ui, dressup_ui, gdt_ui,
-                   move_ui, msa_ui, parametric_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui,
+                   motion_ui, move_ui, msa_ui, parametric_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui,
                    sheetmetal_ui, sketch_ui, stackup_ui, thread_ui, titleblock_ui)
     table.update(collector_ui.COMMANDS)
     # tranche 2 modelling interiors: the single NX Edge Blend dialog supersedes the
@@ -1488,6 +1488,7 @@ def register(apps):
     table.update(parametric_ui.COMMANDS)
     table["NXStyle_PublishPackage"] = package_ui.PublishPackage()
     table.update(carbon_ui.commands())
+    table.update(motion_ui.commands())
     for key in config.BACKGROUNDS:
         table[f"NXStyle_Background_{key}"] = Background(key)
     from . import view_core
