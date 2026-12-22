@@ -29,6 +29,8 @@ discrete each else elseif elsewhen encapsulated end enumeration equation expanda
 for function if import impure in initial inner input loop model not operator or outer output package parameter partial
 protected public pure record redeclare replaceable return stream then true type when while within time world""".split())
 
+LIBRARIES = {"modelica", "modelicaservices", "complex"}      # a model of that name would hide the library
+
 LOOP_CLOSURE = f'''
   model LoopClosure "Closes a loop: the marked relative motions of the two frames are zero, the others carry no load"
     extends {MB}.Interfaces.PartialTwoFrames;
@@ -173,7 +175,7 @@ def _with_split_links(mechanism):
         joint = mechanism.joints[acting[0]]
         links = list(mechanism.links)
         old, half = joint.b, len(links)
-        links.append(Link(f"{joint.name}_side", f"Side of {joint.label}"))
+        links.append(Link(f"{joint.name}_side", f"Side of {joint.label}", com=links[old].com))
         joints = [j for j in mechanism.joints if j.kind != "free"]
         where = joints.index(joint)
         moved = Joint(joint.name, joint.kind, joint.a, half, joint.point_a, joint.axes_a, joint.label, joint.zero,
@@ -204,7 +206,8 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
             raise MotionError(f"{link.label} has no mass. A moving link needs one.")
     model = Model()
     model.mechanism, model.tree = mechanism, tree
-    used = set(KEYWORDS) | {"loopclosure", "arm", "along", "friction", "slidefriction", "endstop", "slideendstop"}
+    used = set(KEYWORDS) | LIBRARIES | {"loopclosure", "arm", "along", "friction", "slidefriction",
+                                          "endstop", "slideendstop"}
     model.name = identifier(name or mechanism.name, used)
     values = model.parameters
     declare, connect, extra = [], [], {}
@@ -450,6 +453,9 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
             "v": [f"{body}.v_0[{k}]" for k in (1, 2, 3)], "w": [f"{body}.w_a[{k}]" for k in (1, 2, 3)],
             "a": [f"{body}.a_0[{k}]" for k in (1, 2, 3)], "z": [f"{body}.z_a[{k}]" for k in (1, 2, 3)]})
     model.origins = origin
+    for joint in joints:                                     # a massless side moves with the link it is closed to
+        if joint.kind == "fixed" and joint.name.endswith("_closure") and links[joint.a].name.endswith("_side"):
+            model.links[joint.a], origin[joint.a] = model.links[joint.b], origin[joint.b]
     head = [f"model {model.name} {quoted(source or 'Mechanism ' + mechanism.name)}",
             "  // Written by NX-Style's Motion application. SI units, assembly coordinates; joints are at zero in the",
             "  // pose the assembly was drawn in. It needs only the Modelica Standard Library 3.2; edit it freely."]

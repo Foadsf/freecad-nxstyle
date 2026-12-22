@@ -228,6 +228,26 @@ def test_refusals():
     del first
 
 
+def test_a_surface_with_a_mass():
+    import Part
+    doc, asm, parts, _joints = bench()
+    parts["Plug"].ShapeMaterial = ex.material("Steel-Generic")
+    skin = asm.newObject("Part::Feature", "Skin")
+    skin.Shape = Part.makeBox(30, 30, 30).Shells[0]
+    doc.recompute()
+    ex.joint(asm, "Glue", "Fixed", (parts["Rod"], P()), (skin, skin.Placement.inverse() * parts["Rod"].Placement))
+    doc.recompute()
+    sim = motion_doc.create_simulation(asm)
+    refused("a surface on a part, by its name and with the way out", ["Skin", "Motion > Link"], lambda: motion_doc.read(sim))
+    link = motion_doc.create_element(sim, "Link", Part=skin, Source="Density", Density=1000.0)
+    refused("a density does not help it", ["Skin", "solid"], lambda: motion_doc.read(sim))
+    link.Source, link.Mass, link.Inertia = "Mass Properties", 0.25, V(100, 100, 100)
+    reading = motion_doc.read(sim)
+    mass = reading.mechanism.links[reading.link_of["Rod"]].mass
+    check(abs(mass - 0.25 - 7900 * 10 * 10 * 200 * 1e-9) < 1e-12, "with a Link that gives its mass, it counts", mass)
+    App.closeDocument(doc.Name)
+
+
 def installed():
     try:
         found = jmodelica.discover()
@@ -239,7 +259,7 @@ def installed():
 
 
 def main():
-    tests = (test_bench, test_refusals)
+    tests = (test_bench, test_refusals, test_a_surface_with_a_mass)
     only = os.environ.get("NXSTYLE_ONLY", "").split(",")
     for test in [t for t in tests if t.__name__ in only] or tests:
         try:
