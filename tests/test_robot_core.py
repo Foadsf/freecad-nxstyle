@@ -51,6 +51,15 @@ def puma(limits=None, swap=(), gravity=9.81):
     return Robot(m, 6, T[:3, 3], T[:3, :3])
 
 
+def straight_arm(limits=None):
+    """Six joints without offsets (z y y x y x), so that the wrist's centre can lie on axis 1."""
+    points = [np.array(p, float) for p in ((0, 0, 0), (0, 0, .3), (.3, 0, .3), (.55, 0, .3), (.55, 0, .3), (.55, 0, .3))]
+    links = [ground()] + [Link(f"L{k + 1}", mass=1.0, com=p, inertia=np.eye(3) * 0.01) for k, p in enumerate(points)]
+    joints = [Joint(f"J{k + 1}", "revolute", k, k + 1, p, frame_from_z(a), limits={"rz": (limits or {}).get(k, (None, None))})
+              for k, (p, a) in enumerate(zip(points, ((0, 0, 1), (0, 1, 0), (0, 1, 0), (1, 0, 0), (0, 1, 0), (1, 0, 0))))]
+    return Robot(Mechanism(links, joints), 6, points[-1] + [0.08, 0, 0])
+
+
 def same_set(test, found, expected, places=7):
     """The same configurations, angles taken modulo a full turn."""
     test.assertEqual(len(found), len(expected), (np.degrees(found).round(2), np.degrees(expected).round(2)))
@@ -189,6 +198,54 @@ class PumaTest(unittest.TestCase):
         self.assertIn("infinitely many", found.text(self.robot))
         self.assertAlmostEqual(min(abs(x[4]) for x in found.inside), 0, places=6)
 
+    def test_a_straight_wrist_keeps_to_the_limits(self):
+        """Only the sum (or difference) of joints 4 and 6 counts; any split of it within the limits will do."""
+        rng = np.random.default_rng(5)
+        for turn in (0.0, PI):                               # stretched, and folded back
+            for _ in range(6):
+                q = rng.uniform(-1, 1, 6)
+                q[4] = turn
+                four, six = rng.uniform(0.02, 0.5, 2)
+                arm = straight_arm({3: (q[3] - four, q[3] + four / 2), 5: (q[5] - six / 3, q[5] + six)})
+                E, p = arm.tool(q)
+                found = arm.inverse(p, E, np.zeros(6))
+                self.assertTrue(found, (np.degrees(q).round(2), found.text(arm)))
+                for x in found.inside:
+                    self.assertEqual(arm.beyond(x), {})
+                    np.testing.assert_allclose(arm.error(x, p, E), 0, atol=1e-9)
+                self.assertTrue(any(np.abs((x - q + PI) % (2 * PI) - PI)[[0, 1, 2, 4]].max() < 1e-6 for x in found.inside))
+        arm = straight_arm({3: (-0.5, 0.5), 5: (-0.5, 0.5)})         # 4 and 6 add up to more than both allow
+        E, p = arm.tool([0.2, 0.3, 0.6, 0.8, 0, 0.7])
+        self.assertFalse(any(abs(x[4]) < 1e-6 for x in arm.inverse(p, E).inside))
+
+    def test_the_reference_splits_a_straight_wrist(self):
+        E, p = straight_arm().tool([0.2, 0.3, 0.6, 0.8, 0, 0.2])
+        found = straight_arm().inverse(p, E, [0.2, 0.3, 0.6, 0.35, 0, 0.65])
+        np.testing.assert_allclose(found.inside[0], [0.2, 0.3, 0.6, 0.35, 0, 0.65], atol=1e-9)
+
+    def test_wrist_centre_on_the_first_axis(self):
+        """Joint 1 is free there, and what the wrist has to do depends on it."""
+        rng = np.random.default_rng(6)
+        for _ in range(4):
+            second = rng.uniform(1.0, 1.4)
+            third = math.acos(-0.3 * math.cos(second) / 0.25) - second
+            q = np.array([rng.uniform(-2, 2), second, third, *rng.uniform(-1.2, 1.2, 3)])
+            free = straight_arm()
+            E, p = free.tool(q)
+            at = free.frames(q)
+            wrist = at[0][2] @ [.55, 0, .3] + at[1][2]
+            self.assertLess(np.linalg.norm(wrist[:2]), 1e-12)
+            near = free.inverse(p, E, q)
+            self.assertTrue(near.infinite)
+            np.testing.assert_allclose(near.inside[0], q, atol=1e-7)
+            arm = straight_arm({k: (q[k] - 0.1, q[k] + 0.15) for k in (0, 3, 4, 5)})
+            found = arm.inverse(p, E, np.zeros(6))
+            self.assertTrue(found, (np.degrees(q).round(2), found.text(arm)))
+            for x in found.inside:
+                self.assertEqual(arm.beyond(x), {})
+                np.testing.assert_allclose(arm.error(x, p, E), 0, atol=1e-9)
+            self.assertLess(len(found.inside), 9)            # one for each shape of the arm, not a continuum
+
     def test_reach(self):
         points = self.robot.workspace(20000)
         shoulder = np.array([0, 0, 0.67183])
@@ -215,6 +272,18 @@ class PumaTest(unittest.TestCase):
                                    atol=1e-6)
         np.testing.assert_allclose((motion.at(t[5:-5] + h, 1) - motion.at(t[5:-5] - h, 1)) / (2 * h),
                                    motion.at(t[5:-5], 2), atol=1e-5)
+
+    def test_a_line_that_ends_in_another_shape_says_so(self):
+        """The line cannot pass from one shape of the arm to another; the tool gets there, the joints do not."""
+        start, goal = np.array([0.1, 0.8, -2.6, 0.2, 0.9, 0.1]), np.array([0.2, 0.9, -2.5, 0.3, 1.0, 0.2])
+        E, p = self.robot.tool(goal)
+        flipped = max(self.robot.inverse(p, E, goal).inside, key=lambda x: np.abs(x[:3] - goal[:3]).max())
+        motion = self.robot.line(start, p, E, duration=1.0, count=25)
+        self.assertEqual(motion.other_shape(goal), "")
+        text = motion.other_shape(flipped)
+        self.assertIn("another arm position", text)
+        k = int(np.abs(motion.q[-1] - flipped).argmax())
+        self.assertIn(f"J{k + 1} ends at {math.degrees(motion.q[-1][k]):.4g} degrees, not {math.degrees(flipped[k]):.4g}", text)
 
     def test_straight_line_refusals(self):
         start = np.array([0.1, 0.8, -2.6, 0.2, 0.9, 0.1])
