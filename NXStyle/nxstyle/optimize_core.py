@@ -14,7 +14,7 @@ import numpy as np
 FEASIBLE = 1e-6               # a limit exceeded by less than this, relative to its size, is kept
 CHANGE = 1e-4                 # of a variable's range: the change that gives a gradient
 GAIN = 1e-6                   # of the goal's value: what is worth going on for
-PATIENCE = 4                  # trials in a row without such a gain
+PATIENCE = 3                  # trials in a row closer together than CHANGE
 AIMS = ["Minimize", "Maximize", "At Most", "At Least"]
 
 
@@ -152,7 +152,7 @@ class _Search:
         from scipy.optimize import minimize
         x = np.array(x, float)
         base = (x - self.low) / self.span
-        good = {"u": base[free].copy(), "v": self.vector(self.look(x)), "best": self.best, "idle": 0}
+        good = {"u": base[free].copy(), "v": self.vector(self.look(x)), "last": base[free], "idle": 0}
         if good["v"] is None:
             return
 
@@ -164,15 +164,11 @@ class _Search:
         def value(u):
             count = len(self.history)
             v = at(u)
-            if len(self.history) == count:
-                pass                                         # asked for before
-            elif self.best is not good["best"] and self.best.better_than(good["best"], GAIN):
-                good["idle"] = 0
-            else:
-                good["idle"] += 1
-                if good["idle"] > PATIENCE:
+            if len(self.history) > count:                    # not asked for before
+                near = np.abs(u - good["last"]).max() < CHANGE
+                good["last"], good["idle"] = np.array(u, float), good["idle"] + 1 if near else 0
+                if good["idle"] >= PATIENCE:
                     raise Settled
-            good["best"] = self.best if good["idle"] == 0 else good["best"]
             if v is None:                                    # worse the further it is from where it still worked
                 far = float(np.linalg.norm(u - good["u"]))
                 v = good["v"] + np.concatenate(([1.0 + 10 * far], np.full(len(good["v"]) - 1, -1.0 - 10 * far)))
@@ -225,11 +221,11 @@ class _Search:
         before, outer = self.best, start
         self.best = start                                    # the best of this descent
         try:
-            for _round in range(4):
+            for _round in range(8):                          # begun again until that gains nothing more
+                before_round = self.best
                 self.slide(self.best.x, free)
-                found = self.best
-                after = self.probe(found, free)
-                if after is found:
+                self.probe(self.best, free)
+                if not self.best.better_than(before_round, 10 * GAIN):
                     break
             outer = self.best
         finally:

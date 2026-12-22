@@ -33,6 +33,16 @@ class Known(unittest.TestCase):
         self.assertAlmostEqual(found.best.values[0], 6 * math.pi * r * r, delta=1e-5 * 6 * math.pi * r * r)
         self.assertLess(len(found.history), 120)
 
+    def test_from_wherever_it_starts(self):
+        random = np.random.default_rng(3)
+        for volume, radius, height in random.uniform((50, 2, 5), (2000, 12, 50), (60, 3)):
+            with self.subTest(volume=volume, radius=radius, height=height):
+                found = optimize(lambda x: (2 * math.pi * x[0] * (x[0] + x[1]), math.pi * x[0] ** 2 * x[1]),
+                                 [Variable("radius", 1, 15, radius), Variable("height", 1, 60, height)],
+                                 [Goal("sheet", "Minimize"), Goal("volume", "At Least", volume)])
+                exact = 6 * math.pi * (volume / (2 * math.pi)) ** (2 / 3)
+                self.assertAlmostEqual(found.best.values[0], exact, delta=1e-5 * exact)
+
     def test_a_corner_of_the_limits(self):
         # Hock and Schittkowski's problem 24 has its optimum where two limits meet: (3, sqrt 3), value -1
         def evaluate(x):
