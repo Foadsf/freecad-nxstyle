@@ -237,6 +237,45 @@ def main():
     check(refused, "conversion refuses while relations reference the projection")
     proj.delConstraint(len(proj.Constraints) - 1)
     doc.recompute()
+    proj.addConstraint(Sketcher.Constraint("Radius", 0, 4.0))   # not on the projection
+    doc.recompute()
+    host.convert_projected(proj, 0, True)
+    check(host.external_defining_map(proj) == {0: True},
+          "an unrelated relation does not block conversion")
+
+    # a second and third edge of the same solid: ExternalGeometry groups them
+    many = make_sketch(body, "Many", z=3.0)
+    top = [f"Edge{i}" for i, e in enumerate(pad.Shape.Edges, 1)
+           if len(e.Vertexes) == 2 and all(close(v.Point.z, 3.0) for v in e.Vertexes)]
+    ids = [host.project_curve(many, "Pad", name, defining=n == 1)
+           for n, name in enumerate(top[:3])]
+    check(ids == [-3, -4, -5] and host.external_count(many) == 3
+          and host.external_defining_map(many) == {0: False, 1: True, 2: False},
+          "several edges of one solid project one after another",
+          (ids, host.external_defining_map(many), many.ExternalGeometry))
+    host.set_defining(many, 2, True)
+    host.set_defining(many, 1, False)
+    check(host.external_defining_map(many) == {0: False, 1: False, 2: True},
+          "each projected curve converts on its own", host.external_defining_map(many))
+
+    # a cleared formula unbinds; a method change starts from the measured size
+    sk3 = make_sketch(body, "Clear")
+    sk3.addGeometry(Part.LineSegment(App.Vector(0, 0, 0), App.Vector(30, 40, 0)), False)
+    doc.recompute()
+    rep = host.create_dimension(sk3, ("Distance", 0))
+    i = rep["index"]
+    values = host.dimension_values(sk3, i)
+    check(values["method_values"] == {"point_to_point": 50.0, "horizontal": 30.0,
+                                      "vertical": 40.0},
+          "each method offers its own measured value", values["method_values"])
+    host.apply_dimension(sk3, i, dict(values, expression="60 mm", name="span"))
+    check(close(sk3.Constraints[i].Value, 60.0), "formula drives the dimension",
+          sk3.ExpressionEngine)
+    host.apply_dimension(sk3, i, dict(host.dimension_values(sk3, i), expression="",
+                                      value=45.0))
+    check(not sk3.ExpressionEngine and close(sk3.Constraints[i].Value, 45.0),
+          "a cleared formula unbinds and the typed value holds",
+          (sk3.ExpressionEngine, sk3.Constraints[i].Value))
 
     # ---- region boundary copy: arc + projected chord extrudes as a half-disc
     region = make_sketch(body, "Region", z=3.0)

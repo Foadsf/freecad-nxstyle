@@ -606,10 +606,11 @@ class PrimitivePanel:
             self.steps["body"].refresh()
         elif ok:
             try:
+                from . import selection_intent
                 top = App.getDocument(doc).getObject(obj)
                 shape = top.getSubObject(sf.core.plain(sub))
                 picked = App.Vector(*pnt) if pnt else App.Vector()
-                ok, why = self.steps[self.active].take(shape, picked, getattr(pick.leaf, "Shape", None))
+                ok, why = self.steps[self.active].take(shape, picked, selection_intent.context_of(top, sf.core.plain(sub)))
             except Exception as e:
                 ok, why = False, str(e)
             if ok and self.active == "origin" and "point2" in self.steps and not self.steps["point2"].isHidden() \

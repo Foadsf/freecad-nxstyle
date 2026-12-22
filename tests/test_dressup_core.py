@@ -66,8 +66,7 @@ class Validation(unittest.TestCase):
 
     def test_blend_radius_must_be_positive(self):
         for params in ({"radius": 0}, {"radius": -1}, {"radius": float("nan")},
-                       {"radius_type": "variable", "end_radius": 0},
-                       {"radius_type": "law"}):
+                       {"radius": float("inf")}):
             with self.subTest(params=params):
                 self.assertTrue(dc.validate("blend", params))
 
@@ -120,25 +119,13 @@ class BlendMapping(unittest.TestCase):
         self.assertEqual([name for name, _ in skipped], ["UseAllEdges"])
         self.assertEqual(f.Base, (TIP, ["Edge1"]))    # collected edges still blend
 
-    def test_variable_radius_unsupported_is_named_not_faked(self):
+    def test_variable_radius_is_not_offered(self):
         f = FakeFeature("PartDesign::Fillet")
-        skipped = dc.apply_to_feature(
-            "blend", f, {"radius_type": "variable", "start_radius": 5, "end_radius": 2},
-            {"edges": [pick(TIP, "Edge1")]})
-        self.assertEqual([name for name, _ in skipped], ["Variable radius"])
-        self.assertIn("no start/end radius", skipped[0][1])
-        self.assertEqual(f.Radius, 5.0)               # constant fallback, disclosed
-
-    def test_variable_radius_probed_when_host_has_the_properties(self):
-        f = FakeFeature("PartDesign::Fillet", extra=("StartRadius", "EndRadius"))
-        skipped = dc.apply_to_feature(
-            "blend", f, {"radius_type": "variable", "start_radius": 5, "end_radius": 2},
-            {"edges": [pick(TIP, "Edge1")]})
-        self.assertEqual(skipped, [])
-        self.assertEqual((f.StartRadius, f.EndRadius), (5.0, 2.0))
-        p = dc.params_from_feature("blend", f)
-        self.assertEqual((p["radius_type"], p["start_radius"], p["end_radius"]),
-                         ("variable", 5.0, 2.0))
+        dc.apply_to_feature("blend", f, {"radius_type": "variable", "radius": 4, "start_radius": 5},
+                            {"edges": [pick(TIP, "Edge1")]})
+        self.assertEqual(f.Radius, 4.0)               # only the constant radius reaches the host
+        self.assertNotIn("radius_type", dc.merged("blend", {"radius_type": "variable"}))
+        self.assertIn("Variable radius", [name for name, _why in dc.NOT_OFFERED["blend"]])
 
     def test_picks_spanning_features_form_no_base(self):
         other = types.SimpleNamespace(Name="Pocket", Label="Pocket")
@@ -152,8 +139,7 @@ class BlendMapping(unittest.TestCase):
         f = FakeFeature("PartDesign::Fillet")
         f.Radius, f.UseAllEdges = Quantity(6.5), True
         p = dc.params_from_feature("blend", f)
-        self.assertEqual((p["radius"], p["use_all_edges"], p["radius_type"]),
-                         (6.5, True, "constant"))
+        self.assertEqual((p["radius"], p["use_all_edges"]), (6.5, True))
 
 
 class ChamferMapping(unittest.TestCase):

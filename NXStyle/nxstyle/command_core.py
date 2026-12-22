@@ -83,6 +83,8 @@ UNSUPPORTED = {}
 SECTION_ONE_SKETCH = "FreeCAD's Profile is one object: the section takes the curves of one sketch"
 SECTION_OFFSET = ("Section Offset (in-plane) is not offered: FreeCAD's Offset is the up-to-face offset, not "
                   "NX's offset of the section")
+SHEET_CURVES = ("a Sheet from picked curves is not offered: Part's Extrude takes a whole sketch; use Inferred "
+                "Curves, or Body type Solid")
 START_OFFSET = ("a start limit off the sketch plane is not offered: FreeCAD extrudes from the sketch plane, "
                 "so one limit must be 0 or the two must lie on opposite sides of it")
 
@@ -115,8 +117,8 @@ EXTRUDE_OPTIONS = [
      "FreeCAD has one taper angle per side, from the sketch plane; there is no draft-from-section, "
      "asymmetric or matched-ends variant"),
     ("Offset (single, two-sided, symmetric)", "not supported", SECTION_OFFSET),
-    ("Body type Sheet", "supported", "Boolean None only: a Part::Extrusion with Solid off, from the section; "
-                                     "a Sheet with Unite, Subtract or Intersect is refused"),
+    ("Body type Sheet", "supported", "Boolean None only: a Part::Extrusion with Solid off, from a whole sketch; "
+                                     "a Sheet from picked curves, or with Unite, Subtract or Intersect, is refused"),
     ("Change the Boolean when editing", "supported",
      "Unite and Subtract swap the Pad for a Pocket (or the Revolution for a Groove) in place; None, "
      "Intersect and a new target body on edit are not offered"),
@@ -313,6 +315,31 @@ def extrude_limits_of(type_, length, length2=0.0, midplane=False, reversed_=Fals
     if side == "Two sides" or type_ == "TwoLengths":
         return (-length, length2) if reversed_ else (-length2, length)
     return (-length, 0.0) if reversed_ else (0.0, length)
+
+
+# ------------------------------------------------------------------ Sheet (Part::Extrusion)
+def extrusion_limit_props(lim):
+    """Part::Extrusion's names for an extrude_limits result (it has no Type, Length or Midplane). Symmetric
+    splits LengthFwd over both sides; Reversed turns both sides round."""
+    two = lim["SideType"] == "Two sides"
+    return {"LengthFwd": lim["Length"], "LengthRev": lim["Length2"] if two else 0.0,
+            "Symmetric": lim["SideType"] == "Symmetric", "Reversed": lim["Reversed"]}
+
+
+def extrusion_draft_props(draft, symmetric):
+    """TaperAngle tapers the forward side and TaperAngleRev the reverse one, a symmetric extrusion's too,
+    which takes the one draft angle on both."""
+    first, second = draft[0], draft[1] or 0.0
+    return {"TaperAngle": first, "TaperAngleRev": first if symmetric else second}
+
+
+def extrusion_limits_of(forward, reverse, symmetric, reversed_):
+    """The (Start, End) a Part::Extrusion shows, or None when its length is Dir's own (both lengths 0)."""
+    if symmetric and forward:
+        return (-forward / 2.0, forward / 2.0)
+    if not forward and not reverse:
+        return None
+    return (0.0 - forward, reverse) if reversed_ else (0.0 - reverse, forward)
 
 
 # ------------------------------------------------------------------ Boolean on edit

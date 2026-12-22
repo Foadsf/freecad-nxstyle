@@ -351,10 +351,11 @@ class MovePanel:
         elif ok:
             step = self.steps[self.active]
             try:
+                from . import selection_intent
                 top = App.getDocument(doc).getObject(obj)
                 shape = top.getSubObject(sf.core.plain(sub))
                 picked = App.Vector(*pnt) if pnt else App.Vector()
-                ok, why = step.take(shape, picked, getattr(pick.leaf, "Shape", None))
+                ok, why = step.take(shape, picked, selection_intent.context_of(top, sf.core.plain(sub)))
             except Exception as e:
                 ok, why = False, str(e)
             if ok and self.active == "from" and not step.pending:

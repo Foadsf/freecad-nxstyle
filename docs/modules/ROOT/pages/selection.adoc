@@ -24,7 +24,7 @@ When the topology cannot prove the set (a wall pierced by a cross hole, walls la
 *Rib Faces* is shown greyed: a rib here is a Pad, and the host model carries no mark telling its faces from a boss's; Boss Faces covers a prismatic rib.
 * The *Snap Point* (Inferred Point, End Point, Mid Point, Arc/Ellipse/Sphere Center, Intersection Point, Quadrant Point, Existing Point, Point on Curve/Edge, Point on Face) says what a point pick snaps to in NX-Style point steps (the primitives, Move Object).
 The dialog's Point Type list and the Top Border Bar change each other.
-Inferred Point takes the snap candidate nearest the click.
+Inferred Point takes the centre of a picked arc or circle, the snap candidate nearest the click on another edge, and on a face the clicked spot unless the click is close to a circle's quadrant or centre.
 
 Rules are remembered per command: Edge Blend keeps its Tangent Curves, Shell its Face Rule, Extrude and Revolve keep separate Curve Rules.
 While a command collects, the Top Border Bar shows that command's rules, and changing them there changes the collector's dropdown too.

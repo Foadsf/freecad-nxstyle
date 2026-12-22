@@ -43,7 +43,6 @@ PICK_PROPERTIES = {
 MAIN_COLLECTOR = {"blend": "edges", "chamfer": "edges", "draft": "faces", "shell": "faces"}
 
 # NX words for the choices; keys are ours. Order/naming low-confidence beyond §3.
-RADIUS_TYPES = [("constant", "Constant"), ("variable", "Variable")]
 CHAMFER_TYPES = [("symmetric", "Symmetric"), ("asymmetric", "Asymmetric"),
                  ("offset_angle", "Offset and Angle")]
 SHELL_DIRECTIONS = [("inside", "Inside"), ("outside", "Outside")]
@@ -53,17 +52,9 @@ _CHAMFER_TYPE = {"symmetric": "Equal distance", "asymmetric": "Two distances",
                  "offset_angle": "Distance and Angle"}
 _CHAMFER_TYPE_BACK = {v: k for k, v in _CHAMFER_TYPE.items()}
 
-# Candidate start/end radius properties a host might grow for variable-radius blends.
-# No known PartDesign::Fillet has any of them; apply probes and reports honestly.
-_VARIABLE_RADIUS_PROPS = [("StartRadius", "EndRadius"), ("Radius1", "Radius2"),
-                          ("FirstRadius", "SecondRadius")]
-
 DEFAULTS = {
     "blend": {
-        "radius_type": "constant",
         "radius": 3.0,
-        "start_radius": 3.0,      # variable radius only, and only where the host allows
-        "end_radius": 1.5,
         "use_all_edges": False,   # newer hosts; reported when the host has no such property
         "preview": True,
     },
@@ -100,9 +91,8 @@ NOT_OFFERED = {
          "separate NX commands with no PartDesign equivalent"),
         ("Setback / corner patch",
          "PartDesign Fillet has no setback or corner-patch control"),
-        ("variable-radius law points",
-         "only start/end radius, and only on a FreeCAD whose Fillet carries those "
-         "properties; the status line names it when it does not"),
+        ("Variable radius",
+         "PartDesign Fillet has one constant radius for the picked edges"),
         ("several radius sets in one feature",
          "one radius set per feature here; Apply stays in the dialog for the next set"),
     ],
@@ -140,13 +130,7 @@ def validate(command, params):
     p = merged(command, params)
     problems = []
     if command == "blend":
-        if p["radius_type"] not in dict(RADIUS_TYPES):
-            problems.append(f"unknown radius type {p['radius_type']!r}")
-        elif p["radius_type"] == "variable":
-            fc.positive(problems, p, "start_radius", "Start Radius")
-            fc.positive(problems, p, "end_radius", "End Radius")
-        else:
-            fc.positive(problems, p, "radius", "Radius")
+        fc.positive(problems, p, "radius", "Radius")
     elif command == "chamfer":
         if p["chamfer_type"] not in dict(CHAMFER_TYPES):
             problems.append(f"unknown chamfer type {p['chamfer_type']!r}")
@@ -208,20 +192,7 @@ def apply_to_feature(command, feature, params, picks):
     pairs = []
     base = _base_pair(command, feature, p, picks, skipped)
     if command == "blend":
-        if p["radius_type"] == "variable":
-            props = set(getattr(feature, "PropertiesList", []) or [])
-            pair = next(((a, b) for a, b in _VARIABLE_RADIUS_PROPS
-                         if a in props and b in props), None)
-            if pair is not None:
-                pairs += [(pair[0], float(p["start_radius"])),
-                          (pair[1], float(p["end_radius"]))]
-            else:
-                skipped.append(("Variable radius",
-                                "this FreeCAD's Fillet has no start/end radius properties, "
-                                "so a constant Radius (the start radius) is applied instead"))
-            pairs.append(("Radius", float(p["start_radius"])))
-        else:
-            pairs.append(("Radius", float(p["radius"])))
+        pairs.append(("Radius", float(p["radius"])))
         pairs += _use_all_pair(feature, p)
     elif command == "chamfer":
         pairs.append(("ChamferType", _CHAMFER_TYPE.get(p["chamfer_type"], "Equal distance")))
@@ -265,13 +236,6 @@ def params_from_feature(command, feature):
     p = dict(DEFAULTS[command])
     if command == "blend":
         fc.read_nums(feature, (("radius", "Radius"),), p)
-        p["start_radius"] = p["radius"]
-        props = set(getattr(feature, "PropertiesList", []) or [])
-        for start, end in _VARIABLE_RADIUS_PROPS:
-            if start in props and end in props:
-                p["radius_type"] = "variable"
-                fc.read_nums(feature, (("start_radius", start), ("end_radius", end)), p)
-                break
         p["use_all_edges"] = bool(getattr(feature, "UseAllEdges", False))
     elif command == "chamfer":
         p["chamfer_type"] = _CHAMFER_TYPE_BACK.get(getattr(feature, "ChamferType", None),
