@@ -82,12 +82,12 @@ class _DressupPanel(FeaturePanel):
         return out
 
     def _verdict_for(self, key, pick):
-        ok, why = super()._verdict_for(key, pick)
-        if ok and key == self.MAIN and pick.body is None:
+        # before the one-body rule, which would otherwise call a loose solid "another body"
+        if key == self.MAIN and pick.kind in self.specs[key].kinds and pick.body is None:
             return False, (f"{self.NAME} works on the edges/faces of a body; "
                            f"{pick.label} is not in one (a Part workbench solid: "
                            f"use the Part workbench's own dressup)")
-        return ok, why
+        return super()._verdict_for(key, pick)
 
     def extra_problems(self, params, picks):
         problems = []

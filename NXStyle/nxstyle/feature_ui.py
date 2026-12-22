@@ -295,6 +295,12 @@ class FeaturePanel:
             return False, f"{spec.label} takes at most {spec.maximum}"
         return True, ""
 
+    def _gate_refused(self, pick, reason):
+        """The gate stopped a pick before it reached addSelection: the dialog still says why."""
+        if self.open and self.active is not None:
+            self.refused[self.active] = f"Refused {pick.label}: {reason}"
+            self._refresh_blocks()
+
     def verdict(self, pick):
         """The selection gate while the panel is open: the active collector's verdict."""
         if self.active is None:
@@ -505,6 +511,7 @@ class FeaturePanel:
         self.timer.setInterval(150)
         self.timer.timeout.connect(self._poll)
         self.timer.start()
+        sf.manager().listeners.append(self._gate_refused)
         _current["panel"] = self
         self._refresh_blocks()
         self._poll(force=True)
@@ -632,6 +639,8 @@ class FeaturePanel:
             Gui.Selection.removeObserver(self)
         except Exception:
             pass
+        if self._gate_refused in sf.manager().listeners:
+            sf.manager().listeners.remove(self._gate_refused)
         sf.manager().pop(self.token)
         if _current["panel"] is self:
             _current["panel"] = None

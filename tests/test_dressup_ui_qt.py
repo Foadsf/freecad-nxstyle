@@ -312,6 +312,21 @@ class BlendSession(Harness):
         self.assertEqual(panel.committed, [])
         self.assertEqual(self.feature_ui.HISTORY[-1]["outcome"], "cancelled")
 
+    def test_a_pick_the_gate_stops_is_explained_in_the_dialog(self):
+        self.preselect(("Pad", "Edge1"))
+        panel = self.open_panel("blend")
+        refused = types.SimpleNamespace(key="other", label="Edge1 of OtherBox", kind="edge",
+                                        body=object(), owner="Body001", through_link=None)
+        ok, why = panel.verdict(refused)
+        self.assertFalse(ok)
+        self.sf.manager().note_rejection(refused, why)     # what the installed gate does
+        self.assertIn("works on one body", panel.blocks["edges"].message.text())
+        loose = types.SimpleNamespace(**dict(vars(refused), key="loose", label="Edge1 of Loose",
+                                             body=None, owner=""))
+        self.assertIn("not in one", panel.verdict(loose)[1])
+        panel.reject()
+        self.assertNotIn(panel._gate_refused, self.sf.manager().listeners)
+
     def test_variable_radius_has_no_control_and_is_listed_as_not_offered(self):
         self.preselect(("Pad", "Edge1"))
         panel = self.open_panel("blend")
