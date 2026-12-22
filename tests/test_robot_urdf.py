@@ -7,8 +7,12 @@ import sys
 import unittest
 from pathlib import Path as File
 
-import numpy as np
-
+try:
+    import numpy as np
+except ImportError:
+    if os.environ.get("NXSTYLE_REQUIRE_JMODELICA") == "1":
+        raise
+    raise unittest.SkipTest("numpy is not installed") from None
 sys.path.insert(0, str(File(__file__).resolve().parent))
 from motion_models import Y_AXIS, fourbar, ground, rod, two_link_arm  # noqa: E402
 from nxstyle import robot_urdf  # noqa: E402

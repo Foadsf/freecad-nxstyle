@@ -2,12 +2,17 @@
 """The robot arm mathematics against published and independently computed values (no FreeCAD, no JModelica)."""
 
 import math
+import os
 import sys
 import unittest
 from pathlib import Path as File
 
-import numpy as np
-
+try:
+    import numpy as np
+except ImportError:
+    if os.environ.get("NXSTYLE_REQUIRE_JMODELICA") == "1":
+        raise
+    raise unittest.SkipTest("numpy is not installed") from None
 sys.path.insert(0, str(File(__file__).resolve().parent))
 from motion_models import Y_AXIS, ground, rod, two_link_arm, two_link_torques  # noqa: E402
 from nxstyle.motion_core import (Joint, Link, Mechanism, MotionError, Path, frame_from_z, rotation,  # noqa: E402
