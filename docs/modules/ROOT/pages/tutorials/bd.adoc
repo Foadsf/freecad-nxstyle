@@ -1,0 +1,60 @@
+= Tutorial BD: Driving a crank-rocker linkage
+:description: A four-bar linkage read as a mechanism, driven at constant speed and solved: the driver's torque, the rocker's swing against its triangles, animation, a graph and a CSV file, then a longer crank solved again.
+
+[horizontal]
+Source:: The workflow is NX Motion's (link, joint, driver, solution, solve, animation, graph); the linkage is ours
+You learn:: Application › Motion, Mechanism Check, Solution, Driver, Solve, Animation, Graph, Export Results
+Needs:: JModelica, installed once (xref:motion.adoc#install[how])
+Sizes:: Base 180, crank 60, coupler 150, rocker 120, between the pins; bars 20 × 8 in steel
+
+== Step by step
+
+=== 1. The linkage
+
+*Application › Motion*, then *Four-Bar Linkage*. A document opens with an ordinary assembly: four bars, each with a material, and four Revolute joints named A, B, C and D. The spreadsheet _Lengths_ holds the four lengths.
+
+=== 2. What moves
+
+*Mechanism Check* lists the links with their masses and the joints with their angles. The linkage has 1 degree of freedom, one closed loop, and 3 redundant constraints: four parallel pins hold a flat linkage in its plane more often than needed.
+
+image::tutorial-BD-01-check.png[Mechanism Check on the linkage]
+
+=== 3. A Solution and a Driver
+
+*Solution*: 2 s, 360 steps.
+
+Select joint A in the Part Navigator (it is under the assembly's _Joints_) and click *Driver*. *Constant*, velocity 180 deg/s: one turn in the 2 s.
+
+image::tutorial-BD-02-driver.png[The Driver dialog]
+
+=== 4. Solve
+
+*Solve*. JModelica compiles the model, which takes up to a minute the first time, and the simulation runs. The Information window lists the driver's largest torque and the joints' reactions, and the Animation dialog opens.
+
+The rocker's swing can be checked by hand. It ends where crank and coupler lie in one line, so its ends follow from two triangles with the sides 180, 120 and 150 + 60 or 150 − 60. By the law of cosines the angle between rocker and base is 86.42° at one end and 26.38° at the other: a swing of 60.03°, which the solved motion reproduces.
+
+image::tutorial-BD-03-animation.png[The linkage in the Animation dialog]
+
+*Play* moves the parts; *Close* puts them back.
+
+=== 5. Graph and export
+
+*Graph*, and tick _A driver torque_ and _D angle_. *Export Results* writes every quantity to a CSV file.
+
+image::tutorial-BD-04-graph.png[Driver torque and rocker angle]
+
+=== 6. A longer crank
+
+Type 70 mm into the cell _crank_ of the spreadsheet and *Solve* again. The rocker now swings through 71.38°, and the crank needs more torque.
+
+== The replay
+
+include::partial$generated/tutorial-BD.adoc[]
+
+include::partial$outcome-legend.adoc[]
+
+== What differs from NX
+
+* NX Motion works in a simulation file with links and joints of its own. Here the links are the assembly's parts and the joints its joints.
+* The solver is a Modelica model that you can read, edit and solve again (xref:motion.adoc[]).
+* Reactions that rigid bodies cannot determine are named and not given a number.

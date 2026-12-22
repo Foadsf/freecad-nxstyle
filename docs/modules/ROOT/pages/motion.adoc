@@ -1,0 +1,144 @@
+= Motion
+:description: An assembly as a mechanism of rigid bodies: drivers, loads, friction and gravity, solved by JModelica, played on the parts, plotted and exported.
+
+*Application › Motion* treats the active assembly as a mechanism: rigid bodies with mass, connected by the assembly's joints.
+It has the role of NX Motion. The solver behind it is https://github.com/JModelica/JModelica[JModelica], a compiler for the Modelica language: NX-Style writes the assembly as a Modelica model, and JModelica makes a simulation program (an FMU) of it. The result is played on the parts and plotted.
+xref:tutorials/bd.adoc[Tutorial BD] goes through all of it on a linkage.
+
+Three more tabs work on the same mechanism: xref:robotics.adoc[Robotics] for arms, xref:motion-accuracy.adoc[Tolerances] for accuracy and clearance, and xref:motion-optimization.adoc[Optimization] for the space a motion needs and for finding dimensions.
+
+image::motion-animation.png[A four-bar linkage in the Animation dialog]
+
+== Installing JModelica [[install]]
+
+JModelica is not part of NX-Style and is never downloaded without asking. Install it once, in the application with *Install JModelica*, or in a terminal:
+
+[source,bash]
+----
+python launch_nx.py --install-jmodelica
+----
+
+Both download one pinned release, 2.15.0-rc1 (191 MB on Windows, 55 to 60 MB on Linux and macOS), compare its SHA-256 with the one written in NX-Style, and unpack it into a folder of its own:
+
+[cols="1,3",options="header"]
+|===
+| System | Folder
+| Windows | `%LOCALAPPDATA%\Programs\jmodelica-2.15.0-rc1`
+| Linux | `~/.local/share/jmodelica-2.15.0-rc1`
+| macOS | `~/Library/Application Support/jmodelica-2.15.0-rc1`
+|===
+
+Delete the folder to remove it. For a computer without internet, download the release's archive elsewhere and give it: *Install from File*, or `--install-jmodelica ARCHIVE`. Its SHA-256 is checked just the same.
+
+On Windows the release brings its own C compiler. Linux needs `gcc`, `g++` and `make` (Debian, Ubuntu: `sudo apt install build-essential`), macOS Apple's command line tools (`xcode-select --install`); NX-Style says so when they are missing. Java and Python need no installation.
+
+A JModelica of your own is used when `"jmodelica_home"` in `nxstyle.json`, or the environment variable `NXSTYLE_JMODELICA` or `JMODELICA_HOME`, names its folder. If there is no JModelica in a folder you name, NX-Style says so and does not use another one. Otherwise it looks for its own installation, OctaLab's, and a `jmodelica` command on the PATH, in that order. The launcher prints which one it found.
+
+*Mechanism Check* and *Export Modelica Model* work without JModelica.
+
+== What is read from the assembly
+
+* *Links.* Parts joined by *Fixed* joints are one rigid body, and so is a rigid sub-assembly. Whatever is grounded is the ground. The parts of a flexible sub-assembly and the elements of a link array count one by one, but as one part when the array does not show them in the tree.
+* *Mass, centre of mass and inertia* come from each part's visible solids and the density of the material assigned to it. A part without a material is refused by its name; no density is assumed. FreeCAD gives every new part a material called _Default_ with a density of 1 kg/m³, which counts as no material. A surface or a mesh has no volume, so it is refused by its name too; sketches, datums and hidden objects do not count.
+* *Joints* are where the assembly has them now. The assembly must be solved: a joint open by more than 0.01 mm or 0.006° is refused.
+* *Limits* of revolute, slider and cylindrical joints become end stops. Where a part is does not tell how often it has turned, so NX-Style takes the angle from -180 to 180 degrees, or adds the fewest whole turns that bring it within the limits. *Mechanism Check* shows the angle it took.
+
+[cols="1,1,2",options="header"]
+|===
+| Button | FreeCAD joint | Leaves free
+| *Revolute* | Revolute | Turning about Z
+| *Slider* | Slider | Sliding along Z
+| *Cylindrical* | Cylindrical | Turning about and sliding along Z
+| *Spherical* | Ball | All turning
+| *Planar* | Distance between two planar faces | Sliding in the plane and turning about its normal
+| *Parallel* | Parallel | Sliding in all directions and turning about Z
+| *Fixed* | Fixed | Nothing
+|===
+
+*Mechanism Check* lists all of it in the Information window: each link's mass with its source, each joint with its position and limits, the degrees of freedom, closed loops, and redundant constraints.
+
+A planar linkage in three dimensions has redundant constraints: four parallel pins hold a four-bar linkage in its plane three times more than needed. Its motion is still well defined, so NX-Style leaves the surplus out of the equations and checks after solving that the joints it left out stayed closed.
+
+== Setting up a motion [[setup]]
+
+*Solution* starts a simulation of the active assembly: the time to simulate, the number of steps at which results are stored, gravity (m/s², in the assembly's axes) and the integration's relative tolerance. It appears in the Part Navigator with everything you add to it. A document can hold several; the commands use the one that is selected, or else the last.
+
+The other commands add to it. Select a joint or a part first and the dialog starts with it. Double-click an entry to edit it; set its *Active* property to false to leave it out.
+
+[cols="1,3",options="header"]
+|===
+| Command | Does
+| *Driver* | Moves a joint in a prescribed way; the result gives the torque or force it takes. *Constant*: initial displacement, velocity, acceleration. *Harmonic*: amplitude, frequency, phase. *Step*: a smooth step from one position to another, with no velocity or acceleration at its ends. *Function*: a formula of time.
+| *Joint Properties* | The joint's initial velocity, a constant friction torque or force, and viscous friction.
+| *Force* | A force on a part at a point. The point moves with the part; the direction stays in space, or turns with the part.
+| *Torque* | A torque on a part, or in a joint (in a slider, a force).
+| *Spring and Damper* | In a joint, or along the line between points of two parts.
+| *Link* | A density, or mass, centre of mass and inertia, in place of what the part's solids and material give.
+|===
+
+Along a joint, displacements are in degrees or mm and count from the position the assembly is drawn in; a spring's *Relaxed position* is in the joint's own measure, the one FreeCAD shows for its limits. *Pick* takes a point or a direction from the selected vertex, edge or face.
+
+Formulas may use `time` (or `t`, `x`), `pi`, `+ - * / ^`, `sin`, `cos`, `tan`, their inverses, `exp`, `log`, `sqrt`, `abs`, `min`, `max`, `step(time, t0, value0, t1, value1)`, `step5` (the same without jumps in acceleration) and `shf(time, t0, amplitude, w, phase, offset)`. An example is `30*sin(2*pi*time)`.
+
+A mechanism with fewer drivers than degrees of freedom moves under its loads. More drivers than it has freedom are refused with the name of the joint.
+
+For a robot arm, the xref:robotics.adoc[Robotics] tab drives all joints along moves of its tool.
+
+== Solving and results [[results]]
+
+*Solve* compiles the model and simulates it in the background. When it ends, the Information window lists each driver's largest torque and power, each joint's largest reaction and each load, and the *Animation* dialog opens.
+
+* *Animation* moves the parts with a slider or *Play*, at any speed. *Close* puts every part back where it was drawn. With *Leave the parts here when closing* they stay, to measure or to run a clearance check in that position; *Restore Design Position* brings them back, also after the document was saved and opened again.
+* *Graph* plots what you tick: displacement, velocity and acceleration of each joint and of each link's centre of mass, reactions, driver torques, loads, and kinetic and potential energy. Each unit gets its own axes.
+* *Export Results* writes all of it to a CSV file, a column for each quantity with its unit.
+
+image::motion-graph.png[Driver torque and rocker angle over time]
+
+The reaction forces and torques of a joint are those that its first part puts on its second, along the axes of the joint's first coordinate system.
+Where a mechanism has redundant constraints, equilibrium does not say how the joints share some of the reactions: it depends on how stiff the parts and bearings are. NX-Style names those reactions and does not show numbers for them.
+
+After solving, NX-Style checks at every step that all joints, those included that are not in the equations, stayed closed within 0.01 % of the mechanism's size, and refuses the result otherwise.
+
+Results are kept until FreeCAD is closed. Once the assembly or the Solution changes, *Animation*, *Graph* and *Export Results* ask for a new *Solve*. That takes seconds when only the time, steps, tolerance, masses, stiffness, damping or friction changed, since the compiled model is reused with the new numbers.
+
+== The Modelica model
+
+*Export Modelica Model* writes a `.mo` file to read and to edit. It uses the MultiBody library of the Modelica Standard Library 3.2, names links and joints after your parts, is in SI units and assembly coordinates:
+
+[source,modelica]
+----
+  Modelica.Mechanics.MultiBody.Joints.Revolute A(n = {0, -1, 0}, ...) "A: Ground to Crank";
+  Modelica.Mechanics.MultiBody.Parts.Body Crank(m = 0.08934130858806752, r_CM = {...}, ...) "Crank; 7900 kg/m3";
+  ...
+  connect(A.frame_b, Crank.frame_a);
+----
+
+To solve your edited copy in place of the generated model, give the file as *Edited model* in the Solution's dialog. Its links and joints must keep their names, because the results are read by them.
+
+*Export FMU* compiles that model and writes an FMI 2.0 co-simulation FMU with its solver inside, for this operating system, that other simulation programs can run. Compiling takes 10 to 40 seconds, during which FreeCAD stays usable; *Cancel* ends the compiler. A model that was compiled before is taken from a cache (`cache/fmu` beside the NX profiles, the last 60 models).
+
+== Examples
+
+*Four-Bar Linkage* opens a crank-rocker linkage whose four lengths are in a spreadsheet. *Robot Arm* opens a six-axis arm with joint limits. Both are ordinary assemblies made of FreeCAD's own parts and joints.
+
+== Switching it off
+
+`python launch_nx.py --no-motion`, or `"motion": "none"` in `nxstyle.json`, starts without the application.
+
+== Limits [[limits]]
+
+* Parts are rigid.
+* There is no contact between parts, only end stops at a joint's limits. A stop is a stiff spring with a damper, and gives by a fraction of a degree or of a millimetre.
+* Friction in a joint is a torque or force you give. It does not grow with the load on the joint, and near standstill the joint creeps instead of sticking.
+* There are no flexible bodies, cams, gears or belts.
+* Gears, Belt, Rack and Pinion, Screw, Angle and Perpendicular joints, and a Distance joint that is not between two planar faces, are not converted. The assembly is then refused with the joint's name; suppress the joint to go on without it.
+* A joint inside a rigid sub-assembly does not move. Make the sub-assembly flexible for that.
+* The Modelica compiler knows the Modelica Standard Library 3.2.2, not version 4.
+* JModelica 2.15.0-rc1 writes C code that does not compile for large loops of equations, and for models that change their state variables while they run. NX-Style gets round both with compiler options (https://github.com/JModelica/JModelica/pull/90[pull request 90] corrects JModelica).
+
+== Licences [[licences]]
+
+JModelica's own code is under the GPL-3.0 or, at your choice, the CPL-1.0; the libraries and tools it includes have licences of their own. NX-Style, under LGPL-2.1-or-later, contains none of it. It starts the compiler as a separate program, hands it a text file and gets an FMU back.
+That is why JModelica is fetched on request, by the user, from its own project, and is left out of NX-Style's release archives: an archive that included it would have to meet the terms of all those licences, and would grow by 191 MB on Windows.
+
+An FMU contains JModelica's run-time library. If you pass an FMU on to others, read the licences in the JModelica folder first.
