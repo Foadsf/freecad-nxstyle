@@ -190,7 +190,7 @@ XC, YC and ZC are FreeCAD's absolute X, Y and Z, because FreeCAD has no movable 
 NX's Point dialog is part of the command's panel: its *Type* and the *XC*, *YC*, *ZC* output coordinates.
 Type the coordinates, or pick in the graphics window; the pick goes to the highlighted step and is snapped by the Type.
 
-* *Inferred Point*: a vertex, the centre of an arc or a sphere, the nearer end of another edge, or the picked spot on a face.
+* *Inferred Point*: a vertex; the centre of a picked arc, circle, ellipse or sphere; the nearest end, midpoint or other snap point of another edge; on a face, a quadrant or the centre of a circular edge when the click is within a quarter of its radius, and otherwise the picked spot.
 * *Existing Point*, *End Point*, *Point on Curve/Edge*, *Point on Face*.
 * *Arc/Ellipse/Sphere Center*: an arc, circle or ellipse, a sphere, or a flat face bounded by a circle (click the top face of a cylinder for its centre).
 * *Between Two Points*: two picks, and the point midway.

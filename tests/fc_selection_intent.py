@@ -238,6 +238,18 @@ def main():
           "Quadrant Point stays on the arc actually present")
     check(is_point(snap("intersection", cross_a, (4, 6, 0), crossing), (5, 5, 0), 1e-5),
           "Intersection Point is where the curves cross")
+    check(is_point(snap("quadrant", circle, (14, 0, 0)), (15, 0, 0))
+          and is_point(snap("quadrant", circle, (20, -6, 0)), (20, -5, 0)),
+          "Quadrant Point finds the -X and -Y quadrants")
+    check(is_point(snap("inferred", circle, (25, 0, 0)), (20, 0, 0)),
+          "Inferred Point on a circle's rim is its centre")
+    holed = Part.makePlane(100, 100).cut(Part.makeCylinder(4, 10, App.Vector(20, 20, -5)))
+    face = holed.Faces[0]
+    check(is_point(snap("inferred", face, (80, 70, 0)), (80, 70, 0)),
+          "Inferred Point far from a hole keeps the clicked spot")
+    at45 = 4.4 / math.sqrt(2)
+    check(is_point(snap("inferred", face, (20 + at45, 20 + at45, 0)), (20, 20, 0)),
+          "Inferred Point beside a hole takes its centre")
     vertex = line.Vertexes[0]
     check(is_point(snap("existing", vertex, (3, 3, 3)), (0, 0, 0)),
           "Existing Point is the vertex itself")

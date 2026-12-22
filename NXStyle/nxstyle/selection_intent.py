@@ -22,6 +22,8 @@ SURFACES = {"Part::GeomPlane": "plane", "Part::GeomCylinder": "cylinder",
             "Part::GeomCone": "cone", "Part::GeomSphere": "sphere",
             "Part::GeomToroid": "torus", "Part::GeomTorus": "torus"}
 TANGENT_COS = math.cos(math.radians(0.5))     # normals this close along an edge are tangent
+FACE_SNAP_REACH = 0.25      # Inferred Point on a face: how near, in radii, a click must be to snap
+ROUND = ("Circle", "Ellipse", "ArcOfCircle", "ArcOfEllipse")
 
 
 def _vec(v):
@@ -189,7 +191,7 @@ def _quadrants(shape, picked):
             continue
         for axis, radius in ((curve.XAxis, rx), (curve.YAxis, ry)):
             for sign in (1.0, -1.0):
-                point = centre + axis.multiply(sign * radius)
+                point = centre + axis * (sign * radius)     # multiply() would change axis
                 try:
                     if edge.distToShape(_vertex(point))[0] <= 1e-6:
                         out.append(point)
@@ -203,6 +205,52 @@ def _vertex(point):
     return Part.Vertex(point)
 
 
+def context_of(top, subname):
+    """The shape the picked element belongs to, in the frame top.getSubObject gives the
+    element in (global): the leaf's own .Shape is in its container's frame."""
+    try:
+        return top.getSubObject(subname[:subname.rfind(".") + 1])
+    except Exception:
+        return None
+
+
+def _same_edge(a, b):
+    """The same edge in space. isSame is False across two getSubObject calls."""
+    if a.isSame(b):
+        return True
+    try:
+        if abs(a.Length - b.Length) > 1e-6 or (_midpoint(a) - _midpoint(b)).Length > 1e-6:
+            return False
+        return all(any((v.Point - w.Point).Length <= 1e-6 for w in b.Vertexes)
+                   for v in a.Vertexes)
+    except Exception:
+        return False
+
+
+def _inferred_on_face(face, picked):
+    """The snap point a click on a flat or curved face is near enough to mean: a quadrant
+    or the centre of its nearest circular edge; None keeps the clicked spot."""
+    edges = [e for e in getattr(face, "Edges", [])
+             if type(getattr(e, "Curve", None)).__name__ in ROUND]
+    if not edges:
+        return None
+    vertex = _vertex(picked)
+    edge = min(edges, key=lambda e: e.distToShape(vertex)[0])
+    curve = edge.Curve
+    radius = getattr(curve, "MajorRadius", getattr(curve, "Radius", None))
+    if radius is None:
+        return None
+    reach = FACE_SNAP_REACH * radius
+    quadrants = _quadrants(edge, picked)
+    if quadrants:
+        nearest = min(quadrants, key=lambda p: (p - picked).Length)
+        if (nearest - picked).Length <= reach:
+            return nearest
+    if edge.distToShape(vertex)[0] <= reach or (curve.Center - picked).Length <= reach:
+        return curve.Center
+    return None
+
+
 def _intersections(shape, picked, context):
     """Where the picked edge meets the other edges of its shape (a sketch's crossing
     curves, a solid's meeting edges), nearest the picked point first."""
@@ -210,7 +258,7 @@ def _intersections(shape, picked, context):
         return []
     out = []
     for other in getattr(context, "Edges", []):
-        if other.isSame(shape):
+        if _same_edge(other, shape):
             continue
         try:
             dist, points, _info = shape.distToShape(other)
@@ -302,11 +350,18 @@ def snap_point(kind, shape, picked, context=None):
         if shape_type != "Face":
             raise SnapError("Point on Face takes a face")
         return shape.distToShape(_vertex(picked))[1][0][0]
-    # Inferred Point: the snap candidate nearest where the user actually clicked.
+    # Inferred Point. A click on an arc or circle (or a sphere) means its centre; on
+    # another face it snaps only when close, else it is the clicked spot itself.
+    if shape_type == "Edge" or (shape_type == "Face"
+                                and type(shape.Surface).__name__ == "Sphere"):
+        centre = _centre_of(shape, picked)
+        if centre is not None:
+            return centre
+    if shape_type == "Face":
+        near = _inferred_on_face(shape, picked)
+        return near if near is not None else shape.distToShape(_vertex(picked))[1][0][0]
     candidates = [(label, _vec(point)) for label, point in snap_candidates(shape, picked, context)]
     chosen = core.snap_choice(candidates, _vec(picked))
     if chosen is not None:
         return _point(chosen[1])
-    if shape_type == "Face":
-        return shape.distToShape(_vertex(picked))[1][0][0]
     raise SnapError("pick a point, an edge or a face")
