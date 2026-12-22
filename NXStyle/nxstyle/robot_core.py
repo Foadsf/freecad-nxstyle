@@ -309,7 +309,7 @@ class Robot:
             if self.n > int((s > 1e-7).sum()):
                 out.infinite = True
         self._sort(good, reference, out)
-        if self.n > rows and good and not out.inside:        # room to move: look for one inside the limits
+        if (self.n > rows or out.infinite) and good and not out.inside:      # room to move: one inside the limits?
             inside, _near = self._search(point, axes, np.clip(reference, self.low, self.high), mode, seeds, clip=True)
             extra = [q for q, ok in (self._polish(q, point, axes, mode) for q in inside) if ok]
             self._sort([q for q in extra if not self.beyond(q)], reference, out)
@@ -323,16 +323,7 @@ class Robot:
     def _sort(self, found, reference, out):
         """Put solutions, each in the turn nearest to the reference that the limits allow, into ``out``."""
         for q in found:
-            q = q.copy()
-            for k in range(self.n):
-                if self.slides[k]:
-                    continue
-                turns = q[k] + 2 * math.pi * np.arange(-3, 4)
-                inside = turns[(turns >= self.low[k] - 1e-7) & (turns <= self.high[k] + 1e-7)]
-                if len(inside):
-                    q[k] = inside[np.argmin(np.abs(inside - reference[k]))]
-                else:
-                    q[k] = turns[np.argmin(np.maximum(self.low[k] - turns, turns - self.high[k]))]
+            q = self._turned(q, reference)
             over = self.beyond(q)
             group = out.outside if over else out.inside
             old = [x[0] for x in out.outside] if over else out.inside
@@ -341,6 +332,20 @@ class Robot:
                 group.append((q, over) if over else q)
         out.inside.sort(key=lambda q: float(np.abs(q - reference).sum()))
         out.outside.sort(key=lambda s: sum(s[1].values()))
+
+    def _turned(self, q, reference):
+        """q with each angle in the turn nearest to the reference that the limits allow."""
+        q = np.array(q, float)
+        for k in range(self.n):
+            if self.slides[k]:
+                continue
+            turns = q[k] + 2 * math.pi * np.arange(-3, 4)
+            inside = turns[(turns >= self.low[k] - 1e-7) & (turns <= self.high[k] + 1e-7)]
+            if len(inside):
+                q[k] = inside[np.argmin(np.abs(inside - reference[k]))]
+            else:
+                q[k] = turns[np.argmin(np.maximum(self.low[k] - turns, turns - self.high[k]))]
+        return q
 
     def _polish(self, q, point, axes, mode):
         """Newton's method to the last digits; (q, whether the target is reached)."""
@@ -381,9 +386,32 @@ class Robot:
         arms = self._first_three(wrist, goal)
         if arms is None:
             return None
-        for q in arms:
-            back = (rotation(self.w[0] * q[0]) @ rotation(self.w[1] * q[1]) @ rotation(self.w[2] * q[2])).T @ R
-            out += [np.array([*q, *t]) for t in self._last_three(back, reference)]
+
+        def whole(first, second, third):
+            back = (rotation(self.w[0] * first) @ rotation(self.w[1] * second) @ rotation(self.w[2] * third)).T @ R
+            return [np.array([first, second, third, *t]) for t in self._last_three(back, reference)]
+        if np.linalg.norm(np.cross(self.w[0], goal - self.c[0])) > 1e-7 * self.size:
+            for q in arms:
+                out += whole(*q)
+            return out
+        # The wrist is on axis 1, so joint 1 is free, and the last three depend on it: of each shape of the arm the one
+        # nearest to the reference that the limits allow.
+        low, high = max(self.low[0], reference[0] - math.pi), min(self.high[0], reference[0] + math.pi)
+        if low > high:                                       # the reference is more than half a turn outside
+            low, high = self.low[0], min(self.high[0], self.low[0] + 2 * math.pi)
+        tries = np.append(np.linspace(low, high, 181), np.clip(reference[0], low, high))
+        tries = tries[np.argsort(np.abs(tries - reference[0]), kind="stable")]
+        for second, third in {(round(q[1], 9), round(q[2], 9)): q[1:] for q in arms}.values():
+            best = {}
+            for first in tries:
+                for k, q in enumerate(whole(first, second, third)):
+                    if k not in best or best[k][1]:
+                        over = bool(self.beyond(self._turned(q, reference)))
+                        if k not in best or not over:
+                            best[k] = q, over
+                if best and not any(over for _q, over in best.values()):
+                    break
+            out += [q for q, _over in best.values()]
         return out
 
     def _last_three(self, R, reference):
@@ -405,8 +433,24 @@ class Robot:
             q4 = reference[3] if straight else _angle(w4, z, u)
             rest = (rotation(w4 * q4) @ rotation(w5 * q5)).T @ R
             side = np.cross(w6, [1.0, 0, 0] if abs(w6[0]) < 0.9 else [0, 1.0, 0])
-            out.append((q4, q5, _angle(w6, side, rest @ side)))
+            q6 = _angle(w6, side, rest @ side)
+            if straight:
+                q4, q6 = self._shared(q4, q6, 1 if z @ w4 > 0 else -1)
+            out.append((q4, q5, q6))
         return out
+
+    def _shared(self, q4, q6, sign):
+        """Joints 4 and 6 in line: turning 4 by an angle and 6 back by ``sign`` times that changes nothing. The split
+        nearest to the given one that keeps both within their limits, if there is one."""
+        best = None
+        for turn in 2 * math.pi * np.array([0, 1, -1, 2, -2, 3, -3, 4, -4]):
+            ends = sorted((q4 + sign * (q6 + turn - self.high[5]), q4 + sign * (q6 + turn - self.low[5])))
+            low, high = max(self.low[3], ends[0]), min(self.high[3], ends[1])
+            if low <= high:
+                four = min(max(q4, low), high)
+                if best is None or abs(four - q4) < abs(best[0] - q4):
+                    best = four, q6 + turn - sign * (four - q4)
+        return best or (q4, q6)
 
     def _first_three(self, x, goal):
         """All (q1, q2, q3) that carry the point x to ``goal``; None when the axes make them a continuum."""
@@ -622,9 +666,23 @@ class Motion:
         self.robot, self.time, self.q, self.qd, self.qdd = robot, time, q, qd, qdd
         self.paths = [Path(time, q[:, k], qd[:, k], qdd[:, k]) for k in range(robot.n)]
         self.deviation = 0.0                                 # of the tool from its line, m
+        self.note = ""                                       # what the reader of a report should know
 
     def at(self, times, order=0):
         return np.stack([p.sample(times, order) for p in self.paths], -1)
+
+    def other_shape(self, goal):
+        """What to say when a line brought the tool to its goal with the joints elsewhere than in ``goal``, or ''."""
+        r, end = self.robot, self.q[-1]
+        away = np.abs(end - goal) / np.where(r.slides, r.size, 1.0)
+        far = [k for k in range(r.n) if away[k] > 1e-3]
+        if not far:
+            return ""
+        lead = max(far, key=lambda k: away[k])
+        others = f" ({len(far) - 1} other joint(s) differ too)" if len(far) > 1 else ""
+        return (f"The line ends in another arm position than the taught one: {r.names[lead]} ends at "
+                f"{r.show(lead, end[lead] + r.zero[lead])}, not {r.show(lead, goal[lead] + r.zero[lead])}{others}. The tool is "
+                "where it should be, and the next move starts from there. Use Point to Point to get the taught joints.")
 
     def report(self):
         """Largest speeds and torques, and how near the motion comes to a singular position."""
@@ -642,6 +700,8 @@ class Motion:
         if weak:
             k = int(np.argmin(weak))
             lines.append(f"Smallest singular value of the scaled Jacobian: {weak[k]:.3g} at {t[::10][k]:.3g} s (0 is singular)")
+        if self.note:
+            lines.append(self.note)
         return "\n".join(lines)
 
 

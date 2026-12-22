@@ -3,6 +3,7 @@
 
 import math
 import os
+import re
 import sys
 import unittest
 from pathlib import Path as File
@@ -68,6 +69,29 @@ class FourBar(unittest.TestCase):
         text = a.report("Rocker", 180 / math.pi, "deg")
         for word in ("worst case", "RSS", "Monte Carlo: 200000", "solved exactly", "coupler"):
             self.assertIn(word, text)
+
+    def test_the_estimate_knows_how_play_and_uniform_tolerances_spread(self):
+        """Anywhere in a circle is half its radius per axis, evenly over a line 1/sqrt(3) of it, not a third."""
+        t, limit = 5e-5, 9e-4
+        ds = [mt.length(self.m, 0, 1, t, t, True), mt.length(self.m, 1, 2, t, t, True), mt.length(self.m, 3, 2, t, t)]
+        for j in range(4):
+            ds += mt.play(self.m, j, 1e-4)
+        ds.append(mt.place(self.m, 1, "a", 1e-4))
+        a = mt.Accuracy(mt.Study(self.m, ds), mt.Coordinate(3), self.pose, samples=200000, limit=limit)
+        self.assertAlmostEqual(a.rss / 3 / a.samples.std(), 1, delta=0.01)
+        text = a.report("Rocker", 1.0, "rad", 7)
+        sigma = float(re.search(r"sigma of the result ([\d.]+)", text).group(1))
+        self.assertAlmostEqual(sigma / a.samples.std(), 1, delta=0.01)
+        normal, counted = float(re.search(r"out of spec ([\d.]+) ppm", text).group(1)), a.outside * 1e6
+        self.assertGreater(counted, 1000)
+        beyond = 1 - math.erf(limit / a.samples.std() / math.sqrt(2))
+        self.assertAlmostEqual(normal / (beyond * 1e6), 1, delta=0.05)
+        self.assertLess(abs(math.log2(normal / counted)), 1)     # play has an end, a normal curve has not: only roughly
+        rows = {line[:26].strip(): float(line[26:].split()[0]) for line in text.splitlines() if line.startswith(("RSS", "worst"))}
+        self.assertAlmostEqual(rows["RSS"] / a.rss, 1, delta=1e-3)
+        self.assertLess(rows["RSS"], rows["worst case"])
+        one = mt.Accuracy(mt.Study(self.m, mt.play(self.m, 1, 1e-4)), mt.Coordinate(3), self.pose, samples=20000)
+        self.assertAlmostEqual(one.rss, one.worst)           # three sigma of a play alone would be more than all of it
 
     def test_exact_solution_is_the_circles(self):
         study = mt.Study(self.m, bars(self.m, 1e-3))

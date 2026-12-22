@@ -66,7 +66,9 @@ def gather(reading, cset=None):
     if cset is None:
         first, second, rules, zone = claims.expand([c.obj for c in reading.parts], "Components"), [], {}, 0.0
     else:
-        first, second = clearance.analysed(cset)
+        level = getattr(cset, "Level", "Top level")
+        first, second = (claims.expand(_moving(reading, objects), level) for objects in (
+            list(cset.Objects) or clearance.candidates(cset.Document), cset.SecondObjects))
         rules, notes = clearance.resolve_rules(cc.parse_rules(cset.PairRules), first + second)
         zone = float(cset.ClearanceZone)
     made = {o.Name: body(o) for o in first + second}
@@ -82,6 +84,25 @@ def gather(reading, cset=None):
         raise MotionError("No two parts of the assembly move relative to each other"
                           + (" among those of the Clearance Set." if cset is not None else "."))
     return out, notes
+
+
+def _moving(reading, objects):
+    """``objects`` with the parts of the assembly in place of the assembly itself, or of a group that it is in: as one
+    object it would stand still."""
+    out = {}
+
+    def add(o):
+        if o == reading.asm:
+            for c in reading.parts:
+                out.setdefault(c.obj.Name, c.obj)
+        elif o.hasExtension("App::GroupExtension") and reading.asm in o.OutListRecursive:
+            for member in o.Group:
+                add(member)
+        else:
+            out.setdefault(o.Name, o)
+    for o in objects:
+        add(o)
+    return list(out.values())
 
 
 def boxes_apart(a, b, poses):

@@ -179,9 +179,10 @@ class Result:
         return dict(self.__dict__)
 
 
-def analyse(contributors, lsl=None, usl=None, factor=1.5, samples=0, seed=1, sigma=3.0):
+def analyse(contributors, lsl=None, usl=None, factor=1.5, samples=0, seed=1, sigma=3.0, spreads=None):
     """Analyse a stack. lsl / usl: the requirement on the result (e.g. a minimum gap), or None.
-    samples > 0 adds a Monte Carlo run with that many assemblies (seeded, so repeatable)."""
+    samples > 0 adds a Monte Carlo run with that many assemblies (seeded, so repeatable).
+    spreads: `sigma` standard deviations of each contributor, where they are known not to be its tolerance."""
     cs = [c for c in contributors]
     if not cs:
         raise ValueError("a stack-up needs at least one contributor")
@@ -189,7 +190,8 @@ def analyse(contributors, lsl=None, usl=None, factor=1.5, samples=0, seed=1, sig
     mean = sum(c.direction * c.mean for c in cs)
     tols = [c.tolerance for c in cs]
     t_wc = sum(tols)
-    t_rss = math.sqrt(sum(t * t for t in tols))
+    spread = math.sqrt(sum(t * t for t in (tols if spreads is None else spreads)))
+    t_rss = spread if spreads is None else min(spread, t_wc)
     n = sum(1 for t in tols if t > 0)
     cf = mrss_factor(t_wc, t_rss, n)
     methods = {
@@ -200,11 +202,11 @@ def analyse(contributors, lsl=None, usl=None, factor=1.5, samples=0, seed=1, sig
     }
     limits = {m: (mean - t, mean + t) for m, t in methods.items()}
     wc_share = [t / t_wc if t_wc else 0.0 for t in tols]
-    rss_share = [t * t / (t_rss * t_rss) if t_rss else 0.0 for t in tols]
+    rss_share = [t * t / (spread * spread) if spread else 0.0 for t in (tols if spreads is None else spreads)]
     verdicts = {m: _verdict(lo, hi, lsl, usl) for m, (lo, hi) in limits.items()}
     # the statistical prediction behind RSS: each tolerance is +/- sigma standard deviations
-    sd = t_rss / sigma
-    stat = {"mean": mean, "sd": sd}
+    sd = spread / sigma
+    stat = {"mean": mean, "sd": sd, "known": spreads is not None}
     if sd > 0:
         p_lo = normal_cdf((lsl - mean) / sd) if lsl is not None else 0.0
         p_hi = 1.0 - normal_cdf((usl - mean) / sd) if usl is not None else 0.0
@@ -300,8 +302,8 @@ def report(contributors, result, title="Tolerance stack-up", units="mm", digits=
         lo, hi = r.limits[m]
         lines.append(f"{m:<26} {f.format(t):>9} {f.format(lo):>10} {f.format(hi):>10}  {r.verdicts[m]}")
     s = r.stat
-    lines += ["", f"Statistical prediction: each tolerance taken as +/-3 sigma; sigma of the result "
-              f"{f.format(s['sd'])}"]
+    taken = "taken as +/-3 sigma" if not s.get("known") else "with its own spread (+/-3 sigma when it is normal)"
+    lines += ["", f"Statistical prediction: each tolerance {taken}; sigma of the result {f.format(s['sd'])}"]
     extra = []
     if "ppm" in s and (r.lsl is not None or r.usl is not None):
         extra.append(f"out of spec {s['ppm']:.1f} ppm")

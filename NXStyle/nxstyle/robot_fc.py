@@ -108,7 +108,9 @@ def _move(e, r, start, goal, most):
         mode = "position" if e.Orientation == "Free" else "pose"
 
         def make(duration):
-            return r.line(start, point, axes, duration, LINE_POINTS, mode)
+            motion = r.line(start, point, axes, duration, LINE_POINTS, mode)
+            motion.note = motion.other_shape(goal) if mode == "pose" else ""       # Free: any joints will do
+            return motion
         motion = make(e.Duration or 1.0)
     else:
         def make(duration):

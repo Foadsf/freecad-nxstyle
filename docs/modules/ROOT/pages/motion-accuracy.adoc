@@ -31,7 +31,7 @@ An Accuracy Requirement also uses the PMI on the parts, as far as it is about a 
 | Perpendicularity, parallelism, angularity | A tilt of the axis: the zone over the length of the hole
 |===
 
-Other PMI, such as flatness, a profile or runout, does not count. A play typed in a Joint Tolerance replaces that of the PMI on the same joint.
+Other PMI, such as flatness, a profile or runout, does not count. A play typed in a Joint Tolerance replaces that of the PMI on the same joint. A distance between two features on the axis of one joint is left out, with a note in the report.
 
 == The requirement
 
@@ -40,7 +40,7 @@ Other PMI, such as flatness, a profile or runout, does not count. A play typed i
 *Accuracy Analysis* analyses the selected requirement, or all of the Solution. Joints that are driven, or that nothing else determines, are held where they are.
 
 * Each deviation's largest effect, and its share.
-* _Worst case_: all at their limits, in the direction that hurts most. For something measured along one direction the Information window shows the same report as a Tolerance Stackup: worst case, RSS, adjusted RSS and MRSS.
+* _Worst case_: all at their limits, in the direction that hurts most. For something measured along one direction the Information window shows the same report as a Tolerance Stackup: worst case, RSS, adjusted RSS and MRSS. RSS and the parts per million predicted from it take each deviation with its own spread: play and uniform tolerances have a larger standard deviation than a third of their size. RSS never exceeds the worst case.
 * _Monte Carlo_: 100,000 assemblies, or as many as you ask for, from a fixed seed. A tolerance is three standard deviations of a normal distribution, or uniform if you say so; play is uniform over its circle.
 * The first 200 of these assemblies are solved again with the exact equations. The report gives the largest difference from the linear sensitivities, and warns when it is not small.
 * Over the motion: the largest error at up to 60 positions, and the full analysis at the worst one.
@@ -51,7 +51,7 @@ At a dead centre the parts can move although the joints that are held stand stil
 
 *Clearance over Motion* checks pairs of parts at every stored position of the solved motion, with the classes of xref:clearance.adoc[Assembly Clearance]: hard, containment, touching, and soft within a clearance zone.
 
-* If the document has a Clearance Set, its objects, zone and pair rules apply: the selected set, or else the last one. Without one, all parts are checked against each other, without a zone. Parts outside the assembly stand still.
+* If the document has a Clearance Set, its objects, zone and pair rules apply: the selected set, or else the last one. An assembly in the set counts as its parts. Without a set, all parts are checked against each other, without a zone. Parts outside the assembly stand still.
 * The table gives, for each pair, how it is drawn, how it is at its worst, the smallest distance or the depth and volume of the interference, when that is, and when the pair first got worse than drawn. Bars that lie on each other as drawn are _touching_ throughout and are not reported as worse.
 * Choose a pair in the dialog to see the parts at that position; *Close* puts them back.
 
