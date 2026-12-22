@@ -124,6 +124,10 @@ class Harness(unittest.TestCase):
         self.assertIn("Current", boss[3])
         self.assertIn("Work part: Doc", self.nav.status.text())
 
+    def test_panel_shrinks_so_it_does_not_hold_up_the_window_height(self):
+        # its 300 px minimum kept the window at 550 px: no fit at 1366x768 and 125-200 %, no auto-minimise
+        self.assertLess(self.nav.minimumSizeHint().height(), 160)
+
     def test_suppressed_struck_through_failed_red(self):
         self.boss.Suppressed = True
         self.pad.State = ["Invalid"]
