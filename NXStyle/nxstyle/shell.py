@@ -1232,6 +1232,7 @@ class Shell(QtCore.QObject):
         self._rebuild_opened()
         sketch = navigation.in_sketch_edit()
         self._sketch_tab(sketch)
+        self.hide_native_toolbars()
         try:
             dialog = bool(Gui.Control.activeDialog())
         except Exception:
@@ -1423,15 +1424,21 @@ class Shell(QtCore.QObject):
             return
         if self.cfg.get("hide_menubar", True):
             self.mw.menuBar().hide()
-        if self.cfg.get("hide_native_toolbars", True):
-            for tb in self.native_toolbars():
-                if not tb.property("nxHooked"):
-                    tb.visibilityChanged.connect(self._toolbar_shown)
-                    tb.setProperty("nxHooked", True)
-                if tb.isVisible():
-                    tb.hide()
+        self.hide_native_toolbars()
         for tb in (self.ribbon_bar, self.border_bar, self.resource_bar):
             tb.show()
+
+    def hide_native_toolbars(self):
+        """FreeCAD's own toolbars stay hidden. Also called on every tick: a toolbar FreeCAD makes after the
+        last enforce_ui (a workbench activated again) carries no hook and would show in sketch mode."""
+        if self.native_ui or not self.cfg.get("hide_native_toolbars", True):
+            return
+        for tb in self.native_toolbars():
+            if not tb.property("nxHooked"):
+                tb.visibilityChanged.connect(self._toolbar_shown)
+                tb.setProperty("nxHooked", True)
+            if tb.isVisible():
+                tb.hide()
 
     def _toolbar_shown(self, visible):
         if visible and not self.native_ui:

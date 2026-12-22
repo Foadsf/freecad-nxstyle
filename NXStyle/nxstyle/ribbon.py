@@ -76,7 +76,7 @@ HOST_ACTIONS = {}
 
 def _themed_actions(actions, name):
     for action in actions:
-        icon_theme.bind(action, action.objectName() or name)
+        icon_theme.bind(action, icon_theme.command_of(action) or name)
     return actions
 
 

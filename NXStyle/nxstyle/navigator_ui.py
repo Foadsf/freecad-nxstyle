@@ -179,7 +179,14 @@ class PartNavigator(QtWidgets.QWidget):
         lay.addWidget(self.status)
         self.split = QtWidgets.QSplitter(Qt.Vertical, self)
         self.split.setChildrenCollapsible(False)
-        lay.addWidget(self.split, 1)
+        # The tree and its panels scroll in a short window: their minimum height would otherwise be the whole
+        # window's (tabbed docks share it), so the ribbon could neither fit nor minimise at 1366x768.
+        scroll = QtWidgets.QScrollArea(self)
+        scroll.setObjectName("nxNavScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        scroll.setWidget(self.split)
+        lay.addWidget(scroll, 1)
 
         self.tree = _NavTree(self)
         self.tree.setObjectName("nxNavTree")
