@@ -49,6 +49,8 @@ The graphics window shows the loop as dimension lines stepped out beside the par
 
 The stack-up's results are properties: `Nominal`, `WorstCaseMin`, `WorstCaseMax`, `RSSMin`, `RSSMax`, `AdjustedMin`, `AdjustedMax`, `MonteCarloPPM`, `Verdict`, and the full `Report`.
 Double-click the stack-up in the Part Navigator to edit it.
+For the error of a mechanism, whose dimensions act through its joints and change with its position, see xref:motion-accuracy.adoc[].
+
 A xref:release-package.adoc[release package] includes every stack-up as a report and a CSV table.
 
 If a contributor cannot be resolved at a recompute, the stack-up gives no result at all rather than a wrong one. This happens when a measured row's face is gone or its picks are missing, when a row's PMI was deleted or is invalid, or when its fit class is unknown.

@@ -38,6 +38,12 @@ include::partial$generated/ribbon-algorithmic.adoc[]
 
 include::partial$generated/ribbon-sheet_metal.adoc[]
 
+== Motion
+
+include::partial$generated/ribbon-motion.adoc[]
+
+xref:motion.adoc[Read about Motion].
+
 == Laser Cut
 
 include::partial$generated/ribbon-laser_cut.adoc[]

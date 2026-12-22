@@ -64,6 +64,7 @@ It is a FreeCAD module that rebuilds the main window at start, plus a launcher t
 | `parametric.py`, `parametric_fc.py`, `parametric_ui.py` | Parametric models to and from ISO 10303-55/108/111 entities (no FreeCAD); a FreeCAD document to and from that model, the dual-model export and the import; the three Exchange commands.
 | `drf.py` | Datum reference frames: the degrees of freedom datums arrest, in order, and the motions left free (no FreeCAD).
 | `sheetmetal.py`, `sheetmetal_ui.py` | Bend allowance, bend deduction and flat length (no FreeCAD); Sheet Metal Preferences and Flat Pattern on the bundled SheetMetal add-on.
+| `resources/ribbons/motion.json` | Motion: FreeCAD's assembly joints under NX Motion's names, and `motion_ui.py`'s commands.
 | `resources/ribbons/laser_cut.json` | Laser Cut: the bundled LCInterlocking add-on's commands under NX-style names.
 | `lcinterlocking.py` | An import hook that gives an upstream LCInterlocking (from the Addon Manager) the bundled fork's two Qt 6 fixes when its task panel module loads (no FreeCAD).
 | `resources/ribbons/modeling.json` (Analysis › Molded Part Validation) | The bundled DFM Workbench's commands under NX names; optional items, so the group disappears when the add-on is off. The launcher (`find_dfm`, `--install-dfm-deps`) supplies its OCP.
@@ -77,6 +78,16 @@ It is a FreeCAD module that rebuilds the main window at start, plus a launcher t
 | `geomcheck.py` | The tutorials' solid comparison: symmetric-difference volume and exact bounding boxes against a Part API reference.
 | `config.py` | Settings and their defaults (xref:settings.adoc[]).
 | `plm.py` | Strata as the data management.
+| `motion_core.py`, `motion_modelica.py`, `motion_run.py` | Mechanisms (numpy, no FreeCAD): links, joints, drivers and loads, the pose that closes the joints, degrees of freedom and redundant constraints from the constraint Jacobian's rank; the Modelica model written from one; solving it and reading the motion, reactions and torques back, checked for joints that opened.
+| `motion_fc.py`, `motion_ui.py`, `motion_examples.py` | The assembly read as a mechanism, and a pose shown in it; the Motion application's commands; the example assemblies. xref:motion.adoc[]
+| `motion_doc.py`, `motion_panels.py` | A Solution and its drivers, loads and masses as document objects, and putting them on the mechanism (the dialogs are made from the same table, `ELEMENTS`); the dialogs, the animation and the graph window.
+| `robot_core.py`, `robot_urdf.py` | Robot arms (numpy, no FreeCAD): product of exponentials, Jacobian, recursive Newton-Euler dynamics, every inverse kinematics solution of an arm with a spherical wrist and a search for other arms, workspace, moves; a mechanism as URDF.
+| `robot_fc.py`, `robot_ui.py` | The Robot Tool and the Robot Moves of a Solution as an arm and as drivers; the Robotics tab. xref:robotics.adoc[]
+| `motion_tolerance.py`, `motion_clearance.py` | Deviations of a mechanism's joints and what they do to a point or a joint (implicit differentiation of the closed loops; the totals by `stackup.py`); the clearance between moving parts, position by position, with `clearance.py`'s measurements.
+| `tolerance_fc.py`, `tolerance_ui.py` | Length and Joint Tolerances, PMI at the joints and Accuracy Requirements read from the document; the Tolerances tab. xref:motion-accuracy.adoc[]
+| `optimize_core.py` | The search (numpy, SciPy, no FreeCAD): sequential quadratic programming for designs that are expensive and may fail, starting points, sizes in steps.
+| `optimize_fc.py`, `optimize_ui.py`, `motion_space.py` | The Variables and Goals of a Solution, a document rebuilt for each design and one compiled model for all; swept volumes, and Volume Claims over a motion; the Optimization tab. xref:motion-optimization.adoc[]
+| `jmodelica.py`, `fmi2.py`, `background.py` | Finding, installing and running JModelica (standard library only; the launcher loads it too); running an FMI 2.0 co-simulation FMU in a process of its own; work outside FreeCAD's thread with progress and Cancel.
 | `carbon.py`, `carbon_ui.py` | Carbon as the manufacturing system: the HTTP client, publishing a release package (item, revision, model, documents, BOM, inspection plan) and the status (no FreeCAD; also `python -m nxstyle.carbon`); the Manufacturing commands, the connection dialog and the assembly's BOM from FreeCAD links. xref:manufacturing.adoc[]
 | `qt.py` | Qt shims: the same code on FreeCAD 1.0 (PySide2) and 1.1 (PySide6).
 | `smoke.py`, `tutorial.py` | The self-test and the tutorial replay (xref:testing.adoc[]); `smoke_selection.py` holds the self-test's selection scenarios and `smoke_section.py` its Extrude and Revolve sections; `tutorial_katydid.py`, `tutorial_precision.py` and `tutorial_inspection.py` hold tutorials O–R, S–Z and AA–AC.
@@ -167,6 +178,13 @@ Katydid is its own project and stays unmodified in `vendor/Katydid`; NX-Style ad
 * The canvas is a floating `QDockWidget` named `KatydidDock`; NX-Style leaves it out of the navigator tab strip.
 
 Update the pin the same way: `git submodule update --remote vendor/Katydid`, then the self-test.
+
+== Motion and JModelica [[motion]]
+
+* FreeCAD's process never loads JModelica or an FMU. The compiler is a process of its own and so is the simulation (`fmi2.py` under FreeCAD's own `python`), so neither a crash nor Cancel can hurt the open document. On Windows the child gets a clean DLL search path: with FreeCAD's, the compiler's GCC loads FreeCAD's DLLs and ends without a message.
+* To move to another JModelica release, change `RELEASE` and `ARCHIVES` in `jmodelica.py` (the SHA-256 values are in the release's `SHA256SUMS`) and the cache key in `ci.yml`, and see whether `OPTIONS` and `LENIENT`, which get round two defects of 2.15.0-rc1, can go.
+* A model has two texts: `Model.text`, and `Model.structure`, the same without its numbers. Two mechanisms with equal structures share one compiled FMU and differ in the parameters set before the run.
+* What the assembly's joints mean is checked against FreeCAD's own kinematic solver (`tests/fc_motion.py`), what the dynamics gives against closed-form solutions (`tests/test_motion_jmodelica.py`).
 
 == Carbon [[carbon]]
 

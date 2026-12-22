@@ -168,6 +168,30 @@ class Smoke:
         yield self.s_laser_cut_result, 300
         yield self.s_laser_cut_back, 2000
         yield self.s_laser_cut_after, 100
+        yield self.s_motion, 2500
+        yield self.s_motion_check, 500
+        yield self.s_motion_wait, 300
+        yield self.s_motion_result, 500
+        yield self.s_motion_solution, 500
+        yield self.s_motion_wait, 500
+        yield self.s_motion_animation, 1500
+        yield self.s_motion_played, 500
+        yield self.s_robot, 500
+        yield self.s_motion_wait, 500
+        yield self.s_robot_solved, 500
+        yield self.s_tolerance, 500
+        yield self.s_motion_wait, 500
+        yield self.s_tolerance_run, 500
+        yield self.s_motion_wait, 500
+        yield self.s_tolerance_clear, 500
+        yield self.s_optimize, 500
+        yield self.s_motion_wait, 500
+        yield self.s_optimize_found, 500
+        yield self.s_motion_wait, 500
+        yield self.s_optimize_swept, 500
+        yield self.s_motion_wait, 500
+        yield self.s_optimize_claims, 500
+        yield self.s_motion_end, 2000
         yield self.s_dfm, 1500
         yield self.s_dfm_check, 300
         yield self.s_dfm_run_notched, 500
@@ -2942,6 +2966,75 @@ class Smoke:
         it; removed again, its button goes (smoke_user_setup.py)."""
         from . import smoke_user_setup
         smoke_user_setup.run_macros(self)
+
+    def s_motion(self):
+        """The Motion application (smoke_motion.py)."""
+        from . import smoke_motion
+        smoke_motion.start(self)
+
+    def s_motion_check(self):
+        from . import smoke_motion
+        smoke_motion.check_examples(self)
+
+    def s_motion_wait(self):
+        from . import smoke_motion
+        smoke_motion.wait(self)
+
+    def s_motion_result(self):
+        from . import smoke_motion
+        smoke_motion.result(self)
+
+    def s_motion_solution(self):
+        from . import smoke_motion
+        smoke_motion.solution(self)
+
+    def s_motion_animation(self):
+        from . import smoke_motion
+        smoke_motion.animation(self)
+
+    def s_motion_played(self):
+        from . import smoke_motion
+        smoke_motion.played(self)
+
+    def s_robot(self):
+        from . import smoke_motion
+        smoke_motion.robot(self)
+
+    def s_robot_solved(self):
+        from . import smoke_motion
+        smoke_motion.robot_solved(self)
+
+    def s_tolerance(self):
+        from . import smoke_motion
+        smoke_motion.tolerance(self)
+
+    def s_tolerance_run(self):
+        from . import smoke_motion
+        smoke_motion.tolerance_run(self)
+
+    def s_tolerance_clear(self):
+        from . import smoke_motion
+        smoke_motion.tolerance_clear(self)
+
+    def s_optimize(self):
+        from . import smoke_motion
+        smoke_motion.optimize(self)
+
+    def s_optimize_found(self):
+        from . import smoke_motion
+        smoke_motion.optimize_found(self)
+
+    def s_optimize_swept(self):
+        from . import smoke_motion
+        smoke_motion.optimize_swept(self)
+
+    def s_optimize_claims(self):
+        from . import smoke_motion
+        smoke_motion.optimize_claims(self)
+
+    def s_motion_end(self):
+        from . import smoke_motion
+        smoke_motion.end(self)
 
     def s_view_cube(self):
         """View › Visualization › View Cube switches FreeCAD's view cube on and off (smoke_user_setup.py)."""
