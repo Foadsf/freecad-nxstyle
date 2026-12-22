@@ -234,12 +234,12 @@ def edit_after_leaving():
           "an element edited while parts are left in a position reads them where they are drawn")
 
 def robot_position():
-    from nxstyle import robot_core, robot_fc, robot_ui
+    from nxstyle import robot_ui
     doc = App.newDocument("Arm")
     asm = ex.arm(doc)[0]
     sim = motion_doc.create_simulation(asm)
     tip = motion_fc.components(asm)[-1].obj
-    tool = motion_doc.create_element(sim, "Robot", Part=tip)
+    motion_doc.create_element(sim, "Robot", Part=tip)
     solve(sim)
     before = places(asm)
     panel = robot_ui.position()
