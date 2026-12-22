@@ -1,0 +1,94 @@
+= Motion
+:description: An assembly as a mechanism of rigid bodies: read from FreeCAD's joints and materials, written as a Modelica model and compiled by JModelica.
+
+*Application › Motion* treats the active assembly as a mechanism: rigid bodies with mass, connected by the assembly's joints.
+It has the role of NX Motion. The solver behind it is https://github.com/JModelica/JModelica[JModelica], a compiler for the Modelica language: NX-Style writes the assembly as a Modelica model, and JModelica makes a simulation program (an FMU) of it.
+
+image::motion-arm.png[The robot arm example in the Motion application]
+
+== Installing JModelica [[install]]
+
+JModelica is not part of NX-Style and is never downloaded without asking. Install it once, in the application with *Install JModelica*, or in a terminal:
+
+[source,bash]
+----
+python launch_nx.py --install-jmodelica
+----
+
+Both download one pinned release, 2.15.0-rc1 (191 MB on Windows, 55 to 60 MB on Linux and macOS), compare its SHA-256 with the one written in NX-Style, and unpack it into a folder of its own:
+
+[cols="1,3",options="header"]
+|===
+| System | Folder
+| Windows | `%LOCALAPPDATA%\Programs\jmodelica-2.15.0-rc1`
+| Linux | `~/.local/share/jmodelica-2.15.0-rc1`
+| macOS | `~/Library/Application Support/jmodelica-2.15.0-rc1`
+|===
+
+Delete the folder to remove it. For a computer without internet, download the release's archive elsewhere and give it: *Install from File*, or `--install-jmodelica ARCHIVE`. Its SHA-256 is checked just the same.
+
+On Windows the release brings its own C compiler. Linux needs `gcc`, `g++` and `make` (Debian, Ubuntu: `sudo apt install build-essential`), macOS Apple's command line tools (`xcode-select --install`); NX-Style says so when they are missing. Java and Python need no installation.
+
+A JModelica of your own is used when `"jmodelica_home"` in `nxstyle.json`, or the environment variable `NXSTYLE_JMODELICA` or `JMODELICA_HOME`, names its folder. If there is no JModelica in a folder you name, NX-Style says so and does not use another one. Otherwise it looks for its own installation, OctaLab's, and a `jmodelica` command on the PATH, in that order. The launcher prints which one it found.
+
+*Mechanism Check* and *Export Modelica Model* work without JModelica.
+
+== What is read from the assembly
+
+* *Links.* Parts joined by *Fixed* joints are one rigid body, and so is a rigid sub-assembly. Whatever is grounded is the ground. The parts of a flexible sub-assembly and the elements of a link array count one by one.
+* *Mass, centre of mass and inertia* come from each part's visible solids and the density of the material assigned to it. A part without a material is refused by its name; no density is assumed. FreeCAD gives every new part a material called _Default_ with a density of 1 kg/m³, which counts as no material.
+* *Joints* are where the assembly has them now. The assembly must be solved: a joint open by more than 0.01 mm or 0.006° is refused.
+* *Limits* of revolute, slider and cylindrical joints become end stops.
+
+[cols="1,1,2",options="header"]
+|===
+| Button | FreeCAD joint | Leaves free
+| *Revolute* | Revolute | Turning about Z
+| *Slider* | Slider | Sliding along Z
+| *Cylindrical* | Cylindrical | Turning about and sliding along Z
+| *Spherical* | Ball | All turning
+| *Planar* | Distance between two planar faces | Sliding in the plane and turning about its normal
+| *Parallel* | Parallel | Sliding in all directions and turning about Z
+| *Fixed* | Fixed | Nothing
+|===
+
+*Mechanism Check* lists all of it in the Information window: each link's mass with its source, each joint with its position and limits, the degrees of freedom, closed loops, and redundant constraints.
+
+A planar linkage in three dimensions has redundant constraints: four parallel pins hold a four-bar linkage in its plane three times more than needed. Its motion is still well defined, so NX-Style leaves the surplus out of the equations and checks after solving that the joints it left out stayed closed.
+
+== The Modelica model
+
+*Export Modelica Model* writes a `.mo` file to read and to edit. It uses the MultiBody library of the Modelica Standard Library 3.2, names links and joints after your parts, is in SI units and assembly coordinates:
+
+[source,modelica]
+----
+  Modelica.Mechanics.MultiBody.Joints.Revolute A(n = {0, -1, 0}, ...) "A: Ground to Crank";
+  Modelica.Mechanics.MultiBody.Parts.Body Crank(m = 0.08934130858806752, r_CM = {...}, ...) "Crank; 7900 kg/m3";
+  ...
+  connect(A.frame_b, Crank.frame_a);
+----
+
+*Export FMU* compiles that model and writes an FMI 2.0 co-simulation FMU with its solver inside, for this operating system, that other simulation programs can run. Compiling takes 10 to 40 seconds, during which FreeCAD stays usable; *Cancel* ends the compiler. A model that was compiled before is taken from a cache (`cache/fmu` beside the NX profiles, the last 60 models).
+
+== Examples
+
+*Four-Bar Linkage* opens a crank-rocker linkage whose four lengths are in a spreadsheet. *Robot Arm* opens a six-axis arm with joint limits. Both are ordinary assemblies made of FreeCAD's own parts and joints.
+
+== Switching it off
+
+`python launch_nx.py --no-motion`, or `"motion": "none"` in `nxstyle.json`, starts without the application.
+
+== Limits [[limits]]
+
+* Parts are rigid. There is no contact between parts, except at a joint's limits.
+* Gears, Belt, Rack and Pinion, Screw, Angle and Perpendicular joints, and a Distance joint that is not between two planar faces, are not converted. The assembly is then refused with the joint's name; suppress the joint to go on without it.
+* A joint inside a rigid sub-assembly does not move. Make the sub-assembly flexible for that.
+* The Modelica compiler knows the Modelica Standard Library 3.2.2, not version 4.
+* JModelica 2.15.0-rc1 writes C code that does not compile for large loops of equations, and for models that change their state variables while they run. NX-Style gets round both with compiler options (https://github.com/JModelica/JModelica/pull/90[pull request 90] corrects JModelica).
+
+== Licences [[licences]]
+
+JModelica's own code is under the GPL-3.0 or, at your choice, the CPL-1.0; the libraries and tools it includes have licences of their own. NX-Style, under LGPL-2.1-or-later, contains none of it. It starts the compiler as a separate program, hands it a text file and gets an FMU back.
+That is why JModelica is fetched on request, by the user, from its own project, and is left out of NX-Style's release archives: an archive that included it would have to meet the terms of all those licences, and would grow by 191 MB on Windows.
+
+An FMU contains JModelica's run-time library. If you pass an FMU on to others, read the licences in the JModelica folder first.

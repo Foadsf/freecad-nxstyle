@@ -16,7 +16,7 @@ import os
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
+from . import (commands, config, motion_ui, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
                selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
@@ -112,7 +112,7 @@ def load_apps():
     available = set(Gui.listWorkbenches())
     groups, flat = [], []
     for g in data["groups"]:
-        apps = [a for a in g["apps"] if a["workbench"] in available]
+        apps = [a for a in g["apps"] if a["workbench"] in available and (a["id"] != "motion" or motion_ui.enabled())]
         if apps:
             groups.append((g["name"], apps))
             flat += apps

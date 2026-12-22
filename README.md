@@ -28,7 +28,7 @@ Delete the profile folder (or run `--reset-profile`) and it is gone.
 
 ## What you get
 
-| NX | Here |
+  NX   Here |
 |---|---|
 | Ribbon: File, Home, Assemblies, Curve, Surface, Analysis, View, Render, Tools, Application | Same tabs (plus PLM, see Teamcenter below) and groups, with NX command names (Extrude, Edge Blend, Pattern Feature, WAVE Linker, …) driving FreeCAD's real commands. Tooltips also show the FreeCAD name. |
 | Quick Access Toolbar, Command Finder | Left and right of the tab row. The finder searches NX and FreeCAD names and shows where each command lives. |

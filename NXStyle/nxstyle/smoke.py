@@ -163,6 +163,10 @@ class Smoke:
         yield self.s_laser_cut_result, 300
         yield self.s_laser_cut_back, 2000
         yield self.s_laser_cut_after, 100
+        yield self.s_motion, 2500
+        yield self.s_motion_check, 500
+        yield self.s_motion_wait, 300
+        yield self.s_motion_result, 2000
         yield self.s_dfm, 1500
         yield self.s_dfm_check, 300
         yield self.s_dfm_run_notched, 500
@@ -2923,6 +2927,23 @@ class Smoke:
         it; removed again, its button goes (smoke_user_setup.py)."""
         from . import smoke_user_setup
         smoke_user_setup.run_macros(self)
+
+    def s_motion(self):
+        """The Motion application (smoke_motion.py)."""
+        from . import smoke_motion
+        smoke_motion.start(self)
+
+    def s_motion_check(self):
+        from . import smoke_motion
+        smoke_motion.check(self)
+
+    def s_motion_wait(self):
+        from . import smoke_motion
+        smoke_motion.wait(self)
+
+    def s_motion_result(self):
+        from . import smoke_motion
+        smoke_motion.result(self)
 
     def s_view_cube(self):
         """View › Visualization › View Cube switches FreeCAD's view cube on and off (smoke_user_setup.py)."""

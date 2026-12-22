@@ -15,6 +15,7 @@
 * xref:assemblies.adoc[Assemblies]
 * xref:drafting.adoc[Drafting and GD&T]
 * xref:sheet-metal.adoc[Sheet Metal]
+* xref:motion.adoc[Motion]
 * xref:laser-cut.adoc[Laser Cut (LCInterlocking)]
 * xref:pmi.adoc[PMI and technical product documentation]
 * xref:parametric-step.adoc[Parametric STEP (ISO 10303-55, -108, -111)]

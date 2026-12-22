@@ -30,6 +30,33 @@ jobs:
         with:
           name: icon-preview-${{ matrix.os }}
           path: icon-preview.png
+  motion:
+    # The Motion application's models compiled by the pinned JModelica, installed as a user would, and simulated
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      NXSTYLE_REQUIRE_JMODELICA: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "numpy<2" scipy
+      - name: Keep the downloaded JModelica
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/Programs/jmodelica-2.15.0-rc1
+            ~/.local/share/jmodelica-2.15.0-rc1
+          key: jmodelica-2.15.0-rc1-${{ runner.os }}
+      - name: Install JModelica
+        run: python NXStyle/nxstyle/jmodelica.py status | grep "installed by" || python launch_nx.py --install-jmodelica
+        shell: bash
+      - name: Mechanisms against closed-form solutions
+        run: python -m unittest discover -s tests -p "test_motion*.py" -v
   test:
     strategy:
       matrix:
