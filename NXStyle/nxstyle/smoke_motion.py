@@ -23,10 +23,16 @@ def installed():
 
 
 def click(smoke, command, tab="Home"):
+    """Click a command's button as a user does: FreeCAD enables it a second or so after a dialog closes or work ends."""
     from .smoke_user_setup import tab_buttons
     Gui.Command.update()
-    QtWidgets.QApplication.processEvents()
-    button = tab_buttons(smoke, tab).get(command)
+    end = time.monotonic() + 15
+    while True:
+        QtWidgets.QApplication.processEvents()
+        button = tab_buttons(smoke, tab).get(command)
+        if button is not None and button.isEnabled() or time.monotonic() > end:
+            break
+        time.sleep(0.02)
     if button is None or not button.isEnabled():
         names = Gui.Command.get(command)
         smoke.info[f"{command} could not be clicked"] = {
