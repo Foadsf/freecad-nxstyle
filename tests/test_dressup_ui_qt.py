@@ -5,7 +5,7 @@ host is mocked.
 Tranche 2 slice A of the NX parity programme. These tests fail on the base tree
 (dressup_ui did not exist there). They cover dialog construction per command,
 collector refusals with reasons, validation blocking OK, Apply/Cancel transaction
-semantics, the variable-radius and Join/Mode honesty rules, and the Edit Parameters
+semantics, the no-variable-radius and Join/Mode honesty rules, and the Edit Parameters
 round-trip against stand-in PartDesign dressup features.
 """
 import importlib
@@ -312,18 +312,29 @@ class BlendSession(Harness):
         self.assertEqual(panel.committed, [])
         self.assertEqual(self.feature_ui.HISTORY[-1]["outcome"], "cancelled")
 
-    def test_variable_radius_named_unsupported_not_faked(self):
+    def test_a_pick_the_gate_stops_is_explained_in_the_dialog(self):
         self.preselect(("Pad", "Edge1"))
         panel = self.open_panel("blend")
-        panel.radius_type.setCurrentIndex(panel.radius_type.findData("variable"))
-        panel.start_radius.set_value_mm(5.0)
-        panel.end_radius.set_value_mm(2.0)
-        panel._changed()
-        self.assertFalse(panel.variable_note.isHidden())
-        self.assertIn("Variable radius", panel.dialog.status.text())
-        self.assertTrue(panel.start_radius.isEnabled())   # it is the applied constant
-        self.assertTrue(panel.accept())               # warning, not a silent dead control
-        self.assertEqual(self.body.made[0].Radius, 5.0)
+        refused = types.SimpleNamespace(key="other", label="Edge1 of OtherBox", kind="edge",
+                                        body=object(), owner="Body001", through_link=None)
+        ok, why = panel.verdict(refused)
+        self.assertFalse(ok)
+        self.sf.manager().note_rejection(refused, why)     # what the installed gate does
+        self.assertIn("works on one body", panel.blocks["edges"].message.text())
+        loose = types.SimpleNamespace(**dict(vars(refused), key="loose", label="Edge1 of Loose",
+                                             body=None, owner=""))
+        self.assertIn("not in one", panel.verdict(loose)[1])
+        panel.reject()
+        self.assertNotIn(panel._gate_refused, self.sf.manager().listeners)
+
+    def test_variable_radius_has_no_control_and_is_listed_as_not_offered(self):
+        self.preselect(("Pad", "Edge1"))
+        panel = self.open_panel("blend")
+        for name in ("nxBlendRadiusType", "nxBlendStartRadius", "nxBlendEndRadius"):
+            self.assertIsNone(panel.form.findChild(QtWidgets.QWidget, name), name)
+        note = panel.form.findChild(QtWidgets.QLabel, "nxNotOffered")
+        self.assertIn("Variable radius", note.text())
+        panel.reject()
 
 
 class ChamferDraftShell(Harness):
