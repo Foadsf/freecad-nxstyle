@@ -35,6 +35,7 @@ from .tutorial_exchange import ExchangeTutorials
 from .tutorial_inspection import InspectionTutorials
 from .tutorial_katydid import KatydidTutorials
 from .tutorial_lasercut import LaserCutTutorials
+from .tutorial_motion import MotionTutorials
 from .tutorial_manufacturing import ManufacturingTutorials
 from .tutorial_mst import (MstCasingTutorials, MstCircularBaseTutorials, MstHolderTutorials, MstImpellerTutorials,
                            MstTutorials)
@@ -141,8 +142,16 @@ class SaveWatch:
         self.seen.append(f"{doc.Name} -> {'this file' if mine else filename}")
 
 
+def _jmodelica():
+    from . import jmodelica, motion_ui
+    try:
+        return jmodelica.discover(motion_ui.home()) is not None
+    except jmodelica.JModelicaError:
+        return False
+
+
 class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, ExchangeTutorials, LaserCutTutorials,
-             ExtrudeTutorials, ManufacturingTutorials,
+             ExtrudeTutorials, ManufacturingTutorials, MotionTutorials,
              MstTutorials, MstCasingTutorials, MstImpellerTutorials, MstCircularBaseTutorials, MstHolderTutorials,
              MstPlateTutorials, MstLowerCasingTutorials, MstShaftTutorials, MstFastenerTutorials,
              MstArborPressTutorials, MstImpellerSolidTutorials, MstUpperCasingTutorials, MstDieCavityTutorials,
@@ -490,10 +499,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         X = list(getattr(self, "X_STEPS", lambda: [])())
         Y = list(getattr(self, "Y_STEPS", lambda: [])())
         Z = list(getattr(self, "Z_STEPS", lambda: [])())
-        AA, AB, AC, AD, AE, AF, AG, AH, AJ, AK, AL, AM, AN, AO, AP, AQ, AR, AS, AT, AU, AV, AW, AX, AY, AZ, BA, BB, BC = (
+        (AA, AB, AC, AD, AE, AF, AG, AH, AJ, AK, AL, AM, AN, AO, AP, AQ, AR, AS, AT, AU, AV, AW, AX, AY, AZ, BA, BB, BC,
+         BD, BE, BF, BG) = (
             list(getattr(self, f"{k}_STEPS", lambda: [])())
             for k in ("AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ",
-                      "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC"))
+                      "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG"))
         wanted = [w.strip() for w in (os.environ.get("NXSTYLE_TUTORIALS") or ALL_TUTORIALS).upper().split(",") if w.strip()]
         if "AZ" in wanted and "AT" not in wanted:    # AZ draws tutorial AT's rack
             wanted.insert(wanted.index("AZ"), "AT")
@@ -517,6 +527,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             wanted.insert(wanted.index("AU"), "AH")
         if "AW" in wanted and "AK" not in wanted:    # AW models the holder from AK's sketch
             wanted.insert(wanted.index("AW"), "AK")
+        if "NXStyle_MotionSolve" not in Gui.listCommands() or not _jmodelica():
+            wanted = [w for w in wanted if w not in ("BD", "BE", "BF", "BG")]  # Motion off, or JModelica not installed
         # A requested tutorial must not vanish silently: an unknown key, a tutorial with no steps
         # (its mixin method missing), or one whose add-on workbench is absent although the launcher
         # expected it loaded becomes a FAILED row in finish(). Only an add-on turned off explicitly
@@ -530,7 +542,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                            ("AA", AA), ("AB", AB), ("AC", AC), ("AD", AD), ("AE", AE), ("AF", AF), ("AG", AG), ("AH", AH), ("AJ", AJ),
                            ("AK", AK), ("AL", AL), ("AM", AM), ("AN", AN), ("AO", AO), ("AP", AP), ("AQ", AQ), ("AR", AR), ("AS", AS),
                            ("AT", AT), ("AU", AU), ("AV", AV), ("AW", AW), ("AX", AX), ("AY", AY), ("AZ", AZ),
-                           ("BA", BA), ("BB", BB), ("BC", BC)))
+                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG)))
         for key, steps in by_key.items():   # canonical order, whatever order they were asked in
             if key not in wanted:
                 continue

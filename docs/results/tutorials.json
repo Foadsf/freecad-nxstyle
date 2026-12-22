@@ -5951,6 +5951,342 @@
    "replay": "checked by the replay's Carbon",
    "outcome": "same",
    "detail": "33 requests; refused by the schemas: none"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 1,
+   "nx": "Application > Motion",
+   "replay": "ribbon 'Application > Motion'",
+   "outcome": "same",
+   "detail": "application motion; tabs ['Home', 'Assemblies', 'Analysis', 'View', 'Tools', 'PLM', 'Application']"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 2,
+   "nx": "Open the linkage: base 180, crank 60, coupler 150, rocker 120, steel",
+   "replay": "Home › Examples",
+   "outcome": "differs",
+   "detail": "an assembly of four bars with their material and four Revolute joints; the lengths are in a spreadsheet. In NX you would make the links and joints in Motion; here they are the assembly's own"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 3,
+   "nx": "What moves: links, joints, degrees of freedom",
+   "replay": "Home › Mechanism",
+   "outcome": "same",
+   "detail": "Mechanism of Four-bar linkage 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 0 driver(s) 1 closed loop(s), closed at D 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Link Mass kg Centre of mass mm (assembly) Mass from Ground Base Crank 0.08934 15.00, -12.00, 25.98 7900 kg/m3 Coupler 0.2031 97.10, -20.00, 85.46 7900 kg/m3 Rocker 0.1652 172.10, -12.00, 59.48 7900 kg/m3 Joint Kind Between Position and limits A Revolute Ground - Crank 60 deg B Revolute Crank - Coupler -33.47 deg C Revolute Rocker - Coupler -71.03 deg D Revolute Ground - Rocker 97.56 deg"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 4,
+   "nx": "Solution: 2 s in 360 steps",
+   "replay": "Home › Mechanism; MB2 = OK",
+   "outcome": "same",
+   "detail": "gravity (0.0, 0.0, -9.80665) m/s2"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 5,
+   "nx": "Driver on the crank's joint: constant, 180 degrees per second",
+   "replay": "joint A selected; Home › Joint; MB2 = OK",
+   "outcome": "same",
+   "detail": "joint A"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 6,
+   "nx": "Solve",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "39 s, mostly compiling. The rocker swings through 60.032 degrees; the two triangles where crank and coupler line up give 60.032. Solution of Four-bar linkage: 2 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at D 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness A driver: up to -0.1504 N m (at 0.5444 s), -0.4724 W A reaction force in XY: up to 3.437 N (at 0.8556 s) B reaction force in XY: up to 2.69 N (at 0.7833 s) C reaction force in XY: up to 1.785 N (at 0.6722 s) D reaction force in "
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 7,
+   "nx": "Animation: Play, then Close",
+   "replay": "Animation panel: speed 2, Play, Close",
+   "outcome": "same",
+   "detail": "played to frame 360; closing put the parts back: True"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 8,
+   "nx": "Graph: the driver's torque and the rocker's angle",
+   "replay": "ribbon 'Home > Analysis > Graph', two quantities ticked",
+   "outcome": "same",
+   "detail": "axes ['N m', 'deg']"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 9,
+   "nx": "Export the results for a spreadsheet",
+   "replay": "the file that 'Home > Analysis > Export Results' writes",
+   "outcome": "same",
+   "detail": "361 times, 55 columns"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 10,
+   "nx": "A longer crank: 70 in the spreadsheet, solved again",
+   "replay": "cell 'crank' of Lengths; Home › Analysis",
+   "outcome": "same",
+   "detail": "the rocker now swings through 71.381 degrees (the triangles: 71.381); largest torque 0.1504 -> 0.1869 N m"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 1,
+   "nx": "Application > Motion; open the six-axis arm",
+   "replay": "ribbon 'Application > Motion'; Home › Examples",
+   "outcome": "differs",
+   "detail": "seven aluminium parts and six Revolute joints with limits. NX has no robot commands in Motion; its robotics is in other products, so this tutorial follows the arm, not a book"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 2,
+   "nx": "Robot Tool: the end of the flange's pin, pointing along X; at most 120 degrees per second",
+   "replay": "Flange selected; Robotics › Robot; MB2 = OK",
+   "outcome": "same",
+   "detail": "part Flange, point (570.0, 0.0, 930.0) mm"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 3,
+   "nx": "Robot Position: turn the first joint to 90 degrees",
+   "replay": "Robotics › Robot; field J1",
+   "outcome": "same",
+   "detail": "as drawn: Singular position: the tool cannot move along the assembly's Y. At 90 degrees the pin is at (0.0, 570.0, 930.0) mm"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 4,
+   "nx": "Type where the tool shall be: 350, 300, 500, roll 180, pitch 10, yaw 30",
+   "replay": "fields of the Tool group",
+   "outcome": "same",
+   "detail": "2 solution(s) within the joint limits, 6 more beyond them. The pin, measured on the part, is 6.9e-13 mm off"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 5,
+   "nx": "The other ways to reach it",
+   "replay": "Solution, each in turn",
+   "outcome": "same",
+   "detail": "2 within the joint limits: 40.04, 13.32, 23.87, 1.952, 62.67, -171 | 40.04, 13.32, 23.87, 182, -62.67, 8.991; the pin stays within 1.1e-12 mm"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 6,
+   "nx": "A point too far away",
+   "replay": "X = 1500, then 350 again",
+   "outcome": "same",
+   "detail": "Out of reach: the nearest pose is 687.9 mm and 3.406 degrees away"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 7,
+   "nx": "Add Move: point to point, as fast as the joints may",
+   "replay": "Duration 0, Add Move",
+   "outcome": "same",
+   "detail": "Move 1: Point to Point, 0 to 2.672 s. The Solution takes 2.672 s."
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 8,
+   "nx": "Then 500 mm sideways in a straight line, in 1.5 s",
+   "replay": "Y = -200, Straight Line, Duration 1.5, Add Move, Close",
+   "outcome": "same",
+   "detail": "Move 2: Straight Line, 2.672 to 4.172 s. The Solution takes 4.172 s."
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 9,
+   "nx": "Speeds and torques of both moves, before solving",
+   "replay": "Robotics › Moves",
+   "outcome": "same",
+   "detail": "Check Moves: Solution Move 1: Point to Point, 0 to 2.672 s Joint from to speed torque J1 0.000 40.037 28.09 deg/s 0.4616 N m J2 0.000 13.320 9.347 deg/s 26.5 N m J3 0.000 23.875 16.75 deg/s 15.14 N m J4 0.000 1.952 1.37 deg/s 0.006685 N m J5 0.000 62.669 43.98 deg/s 0.2773 N m J6 0.000 -171.009 120 deg/s 0.0001874 N m Smallest singular value of the scaled Jacobian: 6.1e-17 at 0 s (0 is singular) Move 2: Straight Line, 2.672 to 4.172 s Joint from to speed torque J1 40.037 -26.651 94.59 deg/s 1.579 N m J2 13.320 5.004 29.27 deg/s 28.36 N m J3 23.875 33.756 32.93 deg/s 14.39 N m J4 1.952 -9.940 17.74 deg/s 0.03136 N m J5 62.669 57.173 7.973 deg/s 0.06913 N m J6 -171.009 -230.820 84.43 deg/s 3.018e-10 N m Smallest singular value of the scaled Jacobian: 0.207 at 0.9 s (0 is singular) Largest distance of the tool from its line: 0.00474 micrometres"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 10,
+   "nx": "Solve",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "28 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 11,
+   "nx": "Graph: the torque of every joint",
+   "replay": "ribbon 'Robotics > Moves > Graph'",
+   "outcome": "same",
+   "detail": "J1 driver torque, J2 driver torque, J3 driver torque, J4 driver torque, J5 driver torque, J6 driver torque"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 12,
+   "nx": "A payload of 2 kg at the tool, solved again",
+   "replay": "Home › Mechanism, Mass Properties: 2 kg at the pin's end; MB2 = OK; Home › Analysis",
+   "outcome": "same",
+   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 8 s, because a new mass needs no new compilation"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 13,
+   "nx": "Where the tool can get",
+   "replay": "Robotics › Robot",
+   "outcome": "same",
+   "detail": "Workspace of Robot Tool Flange 20000 positions of the tool, spread evenly over the ranges of 6 joints X: -1013.2 to 1017.1 mm Y: -1015.6 to 1019.2 mm Z: -462.72 to 1425.8 mm Distance from the axis of J1: 3.397 to 1025 mm The edges are those of the sample: the arm reaches slightly further. Collisions between parts are not considered."
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 14,
+   "nx": "The arm for other robot programs",
+   "replay": "the file that 'Robotics > Exchange > Export URDF' writes",
+   "outcome": "same",
+   "detail": "6 moving link(s) with mass and inertia, 6 joint(s), and 7 mesh(es) in BE_arm_meshes. All joints are at zero as the assembly is drawn."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 1,
+   "nx": "The crank-rocker linkage with one turn of the crank in 1 s",
+   "replay": "Home › Examples; Solution, Driver as in tutorial BD",
+   "outcome": "same",
+   "detail": "base 180, crank 60, coupler 150, rocker 120"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 2,
+   "nx": "Each bar's length between its pins: ±0.05",
+   "replay": "two joints selected; Tolerances › Deviations; MB2 = OK; four times",
+   "outcome": "same",
+   "detail": "crank A to B, coupler B to C, rocker D to C, base A to D"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 3,
+   "nx": "Play in the crank's far pin: at most 0.04",
+   "replay": "joint B selected; Tolerances › Deviations; MB2 = OK",
+   "outcome": "same",
+   "detail": "the largest hole less the smallest pin; a fit in the parts' PMI would give it by itself"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 4,
+   "nx": "The rocker's angle must be right within 0.1 degrees, over the whole motion",
+   "replay": "joint D selected; Tolerances › Accuracy; MB2 = OK",
+   "outcome": "same",
+   "detail": "accuracy of: Joint, in deg"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 5,
+   "nx": "Solve the motion",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": ""
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 6,
+   "nx": "Accuracy Analysis: worst case, RSS, Monte Carlo",
+   "replay": "Tolerances › Accuracy",
+   "outcome": "same",
+   "detail": "at worst 0.1110 degrees at 0.339 s; the triangles give 0.1110. 95 % within 0.0350, 99.73 % within 0.0535 deg Largest error allowed: 0.1 deg. None of the simulated assemblies exceeds it, but the worst case would. Over the motion the largest possible error is between 0.0610 and 0.1110 deg (60 positions)."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 7,
+   "nx": "Tighten the length that matters most to ±0.02, and look again",
+   "replay": "Coupler: B to C: Upper deviation, Below nominal; Tolerances › Accuracy",
+   "outcome": "same",
+   "detail": "Coupler: B to C had the largest effect there. At worst now 0.0935 degrees instead of 0.1110; the triangles give 0.0935. Largest error allowed: 0.1 deg. Every assembly meets it."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 8,
+   "nx": "A post of 6 mm beside the crank, 75 from its axis, fixed to the ground; solved again",
+   "replay": "a cylinder in the assembly, Fix; Home › Analysis",
+   "outcome": "same",
+   "detail": "the bars' motion is the same"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 9,
+   "nx": "Clearance over Motion, and the pair Crank, Post",
+   "replay": "Tolerances › Interference; the row of the pair",
+   "outcome": "same",
+   "detail": "9 pairs. Crank and post come within 2.000 mm at 0.389 s; between the circles it is 2. No pair gets worse than it is drawn. Between two stored positions, parts near their worst one move up to 3.58 mm relative to each other; a Solution with more steps looks closer. All parts, without a clearance zone. A Clearance Set (Assemblies > Assembly Clearance) in the document sets a zone and leaves pairs out."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 10,
+   "nx": "The same with a Clearance Set: the three moving bars against the post, zone 5 mm",
+   "replay": "a Clearance Set as Assemblies > Assembly Clearance makes it; Tolerances › Interference",
+   "outcome": "same",
+   "detail": "3 pairs; the crank is inside the zone from 0.367 s on: soft interference"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 1,
+   "nx": "The crank-rocker linkage with one turn of the crank in 1 s",
+   "replay": "Home › Examples; Solution, Driver as in tutorial BD",
+   "outcome": "same",
+   "detail": "base 180, crank 60, coupler 150, rocker 120"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 2,
+   "nx": "What may change: crank 40 to 90, coupler 100 to 200, rocker 80 to 160 mm",
+   "replay": "Optimization › Optimization; Parameter, Lower and Upper limit; MB2 = OK; three times",
+   "outcome": "same",
+   "detail": "Lengths.crank = 60 mm; Lengths.coupler = 150 mm; Lengths.rocker = 120 mm"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 3,
+   "nx": "The goal: the least mass, with a swing of 75 degrees at least and 40 to 140 degrees between coupler and rocker",
+   "replay": "Optimization › Optimization; MB2 = OK; four times",
+   "outcome": "same",
+   "detail": "Mass; D angle, range; C angle, largest; C angle, smallest"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 4,
+   "nx": "Optimize",
+   "replay": "Optimization › Optimization; OK",
+   "outcome": "same",
+   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 164 s"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 5,
+   "nx": "The same in multiples of 5 mm, and take it over",
+   "replay": "Multiples of: 5 in each Variable; Optimization › Optimization; OK; MB2 = OK",
+   "outcome": "same",
+   "detail": "crank, coupler, rocker 50, 165, 80; the lightest of all 40 combinations that fit is 50, 165, 80. The spreadsheet now has =50 mm, =165 mm, =80 mm"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 6,
+   "nx": "Solve the new linkage",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "the rocker swings 77.565 degrees; the triangles give 77.566"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 7,
+   "nx": "The space that the crank passes through, reserved for it",
+   "replay": "the crank selected; Optimization › Space; Reserve it as a Volume Claim; MB2 = OK",
+   "outcome": "same",
+   "detail": "88793 mm3; a full disc of the crank's reach has 90076. "
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 8,
+   "nx": "Does any other part come into that space, at any time?",
+   "replay": "Optimization › Space",
+   "outcome": "same",
+   "detail": "No. The rocker stays 45.00 mm away; from the circles that is 45 mm to the full disc"
   }
  ],
  "info": {
