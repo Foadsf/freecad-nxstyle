@@ -226,6 +226,7 @@ class ElementPanel:
 
     def __init__(self, sim, kind, obj=None):
         self.sim, self.kind, self.obj = sim, kind, obj
+        motion_doc.to_design(sim)                            # parts may have been left in a position of a result
         self.reading = motion_fc.read(sim.Assembly, masses=False)
         title, tip, self.fields = motion_doc.ELEMENTS[kind]
         self.form = QtWidgets.QWidget()
@@ -460,7 +461,7 @@ class AnimationPanel:
 
     def __init__(self, sim, result):
         self.sim, self.result = sim, result
-        self.reading, self.solution = result.reading, result.solution
+        self.solution = result.solution
         self.frame = 0
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Animation")
@@ -495,9 +496,9 @@ class AnimationPanel:
         self.clock = QtCore.QElapsedTimer()
         self.slider.valueChanged.connect(self.show)
         self.play.toggled.connect(self._toggle)
-        motion_doc.remember(sim, self.reading)
         self.hidden = hide_markers(sim.Assembly)
         self.show(0)
+        self.is_open = True
 
     def getStandardButtons(self):
         close = QtWidgets.QDialogButtonBox.Close
@@ -509,8 +510,13 @@ class AnimationPanel:
             self.slider.blockSignals(True)
             self.slider.setValue(self.frame)
             self.slider.blockSignals(False)
-        self.reading.show(self.solution.pose(self.frame), settle=False)
+        if not motion_doc.show(self.sim, self.result.reading, self.solution.pose(self.frame)):
+            self.timer.stop()                                # the Solution or its document is gone
+            return
         self.label.setText(f"Time {self.solution.time[self.frame]:.4g} s of {self.solution.time[-1]:.4g} s")
+
+    def redraw(self):
+        self.show(self.frame)
 
     def _toggle(self, on):
         self.play.setText("Pause" if on else "Play")
@@ -539,13 +545,15 @@ class AnimationPanel:
         self.show(int(np.searchsorted(self.solution.time, t + 1e-12, "right")) - 1)
 
     def _end(self):
+        self.is_open = False
         self.timer.stop()
-        show_markers(self.hidden)
-        if self.keep.isChecked():
-            self.reading.show(self.solution.pose(self.frame))
-        else:
-            motion_doc.restore(self.sim)
-        Gui.Control.closeDialog()
+        try:
+            show_markers(self.hidden)
+            if not (self.keep.isChecked() and motion_doc.show(self.sim, self.result.reading,
+                                                              self.solution.pose(self.frame), settle=True)):
+                motion_doc.leave(self.sim, self.result.reading)
+        finally:
+            Gui.Control.closeDialog()
         return True
 
     def accept(self):

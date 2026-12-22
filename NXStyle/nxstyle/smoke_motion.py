@@ -200,6 +200,8 @@ def played(smoke):
     smoke.check("the crank turns 90 degrees in a quarter of a second, and Play runs to the end", abs(quarter - 90) < 1e-4
                 and end == 200 and not shown.play.isChecked(), (quarter, end))
     shown.slider.setValue(60)
+    motion_ui.graph().close()                                # reads the assembly as it is drawn, with the animation open
+    shown.slider.setValue(61)
     shown.keep.setChecked(True)
     shown.reject()
     kept = not doc.getObject("Crank").Placement.isSame(smoke.motion_before_solve["Crank"], 1e-3)
