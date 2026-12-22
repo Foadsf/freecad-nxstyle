@@ -446,4 +446,5 @@ COMMANDS = {
 
 
 def commands():
-    return COMMANDS if enabled() else {}
+    from . import robot_ui
+    return {**COMMANDS, **robot_ui.COMMANDS} if enabled() else {}

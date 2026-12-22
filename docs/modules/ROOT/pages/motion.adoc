@@ -80,6 +80,8 @@ Formulas may use `time` (or `t`, `x`), `pi`, `+ - * / ^`, `sin`, `cos`, `tan`, t
 
 A mechanism with fewer drivers than degrees of freedom moves under its loads. More drivers than it has freedom are refused with the name of the joint.
 
+For a robot arm, the xref:robotics.adoc[Robotics] tab drives all joints along moves of its tool.
+
 == Solving and results [[results]]
 
 *Solve* compiles the model and simulates it in the background. When it ends, the Information window lists each driver's largest torque and power, each joint's largest reaction and each load, and the *Animation* dialog opens.
@@ -95,7 +97,7 @@ Where a mechanism has redundant constraints, equilibrium does not say how the jo
 
 After solving, NX-Style checks at every step that all joints, those included that are not in the equations, stayed closed within 0.01 % of the mechanism's size, and refuses the result otherwise.
 
-Results are kept until FreeCAD is closed. Once the assembly or the Solution changes, *Animation*, *Graph* and *Export Results* ask for a new *Solve*. That takes seconds when only the time, steps or tolerance changed, since the compiled model is reused.
+Results are kept until FreeCAD is closed. Once the assembly or the Solution changes, *Animation*, *Graph* and *Export Results* ask for a new *Solve*. That takes seconds when only the time, steps, tolerance, masses, stiffness, damping or friction changed, since the compiled model is reused with the new numbers.
 
 == The Modelica model
 

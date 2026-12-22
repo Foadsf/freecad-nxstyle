@@ -6031,6 +6031,118 @@
    "replay": "cell 'crank' of Lengths; Home › Analysis",
    "outcome": "same",
    "detail": "the rocker now swings through 71.381 degrees (the triangles: 71.381); largest torque 0.1504 -> 0.1869 N m"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 1,
+   "nx": "Application > Motion; open the six-axis arm",
+   "replay": "ribbon 'Application > Motion'; Home › Examples",
+   "outcome": "differs",
+   "detail": "seven aluminium parts and six Revolute joints with limits. NX has no robot commands in Motion; its robotics is in other products, so this tutorial follows the arm, not a book"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 2,
+   "nx": "Robot Tool: the end of the flange's pin, pointing along X; at most 120 degrees per second",
+   "replay": "Flange selected; Robotics › Robot; MB2 = OK",
+   "outcome": "same",
+   "detail": "part Flange, point (570.0, 0.0, 930.0) mm"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 3,
+   "nx": "Robot Position: turn the first joint to 90 degrees",
+   "replay": "Robotics › Robot; field J1",
+   "outcome": "same",
+   "detail": "as drawn: Singular position: the tool cannot move along the assembly's Y. At 90 degrees the pin is at (0.0, 570.0, 930.0) mm"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 4,
+   "nx": "Type where the tool shall be: 350, 300, 500, roll 180, pitch 10, yaw 30",
+   "replay": "fields of the Tool group",
+   "outcome": "same",
+   "detail": "2 solution(s) within the joint limits, 6 more beyond them. The pin, measured on the part, is 6.9e-13 mm off"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 5,
+   "nx": "The other ways to reach it",
+   "replay": "Solution, each in turn",
+   "outcome": "same",
+   "detail": "2 within the joint limits: 40.04, 13.32, 23.87, 1.952, 62.67, -171 | 40.04, 13.32, 23.87, 182, -62.67, 8.991; the pin stays within 1.1e-12 mm"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 6,
+   "nx": "A point too far away",
+   "replay": "X = 1500, then 350 again",
+   "outcome": "same",
+   "detail": "Out of reach: the nearest pose is 687.9 mm and 3.406 degrees away"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 7,
+   "nx": "Add Move: point to point, as fast as the joints may",
+   "replay": "Duration 0, Add Move",
+   "outcome": "same",
+   "detail": "Move 1: Point to Point, 0 to 2.672 s. The Solution takes 2.672 s."
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 8,
+   "nx": "Then 500 mm sideways in a straight line, in 1.5 s",
+   "replay": "Y = -200, Straight Line, Duration 1.5, Add Move, Close",
+   "outcome": "same",
+   "detail": "Move 2: Straight Line, 2.672 to 4.172 s. The Solution takes 4.172 s."
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 9,
+   "nx": "Speeds and torques of both moves, before solving",
+   "replay": "Robotics › Moves",
+   "outcome": "same",
+   "detail": "Check Moves: Solution Move 1: Point to Point, 0 to 2.672 s Joint from to speed torque J1 0.000 40.037 28.09 deg/s 0.4616 N m J2 0.000 13.320 9.347 deg/s 26.5 N m J3 0.000 23.875 16.75 deg/s 15.14 N m J4 0.000 1.952 1.37 deg/s 0.006685 N m J5 0.000 62.669 43.98 deg/s 0.2773 N m J6 0.000 -171.009 120 deg/s 0.0001874 N m Smallest singular value of the scaled Jacobian: 6.1e-17 at 0 s (0 is singular) Move 2: Straight Line, 2.672 to 4.172 s Joint from to speed torque J1 40.037 -26.651 94.59 deg/s 1.579 N m J2 13.320 5.004 29.27 deg/s 28.36 N m J3 23.875 33.756 32.93 deg/s 14.39 N m J4 1.952 -9.940 17.74 deg/s 0.03136 N m J5 62.669 57.173 7.973 deg/s 0.06913 N m J6 -171.009 -230.820 84.43 deg/s 3.018e-10 N m Smallest singular value of the scaled Jacobian: 0.207 at 0.9 s (0 is singular) Largest distance of the tool from its line: 0.00474 micrometres"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 10,
+   "nx": "Solve",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "28 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 11,
+   "nx": "Graph: the torque of every joint",
+   "replay": "ribbon 'Robotics > Moves > Graph'",
+   "outcome": "same",
+   "detail": "J1 driver torque, J2 driver torque, J3 driver torque, J4 driver torque, J5 driver torque, J6 driver torque"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 12,
+   "nx": "A payload of 2 kg at the tool, solved again",
+   "replay": "Home › Mechanism, Mass Properties: 2 kg at the pin's end; MB2 = OK; Home › Analysis",
+   "outcome": "same",
+   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 8 s, because a new mass needs no new compilation"
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 13,
+   "nx": "Where the tool can get",
+   "replay": "Robotics › Robot",
+   "outcome": "same",
+   "detail": "Workspace of Robot Tool Flange 20000 positions of the tool, spread evenly over the ranges of 6 joints X: -1013.2 to 1017.1 mm Y: -1015.6 to 1019.2 mm Z: -462.72 to 1425.8 mm Distance from the axis of J1: 3.397 to 1025 mm The edges are those of the sample: the arm reaches slightly further. Collisions between parts are not considered."
+  },
+  {
+   "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
+   "n": 14,
+   "nx": "The arm for other robot programs",
+   "replay": "the file that 'Robotics > Exchange > Export URDF' writes",
+   "outcome": "same",
+   "detail": "6 moving link(s) with mass and inertia, 6 joint(s), and 7 mesh(es) in BE_arm_meshes. All joints are at zero as the assembly is drawn."
   }
  ],
  "info": {

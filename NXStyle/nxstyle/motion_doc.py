@@ -99,7 +99,26 @@ ELEMENTS = {
         Field("Direction", "Axis", "vector", (0, 0, 1), when=("Attach", ("Part",))),
         Field("Follows", "Turns with the part", "yes", False, when=("Attach", ("Part",))),
         Field("Formula", "Size", "text", "1", ("N m", "N"), tip=FORMULA_TIP)]),
+    "Robot": ("Robot Tool", "The point of an arm that is positioned, and which way it works", [
+        Field("Part", "Part", "part", tip="The last part of the arm: a flange, gripper or tool"),
+        Field("Point", "Tool point", "vector", None, "mm", tip="Where the assembly is drawn"),
+        Field("Direction", "Tool direction", "vector", (0, 0, 1), tip="The way the tool approaches: its Z axis"),
+        Field("Side", "Side direction", "vector", (1, 0, 0), tip="The tool's X axis; only its part across the tool counts"),
+        Field("JointSpeed", "Largest turning speed", "number", 0.0, "deg/s", tip="Of every joint that turns; 0: no limit"),
+        Field("SlideSpeed", "Largest sliding speed", "number", 0.0, "mm/s", tip="Of every joint that slides; 0: no limit")]),
+    "RobotMove": ("Robot Move", "The arm goes to a position, from where the move before left it", [
+        Field("Motion", "Motion", "choice", choices=["Point to Point", "Straight Line"],
+              tip="Point to Point turns all joints together; Straight Line moves the tool's point along a line"),
+        Field("Orientation", "Tool direction", "choice", choices=["Turns Evenly", "Free"],
+              when=("Motion", ("Straight Line",)), tip="Free: for arms with fewer than six joints"),
+        Field("Begin", "Begins at", "number", 0.0, "s"),
+        Field("Duration", "Duration", "number", 1.0, "s", tip="0: the shortest that the Robot Tool's largest speeds allow"),
+        Field("Target", "Joint positions", "text", "", "", tip="Degrees or mm, from the ground to the tool, with commas "
+              "between them. Robot Position fills them in")]),
 }
+
+
+ROBOT = ("Robot", "RobotMove")
 
 
 def _prop(obj, kind, name, group, doc="", value=None):
@@ -228,7 +247,7 @@ def create_element(sim, kind, label="", **values):
 # --------------------------------------------------------------------------
 # From the document to the mechanism
 # --------------------------------------------------------------------------
-def _vector(v, scale=1.0):
+def vector(v, scale=1.0):
     return [v.x * scale, v.y * scale, v.z * scale]
 
 
@@ -249,10 +268,10 @@ def overrides(links):
         else:
             if e.Mass <= 0:
                 raise MotionError(f"{e.Label} gives {e.Part.Label} no mass.")
-            (a, b, c), (p, q, r) = _vector(e.Inertia, 1e-6), _vector(e.InertiaProducts, 1e-6)
+            (a, b, c), (p, q, r) = vector(e.Inertia, 1e-6), vector(e.InertiaProducts, 1e-6)
             tensor = [[a, p, q], [p, b, r], [q, r, c]]
             _check_inertia(e.Label, tensor)
-            out[e.Part.Name] = {"mass": e.Mass, "com": _vector(e.Center, 1e-3), "inertia": tensor}
+            out[e.Part.Name] = {"mass": e.Mass, "com": vector(e.Center, 1e-3), "inertia": tensor}
     return out
 
 
@@ -264,12 +283,14 @@ def _check_inertia(label, tensor):
                           "the other two).")
 
 
-def _joint(e, reading):
-    if e.Joint is None:
+def joint_of(e, reading, name="Joint"):
+    """(index, Joint) of the joint an element names."""
+    joint = getattr(e, name)
+    if joint is None:
         raise MotionError(f"{e.Label} names no joint.")
-    if e.Joint.Name not in reading.joint_of:
-        raise MotionError(f"{e.Label} is on {e.Joint.Label}, which is not a moving joint of {reading.asm.Label}.")
-    index = reading.joint_of[e.Joint.Name]
+    if joint.Name not in reading.joint_of:
+        raise MotionError(f"{e.Label} is on {joint.Label}, which is not a moving joint of {reading.asm.Label}.")
+    index = reading.joint_of[joint.Name]
     return index, reading.mechanism.joints[index]
 
 
@@ -313,7 +334,7 @@ def driver_text(e):
     return e.Formula
 
 
-def _part(e, name, reading, ground=False):
+def part_link(e, name, reading, ground=False):
     obj = getattr(e, name)
     if obj is None:
         raise MotionError(f"{e.Label} names no part.")
@@ -334,13 +355,15 @@ def validate(element, reading):
     trial = copy.copy(reading)
     trial.mechanism = copy.deepcopy(reading.mechanism)
     overrides([element])
-    apply([element], trial)
+    sim = simulation_of(element)
+    together = kind_of(element) in ROBOT and sim is not None     # the moves depend on the tool and on each other
+    apply([e for e in elements(sim) if kind_of(e) in ROBOT] if together else [element], trial)
 
 
 def apply(elements, reading):
     """Put the elements of a Solution on ``reading.mechanism``."""
     m = reading.mechanism
-    taken, names = {}, set()
+    taken, names, moves = {}, set(), []
     for e in elements:
         if not e.Active:
             continue
@@ -350,14 +373,14 @@ def apply(elements, reading):
             name = f"{e.Label} ({e.Name})"
         names.add(name)
         if kind == "Driver":
-            index, j = _joint(e, reading)
+            index, j = joint_of(e, reading)
             row = _row(e, j)
             if row in j.driver:
                 raise MotionError(f"{taken[index, row]} and {e.Label} both drive {j.label}.")
             taken[index, row] = e.Label
             j.driver[row] = _formula(e, driver_text(e), SI[row])
         elif kind == "JointProperties":
-            _index, j = _joint(e, reading)
+            _index, j = joint_of(e, reading)
             row = _row(e, j)
             if e.InitialVelocity:
                 j.speed[row] = e.InitialVelocity * TO_SI[row]
@@ -370,32 +393,42 @@ def apply(elements, reading):
             if e.Stiffness < 0 or e.Damping < 0:
                 raise MotionError(f"{e.Label}: stiffness and damping cannot be negative.")
             if e.Attach == "Joint":
-                _index, j = _joint(e, reading)
+                _index, j = joint_of(e, reading)
                 row = _row(e, j)
                 scale = 1000.0 if row == "tz" else 1.0       # N/mm and N s/mm
                 free = j.zero[row] if e.FreeAsDrawn else e.Free * TO_SI[row]
                 j.loads.append(JointLoad(name, "spring", row, e.Stiffness * scale, e.Damping * scale, free))
             else:
-                ends = [_part(e, n, reading, ground=True) for n in ("Part", "Part2")]
+                ends = [part_link(e, n, reading, ground=True) for n in ("Part", "Part2")]
                 if ends[0] == ends[1]:
                     raise MotionError(f"{e.Label} connects two points of the same rigid body.")
-                m.springs.append(LineSpring(name, *ends, _vector(e.Point, 1e-3), _vector(e.Point2, 1e-3),
+                m.springs.append(LineSpring(name, *ends, vector(e.Point, 1e-3), vector(e.Point2, 1e-3),
                                             e.Stiffness * 1000, e.Damping * 1000,
                                             None if e.FreeAsDrawn else e.Free * 1e-3))
         elif kind == "Force":
-            m.point_loads.append(PointLoad(name, "force", _part(e, "Part", reading), _vector(e.Point, 1e-3),
-                                           _vector(e.Direction), _formula(e, e.Formula), e.Follows))
+            m.point_loads.append(PointLoad(name, "force", part_link(e, "Part", reading), vector(e.Point, 1e-3),
+                                           vector(e.Direction), _formula(e, e.Formula), e.Follows))
         elif kind == "Torque":
             if e.Attach == "Joint":
-                _index, j = _joint(e, reading)
+                _index, j = joint_of(e, reading)
                 j.loads.append(JointLoad(name, "torque", _row(e, j), function=_formula(e, e.Formula)))
             else:
-                link = _part(e, "Part", reading)
-                m.point_loads.append(PointLoad(name, "torque", link, m.links[link].com, _vector(e.Direction),
+                link = part_link(e, "Part", reading)
+                m.point_loads.append(PointLoad(name, "torque", link, m.links[link].com, vector(e.Direction),
                                                _formula(e, e.Formula), e.Follows))
+        elif kind == "RobotMove":
+            moves.append(e)
+        elif kind == "Robot":
+            from . import robot_fc
+            robot_fc.speeds(e, robot_fc.robot(e, reading))   # what it refuses, it refuses here
+    if moves:
+        from . import robot_fc
+        robot, planned = robot_fc.plan(robot_fc.tool_of(simulation_of(moves[0])), moves, reading)
+        robot_fc.drive(planned, robot, reading, taken)
+        reading.moves = planned
     for e in elements:
         if e.Active and kind_of(e) == "JointProperties" and e.InitialVelocity:
-            _index, j = _joint(e, reading)
+            _index, j = joint_of(e, reading)
             if _row(e, j) in j.driver:
                 raise MotionError(f"{e.Label}: {j.label} is driven, so its driver sets its initial velocity.")
     return reading
@@ -410,7 +443,7 @@ def read(sim):
         raise MotionError(f"{sim.Label}: the duration and the number of steps must be positive, and the tolerance between "
                           "1e-14 and 0.01.")
     own = elements(sim)
-    return apply(own, motion_fc.read(sim.Assembly, _vector(sim.Gravity), overrides(own)))
+    return apply(own, motion_fc.read(sim.Assembly, vector(sim.Gravity), overrides(own)))
 
 
 def source_text(sim, model):

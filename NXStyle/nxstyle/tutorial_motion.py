@@ -3,6 +3,8 @@
 
   BD  a crank-rocker linkage: read as a mechanism, driven, solved, animated, plotted and exported; then a longer
       crank from the spreadsheet, solved again; the rocker's swing compared with the triangle it follows from
+  BE  a six-axis arm: its tool, a position typed in and every way to reach it, two taught moves, their torques
+      solved, a payload added and solved again, the workspace and a URDF file
 """
 
 import math
@@ -40,6 +42,13 @@ class MotionTutorials:
     def mo_information(self):
         box = commands._info_dialog and commands._info_dialog.findChild(QtWidgets.QPlainTextEdit)
         return box.toPlainText() if box else ""
+
+    def mo_close(self):
+        """The Information window, when it is still there."""
+        try:
+            commands._info_dialog.close()
+        except (AttributeError, RuntimeError):
+            pass
 
     def mo_field(self, name):
         return motion_ui.shown["panel"].form.findChild(QtWidgets.QWidget, name)
@@ -106,8 +115,7 @@ class MotionTutorials:
         ok = "1 degree(s) of freedom" in text and "3 redundant" in text
         self.step("What moves: links, joints, degrees of freedom", where, SAME if ok else FAIL, " ".join(text.split())[:700])
         self.mo_shot("BD_check.png")
-        if commands._info_dialog is not None:
-            commands._info_dialog.close()
+        self.mo_close()
         self.wait = 300
 
     def bd_solution(self):
@@ -151,8 +159,7 @@ class MotionTutorials:
         self.step("Solve", self._bd_where, SAME if ok else FAIL,
                   f"{time.monotonic() - self._bd_begin:.0f} s, mostly compiling. The rocker swings through {found:.3f} degrees; "
                   f"the two triangles where crank and coupler line up give {exact:.3f}. {' '.join(text.split())[:500]}")
-        if commands._info_dialog is not None:
-            commands._info_dialog.close()
+        self.mo_close()
         self.mo_field("animationSlider").setValue(200)
         self.mo_shot("BD_animation.png")
         self.wait = 300
@@ -229,8 +236,219 @@ class MotionTutorials:
         self.wait = 300
 
     def bd_end(self):
-        if commands._info_dialog is not None:
-            commands._info_dialog.close()
+        self.mo_close()
         if Gui.Control.activeDialog():
             motion_ui.shown["panel"].reject()
+        self.wait = 300
+
+    # ------------------------------------------------------------- BE
+    def BE_STEPS(self):
+        return [self.p_modeling, self.be_app, self.be_example, self.be_tool, self.be_joints, self.be_target, self.be_solution,
+                self.be_far, self.be_first, self.be_second, self.be_check, self.be_solve, self.be_solved, self.be_graph,
+                self.be_payload, self.be_heavier, self.be_workspace, self.be_urdf, self.bd_end]
+
+    def be_flange(self):
+        """The end of the flange's pin, measured on the part."""
+        import Part
+        edges = Part.getShape(App.ActiveDocument.getObject("Flange")).Edges
+        pin = [e.Curve.Center for e in edges if isinstance(e.Curve, Part.Circle) and abs(e.Curve.Radius - 8) < 1e-6]
+        plate = [e.Curve.Center for e in edges if isinstance(e.Curve, Part.Circle) and abs(e.Curve.Radius - 31.5) < 1e-6]
+        return max(pin, key=lambda c: (c - plate[0]).Length)
+
+    def be_app(self):
+        self.tutorial = "BE: Teaching a six-axis robot arm (Motion, Robotics)"
+        self.mo_app()
+
+    def be_example(self):
+        app = (getattr(self.shell, "current_app", None) or {}).get("id")
+        _b, where = self.click_ribbon("Robot Arm")
+        self.step("Application > Motion; open the six-axis arm", f"ribbon 'Application > Motion'; {where}",
+                  DIFFERS if app == "motion" and App.ActiveDocument.getObject("Flange") else FAIL,
+                  "seven aluminium parts and six Revolute joints with limits. NX has no robot commands in Motion; "
+                  "its robotics is in other products, so this tutorial follows the arm, not a book")
+        self.wait = 500
+
+    def be_tool(self):
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(App.ActiveDocument.Name, "Flange")
+        _b, where = self.click_ribbon("Robot Tool", tab="Robotics")
+        part = self.mo_field("Part").currentText()
+        at = self.be_flange()
+        for name, values in (("Point", tuple(at)), ("Direction", (1, 0, 0)), ("Side", (0, 0, -1))):
+            for axis, value in zip("XYZ", values):
+                self.mo_field(name + axis).setValue(value)
+        self.mo_field("JointSpeed").setValue(120)
+        self.mo_shot("BE_tool.png")
+        how = self.mo_ok()
+        self.step("Robot Tool: the end of the flange's pin, pointing along X; at most 120 degrees per second",
+                  f"Flange selected; {where}; {how} = OK", SAME if part == "Flange" and motion_ui.current(quiet=True) else FAIL,
+                  f"part {part}, point {tuple(round(v, 3) for v in at)} mm")
+        self.wait = 300
+
+    def be_joints(self):
+        _b, where = self.click_ribbon("Robot Position", tab="Robotics")
+        singular = self.mo_field("robotMessage").text()
+        start = self.be_flange()
+        self.mo_field("joint1").setValue(90)
+        turned = self.be_flange()
+        want = App.Rotation(App.Vector(0, 0, 1), 90).multVec(start)
+        self.step("Robot Position: turn the first joint to 90 degrees", f"{where}; field J1",
+                  SAME if (turned - want).Length < 1e-6 and "Singular" in singular else FAIL,
+                  f"as drawn: {singular} At 90 degrees the pin is at {tuple(round(v, 3) for v in turned)} mm")
+        self.wait = 300
+
+    def be_target(self):
+        for axis, value in zip(("X", "Y", "Z", "Roll", "Pitch", "Yaw"), (350, 300, 500, 180, 10, 30)):
+            self.mo_field("tool" + axis).setValue(value)
+        off = (self.be_flange() - App.Vector(350, 300, 500)).Length
+        text = self.mo_field("robotMessage").text()
+        self.mo_shot("BE_position.png")
+        self.step("Type where the tool shall be: 350, 300, 500, roll 180, pitch 10, yaw 30", "fields of the Tool group",
+                  SAME if off < 1e-6 and "solution(s)" in text else FAIL, f"{text} The pin, measured on the part, is {off:.1e} mm off")
+        self.wait = 300
+
+    def be_solution(self):
+        box = self.mo_field("toolSolutions")
+        rows = [box.itemText(k) for k in range(box.count())]
+        far = 0.0
+        for k in range(len(rows)):
+            box.setCurrentIndex(k)
+            box.activated.emit(k)
+            far = max(far, (self.be_flange() - App.Vector(350, 300, 500)).Length)
+        box.setCurrentIndex(0)
+        box.activated.emit(0)
+        self.step("The other ways to reach it", "Solution, each in turn", SAME if len(rows) > 1 and far < 1e-6 else FAIL,
+                  f"{len(rows)} within the joint limits: {' | '.join(rows)}; the pin stays within {far:.1e} mm")
+        self.wait = 300
+
+    def be_far(self):
+        self.mo_field("toolX").setValue(1500)
+        text = self.mo_field("robotMessage").text()
+        self.mo_field("toolX").setValue(350)
+        self.step("A point too far away", "X = 1500, then 350 again", SAME if "Out of reach" in text else FAIL, text)
+        self.wait = 300
+
+    def be_first(self):
+        self.mo_field("moveDuration").setValue(0)
+        self.mo_field("moveAdd").click()
+        text = self.mo_field("robotMessage").text()
+        self.step("Add Move: point to point, as fast as the joints may", "Duration 0, Add Move",
+                  SAME if text.startswith("Move 1: Point to Point") else FAIL, text)
+        self.wait = 300
+
+    def be_second(self):
+        self.mo_field("toolY").setValue(-200)
+        self.mo_field("moveMotion").setCurrentText("Straight Line")
+        self.mo_field("moveDuration").setValue(1.5)
+        self.mo_field("moveAdd").click()
+        text = self.mo_field("robotMessage").text()
+        motion_ui.shown["panel"].reject()
+        self.step("Then 500 mm sideways in a straight line, in 1.5 s", "Y = -200, Straight Line, Duration 1.5, Add Move, Close",
+                  SAME if text.startswith("Move 2: Straight Line") else FAIL, text)
+        self.wait = 300
+
+    def be_check(self):
+        _b, where = self.click_ribbon("Check Moves", tab="Robotics")
+        text = self.mo_information()
+        self.step("Speeds and torques of both moves, before solving", where, SAME if "micrometres" in text else FAIL,
+                  " ".join(text.split())[:900])
+        self.mo_close()
+        self.wait = 300
+
+    def be_solve(self):
+        self._bd_begin = time.monotonic()
+        _b, self._bd_where = self.click_ribbon("Solve", tab="Robotics")
+        self.mo_wait()
+        self.wait = 300
+
+    def be_torques(self):
+        """(the solved driver torques, those of the arm's own equations)."""
+        import numpy as np
+        from . import robot_fc
+        s, sim = self.mo_result(), motion_ui.current(quiet=True)
+        found = motion_ui.results[App.ActiveDocument.Name, sim.Name]
+        arm = robot_fc.robot(robot_fc.tool_of(sim), found.reading)
+        paths = [s.mechanism.joints[i].driver["rz"] for i in arm.joints]
+        q = [np.stack([p.sample(s.time, k) for p in paths], -1) for k in range(3)]
+        return np.stack([s.drive(i) for i in arm.joints], -1), arm.torques(*q)
+
+    def be_solved(self):
+        import numpy as np
+        if self.mo_result() is None:
+            self.step("Solve", self._bd_where, FAIL, self.mo_information())
+            return
+        got, own = self.be_torques()
+        self._be_peak = float(np.abs(got[:, 1]).max())
+        off = float(np.abs(got - own).max())
+        self.step("Solve", self._bd_where, SAME if off < 1e-8 * np.abs(own).max() else FAIL,
+                  f"{time.monotonic() - self._bd_begin:.0f} s, mostly compiling. The simulated torques differ from the arm's "
+                  f"own equations by {off:.1e} N m; the shoulder needs up to {self._be_peak:.4g} N m")
+        self.mo_close()
+        self.mo_field("animationSlider").setValue(len(self.mo_result()) - 1)
+        self.mo_shot("BE_animation.png")
+        motion_ui.shown["panel"].reject()
+        self.wait = 300
+
+    def be_graph(self):
+        window = motion_ui.graph()
+        QtWidgets.QApplication.processEvents()
+        window.canvas.draw()
+        try:
+            window.grab().save(os.path.join(_out(), "BE_graph.png"))
+        except Exception as e:
+            self.info["BE_graph.png"] = str(e)
+        curves = [line.get_label() for a in window.figure.axes for line in a.get_lines()]
+        self.step("Graph: the torque of every joint", "ribbon 'Robotics > Moves > Graph'",
+                  SAME if curves == [f"J{k} driver torque" for k in range(1, 7)] else FAIL, f"{', '.join(curves)}")
+        window.close()
+        self.wait = 300
+
+    def be_payload(self):
+        """A flange of 2 kg in place of its aluminium."""
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(App.ActiveDocument.Name, "Flange")
+        _b, where = self.click_ribbon("Link")
+        self.mo_field("Source").setCurrentText("Mass Properties")
+        self.mo_field("Mass").setValue(2.0)
+        for axis, value in zip("XYZ", tuple(self.be_flange())):
+            self.mo_field("Center" + axis).setValue(value)
+            self.mo_field("Inertia" + axis).setValue(2000)
+        how = self.mo_ok()
+        self._bd_begin = time.monotonic()
+        _b, self._bd_where = self.click_ribbon("Solve", tab="Robotics")
+        self.mo_wait()
+        self._be_how = f"{where}, Mass Properties: 2 kg at the pin's end; {how} = OK; {self._bd_where}"
+        self.wait = 300
+
+    def be_heavier(self):
+        import numpy as np
+        if self.mo_result() is None:
+            self.step("A payload of 2 kg at the tool, solved again", self._be_how, FAIL, self.mo_information())
+            return
+        got, own = self.be_torques()
+        peak, off = float(np.abs(got[:, 1]).max()), float(np.abs(got - own).max())
+        self.step("A payload of 2 kg at the tool, solved again", self._be_how,
+                  SAME if peak > self._be_peak and off < 1e-8 * np.abs(own).max() else FAIL,
+                  f"the shoulder now needs {peak:.4g} N m instead of {self._be_peak:.4g}; "
+                  f"{time.monotonic() - self._bd_begin:.0f} s, because a new mass needs no new compilation")
+        self.mo_close()
+        motion_ui.shown["panel"].reject()
+        self.wait = 300
+
+    def be_workspace(self):
+        _b, where = self.click_ribbon("Workspace", tab="Robotics")
+        text = self.mo_information()
+        self.mo_close()
+        Gui.SendMsgToActiveView("ViewFit")
+        self.mo_shot("BE_workspace.png")
+        self.step("Where the tool can get", where, SAME if "20000 positions" in text else FAIL, " ".join(text.split())[:500])
+        self.wait = 300
+
+    def be_urdf(self):
+        from . import motion_doc, robot_fc
+        sim = motion_ui.current(quiet=True)
+        path = os.path.join(_out(), "BE_arm.urdf")
+        text = robot_fc.export_urdf(motion_doc.read(sim), path, robot_fc.tool_of(sim))
+        self.step("The arm for other robot programs", "the file that 'Robotics > Exchange > Export URDF' writes",
+                  SAME if os.path.isfile(path) and "7 mesh(es)" in text else FAIL, " ".join(text.split("\n\n")[1].split()))
         self.wait = 300

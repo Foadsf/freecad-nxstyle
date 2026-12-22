@@ -190,6 +190,41 @@ class Function:
             raise MotionError(f"The function '{self.expression}' has no value at time {t:g}: {exc}.") from None
 
 
+class Path:
+    """A driver given by its value, rate and acceleration at some times (at least two), a polynomial of degree five
+    between them, so position, velocity and acceleration have no jumps. Before and after it keeps the end values."""
+
+    def __init__(self, times, values, rates, accelerations):
+        self.times = np.array(times, float)
+        self.data = np.column_stack([np.array(v, float) for v in (values, rates, accelerations)])
+        if len(self.times) < 2 or len(self.data) != len(self.times):
+            raise MotionError("A path needs at least two times, and three values for each.")
+        if not (np.isfinite(self.data).all() and (np.diff(self.times) > 0).all()):
+            raise MotionError("The times of a path must grow.")
+        h = np.diff(self.times)
+        (p, v, a), (p1, v1, a1) = (x.T for x in (self.data[:-1], self.data[1:]))
+        d, e, f = p1 - p - v * h - a * h * h / 2, (v1 - v) * h - a * h * h, (a1 - a) * h * h
+        # by powers of the fraction of the interval
+        self._powers = np.stack([p, v * h, a * h * h / 2, 10 * d - 4 * e + f / 2, -15 * d + 7 * e - f,
+                                 6 * d - 3 * e + f / 2])
+        self._h = h
+
+    def sample(self, times, order=0):
+        """Values (order 0), rates (1) or accelerations (2) at an array of times."""
+        times = np.asarray(times, float)
+        k = np.clip(np.searchsorted(self.times, times, "right") - 1, 0, len(self._h) - 1)
+        x = np.clip((times - self.times[k]) / self._h[k], 0.0, 1.0)
+        out = np.zeros(times.shape)
+        for n in range(5, order - 1, -1):
+            out = out * x + self._powers[n][k] * math.perm(n, order)
+        if order:
+            out = np.where((times < self.times[0]) | (times > self.times[-1]), 0.0, out / self._h[k] ** order)
+        return out
+
+    def __call__(self, time):
+        return float(self.sample(time))
+
+
 def number(value):
     """A number as Modelica reads it, exact."""
     value = float(value)
@@ -354,22 +389,28 @@ class Mechanism:
         i, j = (k + 1) % 3, (k + 2) % 3
         return math.atan2(ea[:, j] @ eb[:, i], ea[:, i] @ eb[:, i])
 
-    def rows(self, joint, pose, names):
-        """The constraint Jacobian's rows (len(names), 6 n): the rate of each relative motion for the twists
-        (angular velocity, velocity of the point at ``centre``) of all links, lengths in units of ``size``."""
-        pa, ea, pb, eb = self.frames(joint, pose)
-        out = np.zeros((len(names), 6 * len(self.links)))
+    def twist_rows(self, joint, pose, names):
+        """(len(names), 6): the rate of each relative motion for a twist of side 2, the opposite of that of side 1."""
+        _pa, ea, pb, eb = self.frames(joint, pose)
         x = (pb - self.centre) / self.size
         turn = {"rx": np.cross(ea[:, 1], eb[:, 2]), "ry": np.cross(eb[:, 2], ea[:, 0]),
                 "rz": np.cross(eb[:, 0], ea[:, 1])}
+        out = np.zeros((len(names), 6))
         for k, row in enumerate(names):
             if row[0] == "t":
                 u = ea[:, "xyz".index(row[1])]
-                part = np.concatenate([np.cross(x, u), u])
+                out[k] = np.concatenate([np.cross(x, u), u])
             else:
-                part = np.concatenate([turn[row], np.zeros(3)])
-            out[k, 6 * joint.b:6 * joint.b + 6] += part
-            out[k, 6 * joint.a:6 * joint.a + 6] -= part
+                out[k, :3] = turn[row]
+        return out
+
+    def rows(self, joint, pose, names):
+        """The constraint Jacobian's rows (len(names), 6 n): the rate of each relative motion for the twists
+        (angular velocity, velocity of the point at ``centre``) of all links, lengths in units of ``size``."""
+        out = np.zeros((len(names), 6 * len(self.links)))
+        part = self.twist_rows(joint, pose, names)
+        out[:, 6 * joint.b:6 * joint.b + 6] += part
+        out[:, 6 * joint.a:6 * joint.a + 6] -= part
         out[:, :6] = 0                                       # the ground does not move
         return out
 

@@ -1,0 +1,64 @@
+= Tutorial BE: Teaching a six-axis robot arm
+:description: A robot arm positioned by its joints and by its tool, taught a point-to-point move and a straight line, solved for its joint torques, then with a payload; its reachable space and a URDF file.
+
+[horizontal]
+Source:: The arm is ours. NX Motion has no robot commands, so this follows no NX workflow
+You learn:: Robot Tool, Robot Position, Solution, Add Move, Check Moves, Solve, Graph, Link, Workspace, Export URDF
+Needs:: JModelica, installed once (xref:motion.adoc#install[how])
+Sizes:: Reach 1028 mm from the shoulder; seven parts in aluminium; joint limits ±170, −95 to 130, −150 to 70, ±185, ±120 and ±350 degrees
+
+== Step by step
+
+=== 1. The arm and its tool
+
+*Application › Motion*, then *Robot Arm*. The arm is drawn with its upper arm up and its forearm along X.
+
+Select the part _Flange_ and click *Robotics › Robot Tool*. The tool point is the end of the flange's pin: 570, 0, 930. Its direction is X: 1, 0, 0; its side direction 0, 0, −1. *Largest turning speed*: 120 deg/s.
+
+image::tutorial-BE-01-tool.png[The Robot Tool dialog]
+
+=== 2. By its joints
+
+*Robot Position*. The message says that the drawn position is singular: the wrist is straight, so joints 4 and 6 turn about the same line. Set _J1_ to 90 degrees; the arm turns with it.
+
+=== 3. By its tool
+
+Type X 350, Y 300, Z 500, Roll 180, Pitch 10, Yaw 30. The arm goes there, and *Solution* lists every way to reach that point within the joints' limits. Try them: the pin stays where it is.
+
+image::tutorial-BE-02-position.png[The arm with its tool at the point typed in]
+
+Type 1500 for X: the message says that the point is out of reach, and by how much. Go back to 350.
+
+=== 4. Two moves
+
+*Duration* 0, *Add Move*: joint by joint, as fast as 120 deg/s allows.
+
+Then Y −200, *Straight Line*, *Duration* 1.5, *Add Move*, and *Close*. The arm is back where it was drawn, and the Solution holds two moves.
+
+*Check Moves* lists each joint's range, largest speed and largest torque in both, and how far the tool strays from its line.
+
+=== 5. Solve
+
+*Solve*. The Animation dialog opens; play it. *Graph* starts with the torques of all six joints.
+
+image::tutorial-BE-03-animation.png[The arm at the end of its second move]
+
+image::tutorial-BE-04-graph.png[The torques of the six joints]
+
+=== 6. A payload
+
+Select _Flange_ again and click *Home › Link*. *Mass from*: _Mass Properties_, 2 kg, with the centre of mass at the pin's end and 2000 kg mm² about each axis. *Solve* again: the shoulder needs more torque. This takes a few seconds, because a new mass does not need a new compilation.
+
+=== 7. Reach and exchange
+
+*Workspace* shows where the tool can get.
+
+image::tutorial-BE-05-workspace.png[The tool's reachable space]
+
+*Export URDF* writes the arm for other robot programs.
+
+== The replay
+
+include::partial$generated/tutorial-BE.adoc[]
+
+include::partial$outcome-legend.adoc[]

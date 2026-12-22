@@ -1,0 +1,81 @@
+= Robotics
+:description: A robot arm made of an assembly's joints: forward and inverse kinematics, Jacobian, singular positions, taught moves with their joint torques, the reachable space and URDF export.
+
+The *Robotics* tab of *Application › Motion* treats an assembly as a robot arm: a chain of parts from the ground to a tool, connected by Revolute, Slider and Cylindrical joints.
+You position it by its joints or by its tool, teach it moves, and get the torque that each joint needs, solved by the xref:motion.adoc[Motion application] with JModelica. Everything except solving works without JModelica.
+xref:tutorials/be.adoc[Tutorial BE] goes through it on a six-axis arm.
+
+image::robot-position.png[The Robot Position dialog and a six-axis arm at a point that was typed in]
+
+== The tool
+
+*Robot Tool* says which point of the arm is positioned. Select the last part first, then give the tool point, the direction the tool works in (its Z axis) and a side direction (its X axis); *Pick* takes them from selected geometry. All are in the assembly's coordinates, as the assembly is drawn.
+
+*Largest turning speed* and *Largest sliding speed* hold for all joints. A move that would need more is refused with the joint's name and the time it needs.
+
+Joints that hang off the chain, such as a gripper's fingers, count as locked in all robot commands, with their mass. *Solve* moves them as their drivers and loads say. An arm with a closed loop is refused with the name of the joint that closes it.
+
+== Positions [[position]]
+
+*Robot Position* moves the arm on the screen. *Close* puts it back.
+
+* *Joints*: a slider and a number for each joint, in the joint's own degrees or mm, within its limits.
+* *Tool*: X, Y, Z of the tool point and its direction as roll, pitch and yaw (turned about the assembly's X, then Y, then Z axis). Type a position and the arm goes there; *To Selected Point* takes it from a vertex, a circle or a face. With *Any direction* only the point counts.
+* *Solution* lists the positions of the arm that put the tool there and lie within the joints' limits, the one nearest to the present position first.
+
+For arms with six turning joints whose last three axes meet in one point, which most industrial arms have, the list is complete: all solutions come from geometry, up to eight. For other arms NX-Style searches from 192 starting positions, and says that there may be others.
+
+When nothing fits, the message says why:
+
+* the arm reaches the point only beyond a joint's limit: which joint, and by how much;
+* the point is out of reach: how far away the nearest pose is, in mm and degrees.
+
+A position is _singular_ when the tool cannot move in some direction whatever the joints do; near it, joints must turn very fast for a slow tool. The message names the direction. A straight wrist is the common case: the arm then can turn its fourth and sixth joint against each other with the tool standing still.
+
+*Report* writes in the Information window: tool and joint positions, the Jacobian, Yoshikawa's manipulability, the smallest singular value and the condition number (with lengths divided by the arm's length, so that metres and radians can be compared), the torque each joint needs to hold the arm against gravity, and the mass matrix.
+
+== Moves [[moves]]
+
+Under *Move to here*, *Add Move* appends a move to the Solution, from where the last one ended to the position shown. The first starts at the position the assembly is drawn in.
+
+[cols="1,3",options="header"]
+|===
+| Motion | Does
+| *Point to Point* | All joints start and stop together. The tool's path is what comes of it.
+| *Straight Line* | The tool point moves along a line, and the tool turns evenly to its new direction. NX-Style refuses the line, saying how far along it the trouble is, when it leaves the arm's reach, takes a joint beyond its limit, or meets a singular position.
+|===
+
+Both start and end without a jump in velocity or acceleration (a polynomial of degree five). Duration 0 means the shortest that the largest speeds allow. A move is an entry in the Part Navigator that you can edit; its *Joint positions* are numbers in degrees or mm, from the ground to the tool.
+
+A line is computed at 25 points, with position, velocity and acceleration, and a polynomial of degree five in each joint between them. *Check Moves* gives the largest distance between tool and line that results, typically far below a micrometre, with each joint's range, speed and torque.
+
+*Solve* then drives the joints along the moves and simulates the whole assembly, loads and other joints included. *Graph* and *Export Results* give each joint's torque over time.
+
+=== Forward and inverse dynamics
+
+* _Inverse_ dynamics, the torques for a given motion: teach moves (or put a *Driver* on each joint) and *Solve*.
+* _Forward_ dynamics, the motion that given torques cause: put a *Torque* on each joint instead and *Solve*.
+* A load at the tool: a *Force* or *Torque* on its part, or a *Link* that gives it another mass. A new mass or load size needs no new compilation.
+
+== The reachable space
+
+*Workspace* puts 20,000 tool positions into the document as points, spread evenly over the joints' ranges, and lists how far they extend. A joint without limits counts as one full turn; a slider must have limits.
+The points show where the tool can be in some direction. They do not say in which directions it can work there, and parts may collide.
+
+image::robot-workspace.png[The space the arm's tool can reach, as points]
+
+== URDF
+
+*Export URDF* writes the assembly as a robot description for ROS, MuJoCo, PyBullet and other programs: links with mass, centre of mass and inertia, joints with limits, and an STL mesh for each link in a folder beside the file, for display and collision.
+
+* All joints are at zero as the assembly is drawn, and every link's frame has the assembly's directions.
+* An assembly knows no joint torque limits, so the file has a placeholder (10^6^); speed limits are those of the Robot Tool, or a placeholder (1000).
+* A cylindrical joint becomes a slide and a turn with an empty link between them. Ball, planar and parallel joints and closed loops are refused.
+* Mesh files are named relative to the URDF file. For a ROS package, put `package://` and its name in front.
+
+== Limits
+
+* Collisions are not checked while planning a move.
+* Moves do not blend into each other: the arm stands still between them.
+* The largest speeds hold for all joints alike; there is no limit on acceleration or torque. *Check Moves* and *Graph* show what a move takes.
+* Gears, motors and controllers are not modelled; torques are those at the joints.

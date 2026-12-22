@@ -171,6 +171,9 @@ class Smoke:
         yield self.s_motion_wait, 500
         yield self.s_motion_animation, 1500
         yield self.s_motion_played, 500
+        yield self.s_robot, 500
+        yield self.s_motion_wait, 500
+        yield self.s_robot_solved, 500
         yield self.s_motion_end, 2000
         yield self.s_dfm, 1500
         yield self.s_dfm_check, 300
@@ -2961,6 +2964,14 @@ class Smoke:
     def s_motion_played(self):
         from . import smoke_motion
         smoke_motion.played(self)
+
+    def s_robot(self):
+        from . import smoke_motion
+        smoke_motion.robot(self)
+
+    def s_robot_solved(self):
+        from . import smoke_motion
+        smoke_motion.robot_solved(self)
 
     def s_motion_end(self):
         from . import smoke_motion

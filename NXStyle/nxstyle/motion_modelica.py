@@ -21,7 +21,7 @@ import re
 
 import numpy as np
 
-from .motion_core import Joint, Link, Mechanism, MotionError, number
+from .motion_core import Joint, Link, Mechanism, MotionError, Path, number
 
 MB = "Modelica.Mechanics.MultiBody"
 KEYWORDS = set("""algorithm and annotation assert block break class connect connector constant constrainedby der
@@ -53,6 +53,36 @@ LOOP_CLOSURE = f'''
     zeros(3) = frame_b.f + {MB}.Frames.resolve2(R, frame_a.f);
     zeros(3) = frame_b.t + {MB}.Frames.resolve2(R, t[1] * ex + t[2] * ey + t[3] * ez);
   end LoopClosure;
+'''
+
+PATH = '''
+  function along "Value (order 0), rate (1) or acceleration (2) of a path: polynomials of degree five through its knots"
+    input Real t, knots[:], q[size(knots, 1)], qd[size(knots, 1)], qdd[size(knots, 1)];
+    input Integer order;
+    output Real y;
+  protected
+    Integer k = 1;
+    Real h, x, c[6], d, e, f;
+  algorithm
+    while k < size(knots, 1) - 1 and t >= knots[k + 1] loop
+      k := k + 1;
+    end while;
+    h := knots[k + 1] - knots[k];
+    x := min(1, max(0, (t - knots[k]) / h));
+    d := q[k + 1] - q[k] - qd[k] * h - qdd[k] * h * h / 2;
+    e := (qd[k + 1] - qd[k]) * h - qdd[k] * h * h;
+    f := (qdd[k + 1] - qdd[k]) * h * h;
+    c := {q[k], qd[k] * h, qdd[k] * h * h / 2, 10 * d - 4 * e + f / 2, -15 * d + 7 * e - f, 6 * d - 3 * e + f / 2};
+    if order == 0 then
+      y := c[1] + x * (c[2] + x * (c[3] + x * (c[4] + x * (c[5] + x * c[6]))));
+    elseif t < knots[1] or t > knots[size(knots, 1)] then
+      y := 0;
+    elseif order == 1 then
+      y := (c[2] + x * (2 * c[3] + x * (3 * c[4] + x * (4 * c[5] + x * 5 * c[6])))) / h;
+    else
+      y := (2 * c[3] + x * (6 * c[4] + x * (12 * c[5] + x * 20 * c[6]))) / (h * h);
+    end if;
+  end along;
 '''
 
 FRICTION = '''
@@ -174,7 +204,7 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
             raise MotionError(f"{link.label} has no mass. A moving link needs one.")
     model = Model()
     model.mechanism, model.tree = mechanism, tree
-    used = set(KEYWORDS) | {"loopclosure", "arm", "friction", "slidefriction", "endstop", "slideendstop"}
+    used = set(KEYWORDS) | {"loopclosure", "arm", "along", "friction", "slidefriction", "endstop", "slideendstop"}
     model.name = identifier(name or mechanism.name, used)
     values = model.parameters
     declare, connect, extra = [], [], {}
@@ -240,10 +270,21 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
             return component
         domain, support = DOMAIN[key]["domain"], f"{component}.support"
         if row in joint.driver:
-            motor = identifier(f"{component}_motion", used)
-            declare.append(f"  Modelica.Mechanics.{domain}.Sources.Position {motor}(exact = true, useSupport = true) "
-                           f"{quoted('Driver of ' + joint.label)};")
-            connect.append(f"  {motor}.{var}_ref = {joint.driver[row].modelica()};")
+            motor, function = identifier(f"{component}_motion", used), joint.driver[row]
+            if isinstance(function, Path):
+                extra["Path"] = PATH
+                count = len(function.times)
+                for n, column in enumerate((function.times, *function.data.T)):
+                    name = f"{motor}_{('t', 'q', 'qd', 'qdd')[n]}"
+                    declare.append(f"  parameter Real {name}[{count}] = {vector(name, column)};")
+                declare.append(f"  Modelica.Mechanics.{domain}.Sources.Move {motor}(useSupport = true) "
+                               f"{quoted('Driver of ' + joint.label)};")
+                data = ", ".join(f"{motor}_{n}" for n in ("t", "q", "qd", "qdd"))
+                connect.append(f"  {motor}.u = {{along(time, {data}, 0), along(time, {data}, 1), along(time, {data}, 2)}};")
+            else:
+                declare.append(f"  Modelica.Mechanics.{domain}.Sources.Position {motor}(exact = true, useSupport = true) "
+                               f"{quoted('Driver of ' + joint.label)};")
+                connect.append(f"  {motor}.{var}_ref = {function.modelica()};")
             connect.append(f"  connect({motor}.support, {support});")
             connect.append(f"  connect({motor}.flange, {component}.axis);")
             model.drives[coordinate] = (f"{motor}.flange.{'f' if slide else 'tau'}", -1)
@@ -416,7 +457,8 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
            '    "From one joint of a link to the next, without a drawing direction, which would fix r when compiling";']
     text = "\n".join(head + [part.rstrip() for part in extra.values()] + [""] + arm + declare
                      + ["", "equation"] + connect + [f"end {model.name};", ""])
-    model.structure = re.sub("\x01[^\x02]*\x02", "#", text)
+    # what a compiled program depends on: neither the parameters' values nor the descriptions
+    model.structure = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub("\x01[^\x02]*\x02", "#", text))
     model.text = re.sub("\x01([^\x02]*)\x02", lambda m: number(values[m.group(1)]), text)
     return model
 
