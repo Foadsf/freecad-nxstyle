@@ -86,7 +86,8 @@ These NX Extrude options are not offered, and the command box lists them:
 * Until Extended;
 * draft from the section, asymmetric or with matched ends;
 * NX's section Offset (FreeCAD's Offset belongs to Up to face);
-* a section of curves from several sketches, or of edges of a solid.
+* a section of curves from several sketches, or of edges of a solid;
+* body type Sheet from picked curves: a Sheet takes a whole sketch.
 
 Hole opens its own NX dialog (type, placement, dimensions, thread, direction) over FreeCAD's Hole feature.
 
