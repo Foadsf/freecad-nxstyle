@@ -242,6 +242,15 @@ def set_sheet_prefs(page, prefs):
     return clean
 
 
+def set_new_sheet_projection(prefs):
+    """Profile preference: new sheets take their ProjectionType from
+    TechDraw's own preference (0 first angle, 1 third angle). Existing
+    sheets keep theirs."""
+    third = core.normalize_prefs(prefs)["projection"] == "Third angle"
+    App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/General") \
+        .SetInt("ProjectionAngle", int(third))
+
+
 def apply_prefs_to_dimension(dim, prefs):
     """Arrow style / text height / standard on the ViewObject, when there
     is one (GUI); metadata always, so headless creation loses nothing."""

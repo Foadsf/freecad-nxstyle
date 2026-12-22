@@ -103,6 +103,7 @@ A balloon is placed for each component occurrence, numbered from the parts list 
 Reorder the rows in the dialog to renumber; the table and the balloons renumber together.
 Clicking a balloon highlights its component and names its row.
 The table is a spreadsheet shown on the sheet, so its cells stay editable; regenerate the list after components are added (new components get no balloon until then).
+Regenerating keeps the row order you chose and puts new parts at the end; hand edits to cells are replaced.
 
 == Hole callouts
 
@@ -113,6 +114,7 @@ The live diameter rides in the note's caption, which follows hole edits by itsel
 
 *Home › Drawing › Drafting Preferences* is NX's customer defaults: drafting standard (ISO, ASME, JIS, DIN), projection angle, dimension defaults (decimals, tolerance type), text height and arrow style and size.
 Save them as customer defaults for this profile (`nxstyle.json`: `drafting`), or as an override for this sheet only; a sheet override wins for that sheet and sets its projection.
+The profile's projection angle is applied to sheets made afterwards; an existing sheet keeps its `ProjectionType` unless you override it.
 Defaults apply to new dimensions, balloons and callouts.
 JIS and DIN have no separate host dimension style; they use the ISO style, named in the dialog rather than pretended.
 
