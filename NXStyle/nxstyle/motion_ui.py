@@ -246,7 +246,7 @@ def solve(sim=None, done=None):
         return None
     reading, model, text, found = ready
     stop, steps, tolerance = sim.Duration, sim.Steps, sim.Tolerance
-    key = signature(sim, text or model.text)
+    key = signature(sim, model, text)
     where = (sim.Document.Name, sim.Name)
 
     def work(cancelled, progress):
@@ -259,7 +259,7 @@ def solve(sim=None, done=None):
         results[where] = Result(sim, reading, solution, key)
         sim.Status = f"Solved: {stop:g} s in {steps} steps"
         tell(f"{sim.Label} of {reading.asm.Label}: {stop:g} s in {steps} steps\n{reading.mechanism.report()}\n\n"
-             f"{solution.summary()}")
+             f"{solution.summary()}" + "".join(f"\n\n{e.Label}: {m.note}" for e, m in getattr(reading, "moves", ()) if m.note))
         if done:
             done(results[where])
         elif not Gui.Control.activeDialog() and App.ActiveDocument.Name == where[0]:
@@ -272,16 +272,19 @@ def solve(sim=None, done=None):
     return background.Task(f"Solve {sim.Label}", work, finished, failed, quiet=(jmodelica.JModelicaError, MotionError)).start()
 
 
-def signature(sim, text):
-    """What a result belongs to. Parts that were moved and put back differ in the last digit, which is no change."""
+def signature(sim, model, edited):
+    """What a result belongs to: the assembly's model and, if there is one, the edited copy that was solved. Parts that
+    were moved and put back differ in the last digit, which is no change; nor is another file name, in the first line."""
     def short(match):
         value = float(match.group())
         return f"{value:.9g}" if abs(value) > 1e-12 else "0"
+    text = model.text.partition("\n")[2] + (edited or "")
     return re.sub(r"-?\b\d+\.?\d*(?:e[-+]?\d+)?\b", short, text), sim.Duration, sim.Steps, sim.Tolerance
 
 
 def result(title, sim=None):
-    """The current Solution's result, or None after saying that it is missing or no longer that of the model."""
+    """The current Solution's result, or None after saying that it is missing or no longer that of the model. Its reading
+    is that of the assembly as it is now, with the parts where they are drawn."""
     from . import motion_doc
     sim = sim or current()
     if sim is None:
@@ -292,15 +295,28 @@ def result(title, sim=None):
         return None
 
     def compare():
-        model = generate(motion_doc.read(sim))
-        return signature(sim, motion_doc.source_text(sim, model) or model.text)
+        reading = motion_doc.read(sim)
+        model = generate(reading)
+        return reading, signature(sim, model, motion_doc.source_text(sim, model))
     now = attempt(title, compare)
     if now is None:
         return None
-    if now != found.key:
+    reading, key = now
+    if key != found.key:
         tell(f"{title}\n\n{sim.Label} or its assembly has changed since it was solved. Use Solve again.")
         return None
+    found.reading = reading
     return found
+
+
+def shown_again():
+    """After a command that read the assembly: an open dialog that shows a result shows it again."""
+    panel = shown.get("panel")
+    if Gui.Control.activeDialog() and getattr(panel, "is_open", False):
+        try:
+            panel.redraw()
+        except RuntimeError:                                 # closed by something else than its own button
+            panel.is_open = False
 
 
 def animate(sim=None):
@@ -316,6 +332,7 @@ def animate(sim=None):
 def graph():
     from . import motion_panels
     found = result("Graph")
+    shown_again()
     if not found:
         return None
     s = found.solution
@@ -328,6 +345,7 @@ def graph():
 
 def export_csv():
     found = result("Export Results")
+    shown_again()
     path = found and ask_file("Export Results", f"{current().Label}.csv", "Comma-separated values (*.csv)")
     if path:
         found.solution.write_csv(path)

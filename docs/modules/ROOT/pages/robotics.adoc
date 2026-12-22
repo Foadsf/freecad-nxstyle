@@ -30,7 +30,7 @@ When nothing fits, the message says why:
 * the arm reaches the point only beyond a joint's limit: which joint, and by how much;
 * the point is out of reach: how far away the nearest pose is, in mm and degrees.
 
-A position is _singular_ when the tool cannot move in some direction whatever the joints do; near it, joints must turn very fast for a slow tool. The message names the direction. A straight wrist is the common case: the arm then can turn its fourth and sixth joint against each other with the tool standing still.
+A position is _singular_ when the tool cannot move in some direction whatever the joints do; near it, joints must turn very fast for a slow tool. The message names the direction. A straight wrist is the common case: the arm then can turn its fourth and sixth joint against each other with the tool standing still. Another is a wrist centre on the first joint's axis, where that joint is free. Of the endless positions NX-Style then lists, for each shape of the arm, the one nearest to the present position that keeps every joint within its limits.
 
 *Report* writes in the Information window: tool and joint positions, the Jacobian, Yoshikawa's manipulability, the smallest singular value and the condition number (with lengths divided by the arm's length, so that metres and radians can be compared), the torque each joint needs to hold the arm against gravity, and the mass matrix.
 
@@ -42,7 +42,7 @@ Under *Move to here*, *Add Move* appends a move to the Solution, from where the 
 |===
 | Motion | Does
 | *Point to Point* | All joints start and stop together. The tool's path is what comes of it.
-| *Straight Line* | The tool point moves along a line, and the tool turns evenly to its new direction. NX-Style refuses the line, saying how far along it the trouble is, when it leaves the arm's reach, takes a joint beyond its limit, or meets a singular position.
+| *Straight Line* | The tool point moves along a line, and the tool turns evenly to its new direction. NX-Style refuses the line, saying how far along it the trouble is, when it leaves the arm's reach, takes a joint beyond its limit, or meets a singular position. On a line the arm cannot change from one shape to another (such as elbow up to elbow down). When the end was taught in another shape, the tool still gets there, and *Add Move*, *Check Moves* and *Solve* say which joints end elsewhere.
 |===
 
 Both start and end without a jump in velocity or acceleration (a polynomial of degree five). Duration 0 means the shortest that the largest speeds allow. A move is an entry in the Part Navigator that you can edit; its *Joint positions* are numbers in degrees or mm, from the ground to the tool.

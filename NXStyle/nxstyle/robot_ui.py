@@ -139,9 +139,9 @@ class PositionPanel:
             row.addWidget(b)
         lay.addLayout(row)
 
-        motion_doc.remember(sim, self.reading)
         self.hidden = motion_panels.hide_markers(sim.Assembly)
         self.go(self.q)
+        self.is_open = True
 
     def getStandardButtons(self):
         close = QtWidgets.QDialogButtonBox.Close
@@ -165,7 +165,10 @@ class PositionPanel:
             self.found = None
             self.solutions.clear()
             self.say(self.fc.singular_text(r, self.q))
-        self.reading.show(r.pose(self.q), settle=False)
+        motion_doc.show(self.sim, self.reading, r.pose(self.q))
+
+    def redraw(self):
+        self.go(self.q, target=False)
 
     def say(self, text):
         self.message.setText(text)
@@ -238,18 +241,21 @@ class PositionPanel:
         doc.commitTransaction()
         self.go(self.q, target=False)
         self.say(f"{move.Label}: {move.Motion}, {move.Begin:.4g} to {end:.4g} s. The Solution takes "
-                 f"{self.sim.Duration:.4g} s.")
+                 f"{self.sim.Duration:.4g} s." + (f"\n{planned[-1][1].note}" if planned[-1][1].note else ""))
         self.last = planned[-1][1]
         return move
 
     def show_design(self):
-        self.reading.show(self.robot.pose(np.zeros(self.robot.n)), settle=False)
+        motion_doc.show(self.sim, self.reading, self.robot.pose(np.zeros(self.robot.n)))
 
     def _end(self):
         from . import motion_panels
-        motion_panels.show_markers(self.hidden)
-        motion_doc.restore(self.sim)
-        Gui.Control.closeDialog()
+        self.is_open = False
+        try:
+            motion_panels.show_markers(self.hidden)
+            motion_doc.leave(self.sim, self.reading)
+        finally:
+            Gui.Control.closeDialog()
         return True
 
     def accept(self):

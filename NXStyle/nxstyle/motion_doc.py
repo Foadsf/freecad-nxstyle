@@ -476,7 +476,7 @@ def read(sim):
     """The Reading of a simulation's assembly with its elements on it."""
     if sim.Assembly is None:
         raise MotionError(f"{sim.Label} has no assembly.")
-    restore(sim)
+    to_design(sim)
     if sim.Duration <= 0 or sim.Steps < 1 or not 1e-14 <= sim.Tolerance <= 1e-2:
         raise MotionError(f"{sim.Label}: the duration and the number of steps must be positive, and the tolerance between "
                           "1e-14 and 0.01.")
@@ -502,11 +502,51 @@ def source_text(sim, model):
 # --------------------------------------------------------------------------
 # The design position, kept in the document while a result is shown
 # --------------------------------------------------------------------------
+def alive(sim):
+    """Whether the Solution still exists: it can be deleted, or its document closed, while a dialog shows it."""
+    try:
+        return sim.Document.getObject(sim.Name) is not None
+    except (ReferenceError, AttributeError, TypeError):
+        return False
+
+
 def remember(sim, reading):
-    """Note where the parts are drawn, so that a document saved while it shows a result can still go back."""
+    """Note where the parts are drawn, so that a document saved while it shows a result can still go back. Without a
+    note they are there now."""
     if not sim.DesignPosition:
-        sim.DesignPosition = [json.dumps([c.obj.Name, list(c.placement.Base), list(c.placement.Rotation.Q)])
+        sim.DesignPosition = [json.dumps([c.obj.Name, list(c.obj.Placement.Base), list(c.obj.Placement.Rotation.Q)])
                               for c in reading.parts]
+
+
+def show(sim, reading, pose, settle=False):
+    """Put the parts where ``pose`` has them, noting first where they are drawn: another command may have put them
+    back since the last time. False when the Solution or its parts are gone."""
+    try:
+        if not alive(sim):
+            return False
+        remember(sim, reading)
+        reading.show(pose, settle=settle)
+        return True
+    except ReferenceError:
+        return False
+
+
+def leave(sim, reading):
+    """The end of showing a result: every part that still exists back where it is drawn."""
+    try:
+        if alive(sim):
+            restore(sim)
+        else:
+            reading.restore()
+    except ReferenceError:                                   # the document was closed
+        pass
+
+
+def to_design(sim):
+    """The parts of a Solution's assembly back where they are drawn, whichever Solution moved them."""
+    for other in simulations(sim.Document):
+        if other.Assembly is not None and other.Assembly == sim.Assembly:
+            restore(other)
 
 
 def restore(sim):
