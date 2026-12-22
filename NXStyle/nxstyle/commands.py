@@ -606,7 +606,7 @@ def measure_bodies(objs):
         name, rho = density_of(o)
         vol = shape.Volume                         # mm^3
         mass = vol * 1e-9 * rho if rho else None   # kg
-        com = shape.Solids[0].CenterOfMass if len(shape.Solids) == 1 else shape.CenterOfMass
+        com = shape.Solids[0].CenterOfMass if len(shape.Solids) == 1 else shape.CenterOfGravity
         rows.append({"object": o.Name, "volume_mm3": vol, "area_mm2": shape.Area, "material": name,
                      "density_kg_m3": rho, "mass_kg": mass, "com": (com.x, com.y, com.z)})
         lines += [f"{o.Label}  ({o.Name})",
