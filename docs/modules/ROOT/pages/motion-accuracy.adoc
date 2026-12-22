@@ -1,0 +1,68 @@
+= Accuracy and Clearance of Mechanisms
+:description: How far tolerances and play move a point or a joint of a mechanism: sensitivities, worst case, RSS and Monte Carlo, from PMI or typed in, as drawn or over a motion; and the clearance between parts over a motion.
+
+The *Tolerances* tab of *Application › Motion* answers two questions about an assembly that moves: how accurate it is, and whether its parts stay clear of each other.
+Neither needs JModelica, except that _over the motion_ means the motion that xref:motion.adoc[*Solve*] found.
+xref:tutorials/bf.adoc[Tutorial BF] does both on a linkage.
+
+image::motion-accuracy.png[The errors of simulated assemblies, what they come from, and the largest error over the motion]
+
+== What deviates
+
+A xref:tolerance-analysis.adoc[Tolerance Stackup] adds lengths along one direction. In a mechanism a deviation of one part changes the position of every other part, by an amount that depends on the position. NX-Style takes this from the mechanism's own constraint equations: each deviation is a small displacement of a joint on one of the two parts it connects.
+
+[cols="1,3",options="header"]
+|===
+| Command | Gives
+| *Length Tolerance* | The distance between two joints of one part, with its deviations. Select both joints first.
+| *Joint Tolerance* | The largest play (the pin can lie anywhere in the hole; with a bearing length it can also tilt), the zone in which the joint's axis lies on each of the two parts, and the error of the position of a joint that is driven or held.
+|===
+
+=== From the parts' PMI [[pmi]]
+
+An Accuracy Requirement also uses the PMI on the parts, as far as it is about a joint. A hole or pin belongs to a joint when their axes agree within 0.01 mm.
+
+[cols="1,3",options="header"]
+|===
+| PMI | Counts as
+| Distance between two holes or pins that both are joints | A length tolerance, from the deviations, the ISO 286 class or the part's general tolerance
+| Diameter of a hole and of the pin in it | The joint's play: the largest hole less the smallest pin. Not when both parts have a hole; the pin then is not in the assembly
+| Position, concentricity, symmetry | A zone for the axis, with the bonus of a material condition
+| Perpendicularity, parallelism, angularity | A tilt of the axis: the zone over the length of the hole
+|===
+
+Other PMI, such as flatness, a profile or runout, does not count. A play typed in a Joint Tolerance replaces that of the PMI on the same joint.
+
+== The requirement
+
+*Accuracy Requirement* says what has to be accurate: a point of a part, in any direction or along one, or a joint's angle or displacement; how much it may be off; and whether as drawn or over the motion.
+
+*Accuracy Analysis* analyses the selected requirement, or all of the Solution. Joints that are driven, or that nothing else determines, are held where they are.
+
+* Each deviation's largest effect, and its share.
+* _Worst case_: all at their limits, in the direction that hurts most. For something measured along one direction the Information window shows the same report as a Tolerance Stackup: worst case, RSS, adjusted RSS and MRSS.
+* _Monte Carlo_: 100,000 assemblies, or as many as you ask for, from a fixed seed. A tolerance is three standard deviations of a normal distribution, or uniform if you say so; play is uniform over its circle.
+* The first 200 of these assemblies are solved again with the exact equations. The report gives the largest difference from the linear sensitivities, and warns when it is not small.
+* Over the motion: the largest error at up to 60 positions, and the full analysis at the worst one.
+
+At a dead centre the parts can move although the joints that are held stand still. The analysis is then refused, because no tolerance is small enough there.
+
+== Clearance over the motion [[clearance]]
+
+*Clearance over Motion* checks pairs of parts at every stored position of the solved motion, with the classes of xref:clearance.adoc[Assembly Clearance]: hard, containment, touching, and soft within a clearance zone.
+
+* If the document has a Clearance Set, its objects, zone and pair rules apply: the selected set, or else the last one. Without one, all parts are checked against each other, without a zone. Parts outside the assembly stand still.
+* The table gives, for each pair, how it is drawn, how it is at its worst, the smallest distance or the depth and volume of the interference, when that is, and when the pair first got worse than drawn. Bars that lie on each other as drawn are _touching_ throughout and are not reported as worse.
+* Choose a pair in the dialog to see the parts at that position; *Close* puts them back.
+
+image::motion-clearance.png[The parts at the position where two of them come closest]
+
+Positions that cannot matter are skipped: from one position to another no point of a part moves further than the corners of its bounding box do, so a pair that is far apart needs no new measurement until that could have closed the gap.
+What happens between two stored positions is not seen. The report says how far the parts move there; give the Solution more steps to look closer.
+
+== Limits
+
+* Parts are rigid, and deviations small. The exact check says when they are not.
+* A closed linkage in space has more constraints than it needs. Deviations across its plane then have to be taken up by play or by bending; the analysis leaves those constraints open and does not say how large that misfit is.
+* Forces do not press a pin to one side of its hole: it may lie anywhere in it.
+* Tolerances do not change the solved motion or its torques.

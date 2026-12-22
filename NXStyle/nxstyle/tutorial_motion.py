@@ -5,6 +5,8 @@
       crank from the spreadsheet, solved again; the rocker's swing compared with the triangle it follows from
   BE  a six-axis arm: its tool, a position typed in and every way to reach it, two taught moves, their torques
       solved, a payload added and solved again, the workspace and a URDF file
+  BF  the linkage's accuracy: tolerances on its lengths and play in a pin, the rocker's error over the motion against
+      the triangles, which tolerance to tighten, then the clearance to a post over the motion
 """
 
 import math
@@ -28,6 +30,22 @@ def swing(crank, coupler, rocker, base):
     """The angle a crank-rocker's rocker swings through: its ends are where crank and coupler line up."""
     ends = [math.acos((base ** 2 + rocker ** 2 - (coupler + s * crank) ** 2) / (2 * base * rocker)) for s in (1, -1)]
     return math.degrees(ends[0] - ends[1])
+
+
+def rocker_angle(angle, crank=60.0, coupler=150.0, rocker=120.0, base=180.0):
+    """The rocker's angle to the base, from the two triangles that crank, coupler, rocker and base make."""
+    x, y = crank * math.cos(angle) - base, crank * math.sin(angle)
+    d = math.hypot(x, y)
+    return math.atan2(y, x) - math.acos((d * d + rocker ** 2 - coupler ** 2) / (2 * d * rocker))
+
+
+def rocker_error(angle, tolerance, play):
+    """The most the rocker's angle can be off, degrees: ``tolerance`` {length: +-mm}, ``play`` in the crank's far pin."""
+    size = dict(crank=60.0, coupler=150.0, rocker=120.0, base=180.0)
+    slope = {n: abs(rocker_angle(angle, **{n: v + 1e-4}) - rocker_angle(angle, **{n: v - 1e-4})) / 2e-4
+             for n, v in size.items()}
+    # a pin that moves along the coupler acts as a coupler of another length
+    return math.degrees(sum(slope[n] * t for n, t in tolerance.items()) + slope["coupler"] * play / 2)
 
 
 class MotionTutorials:
@@ -451,4 +469,209 @@ class MotionTutorials:
         text = robot_fc.export_urdf(motion_doc.read(sim), path, robot_fc.tool_of(sim))
         self.step("The arm for other robot programs", "the file that 'Robotics > Exchange > Export URDF' writes",
                   SAME if os.path.isfile(path) and "7 mesh(es)" in text else FAIL, " ".join(text.split("\n\n")[1].split()))
+        self.wait = 300
+
+    # ------------------------------------------------------------- BF
+    def BF_STEPS(self):
+        return [self.p_modeling, self.bf_app, self.bf_example, self.bf_lengths, self.bf_play, self.bf_requirement,
+                self.bf_solve, self.bf_accuracy, self.bf_tighter, self.bf_post, self.bf_clearance, self.bf_shown,
+                self.bf_zone, self.bf_near, self.bd_end]
+
+    def bf_app(self):
+        self.tutorial = "BF: How accurate is a linkage? (Motion, Tolerances)"
+        self.mo_app()
+
+    def bf_example(self):
+        app = (getattr(self.shell, "current_app", None) or {}).get("id")
+        _b, where = self.click_ribbon("Four-Bar Linkage")
+        self.click_ribbon("Solution")
+        self.mo_field("duration").setValue(1.0)
+        self.mo_field("steps").setValue(360)
+        self.mo_ok()
+        self.bf_select("A")
+        self.click_ribbon("Driver")
+        self.mo_field("Velocity").setValue(360)
+        self.mo_ok()
+        sim = motion_ui.current(quiet=True)
+        self.step("The crank-rocker linkage with one turn of the crank in 1 s", f"{where}; Solution, Driver as in tutorial BD",
+                  SAME if app == "motion" and sim and len(sim.Group) == 1 else FAIL, "base 180, crank 60, coupler 150, rocker 120")
+        self.wait = 300
+
+    def bf_select(self, *names):
+        Gui.Selection.clearSelection()
+        for name in names:
+            Gui.Selection.addSelection(App.ActiveDocument.Name, name)
+
+    def bf_lengths(self):
+        ok, where = True, ""
+        for one, two in (("A", "B"), ("B", "C"), ("D", "C"), ("A", "D")):
+            self.bf_select(one, two)
+            _b, where = self.click_ribbon("Length Tolerance", tab="Tolerances")
+            ok = ok and (self.mo_field("Joint").currentText(), self.mo_field("Joint2").currentText()) == (one, two)
+            self.mo_field("Plus").setValue(0.05)
+            self.mo_field("Minus").setValue(0.05)
+            how = self.mo_ok()
+        self.step("Each bar's length between its pins: ±0.05", f"two joints selected; {where}; {how} = OK; four times",
+                  SAME if ok else FAIL, "crank A to B, coupler B to C, rocker D to C, base A to D")
+        self.wait = 300
+
+    def bf_play(self):
+        self.bf_select("B")
+        _b, where = self.click_ribbon("Joint Tolerance", tab="Tolerances")
+        self.mo_field("Clearance").setValue(0.04)
+        self.mo_shot("BF_play.png")
+        how = self.mo_ok()
+        self.step("Play in the crank's far pin: at most 0.04", f"joint B selected; {where}; {how} = OK", SAME,
+                  "the largest hole less the smallest pin; a fit in the parts' PMI would give it by itself")
+        self.wait = 300
+
+    def bf_requirement(self):
+        self.bf_select("D")
+        _b, where = self.click_ribbon("Accuracy Requirement", tab="Tolerances")
+        quantity, unit = self.mo_field("Quantity").currentText(), self.mo_field("LargestError").suffix()
+        self.mo_field("LargestError").setValue(0.1)
+        self.mo_field("Position").setCurrentText("Over the Motion")
+        how = self.mo_ok()
+        self.step("The rocker's angle must be right within 0.1 degrees, over the whole motion",
+                  f"joint D selected; {where}; {how} = OK", SAME if quantity == "Joint" and unit == " deg" else FAIL,
+                  f"accuracy of: {quantity}, in{unit}")
+        self.wait = 300
+
+    def bf_solve(self):
+        _b, self._bd_where = self.click_ribbon("Solve", tab="Home")
+        self.mo_wait()
+        done = self.mo_result() is not None
+        if done:
+            motion_ui.shown["panel"].reject()
+        self.step("Solve the motion", self._bd_where, SAME if done else FAIL, "" if done else self.mo_information())
+        self.mo_close()
+        self.wait = 300
+
+    def bf_analyse(self, picture=None):
+        """The largest error that the analysis gives, degrees, and its text."""
+        from . import tolerance_ui
+        Gui.Selection.clearSelection()
+        _b, self._bf_where = self.click_ribbon("Accuracy Analysis", tab="Tolerances")
+        window = next((w for w in QtWidgets.QApplication.topLevelWidgets()
+                       if isinstance(w, tolerance_ui.AccuracyWindow) and w.isVisible()), None)
+        text = self.mo_information()
+        self.mo_close()
+        if window is None:
+            return None, text
+        window.canvas.draw()
+        if picture:
+            window.grab().save(os.path.join(_out(), picture))
+        outcome = window.outcomes[0]
+        window.close()
+        return outcome, text
+
+    def bf_exact(self, **tolerance):
+        """The largest error over a turn, from the triangles, at the positions the analysis looks at."""
+        import numpy as np
+        s = self.mo_result()
+        ks = np.unique(np.linspace(0, len(s) - 1, 60).astype(int))
+        sizes = {"crank": 0.05, "coupler": 0.05, "rocker": 0.05, "base": 0.05, **tolerance}
+        return max(rocker_error(math.radians(60) + 2 * math.pi * s.time[k], sizes, 0.04) for k in ks)
+
+    def bf_accuracy(self):
+        outcome, text = self.bf_analyse("BF_accuracy.png")
+        if outcome is None:
+            self.step("Accuracy Analysis", self._bf_where, FAIL, text)
+            return
+        a = outcome.accuracy
+        found, exact = a.worst * outcome.scale, self.bf_exact()
+        self._bf_first = found
+        lines = [x.strip() for x in text.splitlines() if "exceed" in x or "99.73 %" in x or "Over the motion" in x]
+        self.step("Accuracy Analysis: worst case, RSS, Monte Carlo", self._bf_where,
+                  SAME if abs(found - exact) < 1e-4 else FAIL,
+                  f"at worst {found:.4f} degrees at {outcome.time:.3f} s; the triangles give {exact:.4f}. " + " ".join(lines))
+        self.wait = 300
+
+    def bf_tighter(self):
+        import numpy as np
+        from . import tolerance_fc
+        sim = motion_ui.current(quiet=True)
+        outcome, _text = self.bf_analyse()
+        names = [d.name for d in outcome.accuracy.study.deviations]
+        most = names[int(np.argmax(outcome.accuracy.effects))]
+        lengths = tolerance_fc.elements(sim, "LengthTolerance")
+        which = {"Ground: A to D": ("base", 3), "Rocker: D to C": ("rocker", 2), "Coupler: B to C": ("coupler", 1),
+                 "Crank: A to B": ("crank", 0)}
+        name, k = which.get(most, ("", 0))
+        lengths[k].Plus = lengths[k].Minus = 0.02
+        outcome, text = self.bf_analyse()
+        found, exact = outcome.accuracy.worst * outcome.scale, self.bf_exact(**{name: 0.02})
+        self.step("Tighten the length that matters most to ±0.02, and look again", f"{most}: Upper deviation, Below nominal; "
+                  f"{self._bf_where}", SAME if abs(found - exact) < 1e-4 and found < self._bf_first else FAIL,
+                  f"{most} had the largest effect there. At worst now {found:.4f} degrees instead of {self._bf_first:.4f}; the "
+                  f"triangles give {exact:.4f}. " + " ".join(x for x in text.splitlines() if x.startswith("Largest error")))
+        self.wait = 300
+
+    def bf_post(self):
+        import Part
+        from . import motion_examples
+        doc, asm = App.ActiveDocument, App.ActiveDocument.getObject("Assembly")
+        turn = math.radians(200)
+        post = asm.newObject("Part::Feature", "Post")
+        post.Shape = Part.makeCylinder(3, 40, App.Vector(75 * math.cos(turn), 15, 75 * math.sin(turn)), App.Vector(0, -1, 0))
+        post.ShapeMaterial = motion_examples.material("Steel-Generic")
+        motion_examples.ground(asm, post)
+        doc.recompute()
+        _b, where = self.click_ribbon("Solve", tab="Home")
+        self.mo_wait()
+        done = self.mo_result() is not None and Gui.Control.activeDialog()
+        if done:
+            motion_ui.shown["panel"].reject()
+        self.mo_close()
+        self.step("A post of 6 mm beside the crank, 75 from its axis, fixed to the ground; solved again",
+                  f"a cylinder in the assembly, Fix; {where}", SAME if done else FAIL, "the bars' motion is the same")
+        self.wait = 300
+
+    def bf_rows(self):
+        Gui.Selection.clearSelection()
+        _b, self._bf_where = self.click_ribbon("Clearance over Motion", tab="Tolerances")
+        self.mo_wait()
+
+    def bf_pair(self, rows, *names):
+        return next((k, p) for k, p in enumerate(rows) if {p.a.Label, p.b.Label} == set(names))
+
+    def bf_clearance(self):
+        self.bf_rows()
+        self.wait = 300
+
+    def bf_shown(self):
+        rows = motion_ui.shown["panel"].rows
+        k, p = self.bf_pair(rows, "Crank", "Post")
+        # the crank's round end turns on a circle of 60 + 10; the post's own reaches to 75 - 3
+        exact = 75 - 3 - 70
+        table = self.mo_field("motionClearance")
+        table.setCurrentCell(k, 0)
+        self.mo_shot("BF_clearance.png")
+        s = self.mo_result()
+        text = " ".join(self.mo_information().split("\n\n")[-1].split())
+        self.step("Clearance over Motion, and the pair Crank, Post", f"{self._bf_where}; the row of the pair",
+                  SAME if abs(p.distance - exact) < 1e-3 and not any(x.worse for x in rows) else FAIL,
+                  f"{len(rows)} pairs. Crank and post come within {p.distance:.3f} mm at {s.time[p.at]:.3f} s; between the "
+                  f"circles it is {exact:g}. {text}")
+        motion_ui.shown["panel"].reject()
+        self.mo_close()
+        self.wait = 300
+
+    def bf_zone(self):
+        from . import clearance
+        doc = App.ActiveDocument
+        clearance.create(doc, [doc.getObject(n) for n in ("Crank", "Coupler", "Rocker")], [doc.getObject("Post")], 5.0,
+                         "Around the post")
+        self.bf_rows()
+        self.wait = 300
+
+    def bf_near(self):
+        rows = motion_ui.shown["panel"].rows
+        _k, p = self.bf_pair(rows, "Crank", "Post")
+        s = self.mo_result()
+        self.step("The same with a Clearance Set: the three moving bars against the post, zone 5 mm",
+                  f"a Clearance Set as Assemblies > Assembly Clearance makes it; {self._bf_where}",
+                  SAME if len(rows) == 3 and p.kind == "soft" and p.worse else FAIL,
+                  f"{len(rows)} pairs; the crank is inside the zone from {s.time[p.first]:.3f} s on: {p.kind} interference")
+        motion_ui.shown["panel"].reject()
         self.wait = 300

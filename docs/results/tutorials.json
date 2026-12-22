@@ -6143,6 +6143,86 @@
    "replay": "the file that 'Robotics > Exchange > Export URDF' writes",
    "outcome": "same",
    "detail": "6 moving link(s) with mass and inertia, 6 joint(s), and 7 mesh(es) in BE_arm_meshes. All joints are at zero as the assembly is drawn."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 1,
+   "nx": "The crank-rocker linkage with one turn of the crank in 1 s",
+   "replay": "Home › Examples; Solution, Driver as in tutorial BD",
+   "outcome": "same",
+   "detail": "base 180, crank 60, coupler 150, rocker 120"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 2,
+   "nx": "Each bar's length between its pins: ±0.05",
+   "replay": "two joints selected; Tolerances › Deviations; MB2 = OK; four times",
+   "outcome": "same",
+   "detail": "crank A to B, coupler B to C, rocker D to C, base A to D"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 3,
+   "nx": "Play in the crank's far pin: at most 0.04",
+   "replay": "joint B selected; Tolerances › Deviations; MB2 = OK",
+   "outcome": "same",
+   "detail": "the largest hole less the smallest pin; a fit in the parts' PMI would give it by itself"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 4,
+   "nx": "The rocker's angle must be right within 0.1 degrees, over the whole motion",
+   "replay": "joint D selected; Tolerances › Accuracy; MB2 = OK",
+   "outcome": "same",
+   "detail": "accuracy of: Joint, in deg"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 5,
+   "nx": "Solve the motion",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": ""
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 6,
+   "nx": "Accuracy Analysis: worst case, RSS, Monte Carlo",
+   "replay": "Tolerances › Accuracy",
+   "outcome": "same",
+   "detail": "at worst 0.1110 degrees at 0.339 s; the triangles give 0.1110. 95 % within 0.0350, 99.73 % within 0.0535 deg Largest error allowed: 0.1 deg. None of the simulated assemblies exceeds it, but the worst case would. Over the motion the largest possible error is between 0.0610 and 0.1110 deg (60 positions)."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 7,
+   "nx": "Tighten the length that matters most to ±0.02, and look again",
+   "replay": "Coupler: B to C: Upper deviation, Below nominal; Tolerances › Accuracy",
+   "outcome": "same",
+   "detail": "Coupler: B to C had the largest effect there. At worst now 0.0935 degrees instead of 0.1110; the triangles give 0.0935. Largest error allowed: 0.1 deg. Every assembly meets it."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 8,
+   "nx": "A post of 6 mm beside the crank, 75 from its axis, fixed to the ground; solved again",
+   "replay": "a cylinder in the assembly, Fix; Home › Analysis",
+   "outcome": "same",
+   "detail": "the bars' motion is the same"
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 9,
+   "nx": "Clearance over Motion, and the pair Crank, Post",
+   "replay": "Tolerances › Interference; the row of the pair",
+   "outcome": "same",
+   "detail": "9 pairs. Crank and post come within 2.000 mm at 0.389 s; between the circles it is 2. No pair gets worse than it is drawn. Between two stored positions, parts near their worst one move up to 3.58 mm relative to each other; a Solution with more steps looks closer. All parts, without a clearance zone. A Clearance Set (Assemblies > Assembly Clearance) in the document sets a zone and leaves pairs out."
+  },
+  {
+   "tutorial": "BF: How accurate is a linkage? (Motion, Tolerances)",
+   "n": 10,
+   "nx": "The same with a Clearance Set: the three moving bars against the post, zone 5 mm",
+   "replay": "a Clearance Set as Assemblies > Assembly Clearance makes it; Tolerances › Interference",
+   "outcome": "same",
+   "detail": "3 pairs; the crank is inside the zone from 0.367 s on: soft interference"
   }
  ],
  "info": {

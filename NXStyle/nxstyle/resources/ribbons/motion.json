@@ -64,6 +64,20 @@
         {"cmd": "NXStyle_RobotExportUrdf", "label": "Export URDF", "size": "large"}
       ]}
     ]},
+    {"name": "Tolerances", "groups": [
+      {"name": "Deviations", "items": [
+        {"cmd": "NXStyle_MotionLengthTolerance", "label": "Length Tolerance", "size": "large"},
+        {"cmd": "NXStyle_MotionJointTolerance", "label": "Joint Tolerance", "size": "large"}
+      ]},
+      {"name": "Accuracy", "items": [
+        {"cmd": "NXStyle_MotionAccuracyRequirement", "label": "Accuracy Requirement", "size": "large"},
+        {"cmd": "NXStyle_MotionAccuracy", "label": "Accuracy Analysis", "size": "large"}
+      ]},
+      {"name": "Interference", "items": [
+        {"cmd": "NXStyle_MotionClearance", "label": "Clearance over Motion", "size": "large"},
+        {"cmd": "NXStyle_ClearanceAnalysis", "label": "Assembly Clearance"}
+      ]}
+    ]},
     {"include": "modeling:Assemblies"},
     {"include": "modeling:Analysis"},
     {"include": "common:View"},

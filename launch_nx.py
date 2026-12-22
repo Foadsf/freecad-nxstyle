@@ -1459,7 +1459,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--lock-wait", type=int, default=0, metavar="SECONDS",
                     help="with --smoke-test/--tutorial/--run: when another such run is active, wait up to this long "
                          "for it to finish instead of refusing (exit 5)")
-    ap.add_argument("--tutorials", default="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AG,AH,AJ,AK,AN,AO,AP,AQ,AR,AS,AT,AU,AV,AW,AX,AY,AZ,BA,BB,BD,BE",
+    ap.add_argument("--tutorials", default="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AG,AH,AJ,AK,AN,AO,AP,AQ,AR,AS,AT,AU,AV,AW,AX,AY,AZ,BA,BB,BD,BE,BF",
                     help="with --tutorial: which exercises to replay (A Adjuster, B cylinder+cone, "
                          "C Rod-Guide, D Pulley with drawing, E Saddle Bracket, F Dryer Housing, "
                          "G Shaft Support assembly, H GD&T plate drawing, I Gasket (trim, fillet, "
@@ -1492,7 +1492,7 @@ def main(argv: list[str] | None = None) -> int:
                          "BB Hex bolt drawing: hidden lines, dimensions, a thread note with a leader (runs AQ first), "
 
                          "BC release to manufacturing in Carbon (runs T and V first), "
-                         "BD a crank-rocker linkage driven and solved in Motion, BE a robot arm taught two moves (both need JModelica))")
+                         "BD a crank-rocker linkage driven and solved in Motion, BE a robot arm taught two moves, BF the linkage's accuracy and clearance (these need JModelica))")
     ap.add_argument("--keep-open", action="store_true", help="with --smoke-test: leave FreeCAD open afterwards")
     ap.add_argument("--require-all", action="store_true",
                     help="with --smoke-test: a check skipped because this FreeCAD lacks what it needs (no pythonocc, "
