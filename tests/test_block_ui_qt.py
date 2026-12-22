@@ -64,7 +64,44 @@ class FakeFeature:
         return "" if self.valid else "hole misses the solid"
 
 
+class HostThreadFeature(FakeFeature):
+    """FreeCAD 1.1's thread behaviour: size and class lists (and screw-standard cuts) exist
+    only for a chosen Thread Type, choosing a size sets the tap drill Diameter, and writing
+    Diameter or Depth reloads a standard cut's table size."""
+
+    TABLES = {"ISOMetricProfile": (["M5", "M6"], ["6H"], {"M5": 4.2, "M6": 5.0}),
+              "UNC": (["#10", "1/4"], ["1B", "2B"], {"#10": 3.8, "1/4": 5.1})}
+
+    def __init__(self, name="Hole"):
+        super().__init__(name)
+        self.Threaded, self.ThreadType, self.ThreadSize = False, "None", "---"
+        self.ThreadClass, self.ThreadFit, self.HoleCutType = "None", "Standard", "None"
+
+    def getEnumerationsOfProperty(self, name):
+        sizes, classes, _drills = self.TABLES.get(self.ThreadType, (["---"], ["None"], {}))
+        cuts = ["ISO 4762"] if self.ThreadType == "ISOMetricProfile" else []
+        return {"ThreadType": ["None"] + list(self.TABLES), "ThreadSize": sizes,
+                "ThreadClass": classes, "HoleCutType": self.ENUMS["HoleCutType"] + cuts,
+                }.get(name, self.ENUMS.get(name))
+
+    def __setattr__(self, name, value):
+        object.__setattr__(self, name, value)
+        if name == "ThreadType":
+            sizes, classes, drills = self.TABLES.get(value, (["---"], ["None"], {}))
+            if getattr(self, "ThreadSize", None) not in sizes:
+                self.ThreadSize = sizes[0]
+            self.ThreadClass = classes[0]
+        elif name == "ThreadSize" and self.Threaded:
+            drill = self.TABLES.get(self.ThreadType, ([], [], {}))[2].get(value)
+            if drill:
+                self.Diameter = drill
+        elif name in ("Diameter", "Depth") and getattr(self, "HoleCutType", "None") == "ISO 4762":
+            self.HoleCutDiameter = 11.0
+
+
 class FakeBody:
+    kind = FakeFeature
+
     def __init__(self, doc):
         self.Name, self.Label, self.TypeId = "Body", "Body", "PartDesign::Body"
         self.Document = doc
@@ -75,7 +112,7 @@ class FakeBody:
         return kind == "PartDesign::Body"
 
     def newObject(self, type_id, name):
-        f = FakeFeature(name)
+        f = self.kind(name)
         f.Document = self.Document
         self.made.append(f)
         self.Document.objects[f.Name] = f
@@ -244,6 +281,9 @@ class Kit(Harness):
 
 
 class HolePanel(Harness):
+    def dialog_reset(self):
+        type(self).dialog_open = False
+
     def open_panel(self, **kw):
         panel = self.hole_ui.start(**kw)
         self.assertIsNotNone(panel)
@@ -339,6 +379,81 @@ class HolePanel(Harness):
         f = self.body.made[0]
         self.assertTrue(f.Threaded)
         self.assertEqual(f.ThreadSize, "M6")
+
+    def _items(self, panel, key):
+        combo = panel.thread_fields[key]
+        return [combo.itemData(i) for i in range(combo.count())]
+
+    def _choose(self, panel, key, value):
+        combo = panel.thread_fields[key]
+        self.assertGreaterEqual(combo.findData(value), 0, value)
+        combo.setCurrentIndex(combo.findData(value))
+        panel._changed()
+
+    def test_threaded_on_a_host_with_no_lists_until_a_type_is_set(self):
+        self.body.kind = HostThreadFeature
+        panel = self.open_panel(sketch=self.sketch)
+        panel.threaded.setChecked(True)
+        panel._changed()
+        self.assertIsNone(panel.error)
+        self.assertEqual(self._items(panel, "thread_size"), ["M5", "M6"])
+        self.assertEqual(panel.diameter.value_mm(), 4.2)         # the tap drill, not 6 mm
+        self.assertTrue(panel.accept())
+        # the next Hole remembers Threaded and must not open in error
+        self.dialog_reset()
+        panel = self.open_panel(sketch=self.sketch)
+        self.assertIsNone(panel.error)
+        self.assertEqual(panel.values()["thread_size"], "M5")
+        panel.reject()
+
+    def test_thread_type_change_refreshes_size_and_class(self):
+        self.body.kind = HostThreadFeature
+        panel = self.open_panel(sketch=self.sketch)
+        panel.threaded.setChecked(True)
+        panel._changed()
+        self._choose(panel, "thread_type", "UNC")
+        self.assertEqual(self._items(panel, "thread_size"), ["#10", "1/4"])
+        self.assertEqual(self._items(panel, "thread_class"), ["1B", "2B"])
+        self.assertIsNone(panel.error)
+        self.assertEqual(panel.warnings, [])
+        self._choose(panel, "thread_size", "1/4")
+        self.assertEqual(panel.diameter.value_mm(), 5.1)
+        panel.reject()
+
+    def _host_hole(self, **props):
+        f = HostThreadFeature()
+        f.Document, f.Profile = self.doc, self.sketch
+        for name, value in props.items():
+            setattr(f, name, value)
+        self.doc.objects[f.Name] = f
+        return f
+
+    def test_edit_threaded_hole_opens_and_changes_nothing(self):
+        f = self._host_hole(Threaded=True, ThreadType="ISOMetricProfile", ThreadSize="M6",
+                            Diameter=5.5, Depth=12.0)
+        panel = self.open_panel(feature=f)
+        self.assertIsNone(panel.error)
+        self.assertTrue(panel.accept())
+        self.assertEqual((f.ThreadSize, f.Diameter), ("M6", 5.5))
+
+    def test_edit_keeps_a_standard_screw_cut(self):
+        f = self._host_hole(Threaded=True, ThreadType="ISOMetricProfile", ThreadSize="M6",
+                            Diameter=5.0, Depth=12.0, HoleCutType="ISO 4762")
+        f.HoleCutDiameter = 13.0
+        panel = self.open_panel(feature=f)
+        self.assertIsNone(panel.error)
+        self.assertEqual(panel.values()["form"], "standard")
+        self.assertIn("ISO 4762", panel.form_combo.currentText())
+        self.assertTrue(panel.cut_diameter.isHidden())
+        self.assertTrue(panel.accept())
+        self.assertEqual((f.HoleCutType, f.HoleCutDiameter), ("ISO 4762", 13.0))
+        self.assertNotIn("form", {k for k, v in self.hole_ui._remembered.items() if v == "standard"})
+
+    def test_direction_offers_only_reverse(self):
+        panel = self.open_panel(sketch=self.sketch)
+        self.assertTrue(panel.direction.combo.isHidden())
+        self.assertFalse(panel.direction.reverse.isHidden())
+        panel.reject()
 
     def test_not_offered_options_are_named_in_the_dialog(self):
         panel = self.open_panel(sketch=self.sketch)
