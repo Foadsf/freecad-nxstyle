@@ -717,13 +717,13 @@ class FeaturePanel:
                 note = (note + "; " if note else "") + f"abort failed: {e}"
         self.open = False
         sf.manager().pop_cue(self.cue_text)
-        sf.manager().deactivate_command(self.NAME)
         for listeners, listener in ((sf.manager().rule_listeners,
                                      getattr(self, "_bar_listeners", (None, None))[0]),
                                     (sf.manager().face_rule_listeners,
                                      getattr(self, "_bar_listeners", (None, None))[1])):
             if listener is not None and listener in listeners:
                 listeners.remove(listener)
+        sf.manager().deactivate_command(self.NAME)   # after: the restore is not the dialog's
         if self.timer is not None:
             self.timer.stop()
         if self.esc is not None:
