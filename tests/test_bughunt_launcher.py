@@ -565,6 +565,21 @@ class SfxPackTests(unittest.TestCase):
                     self.pack.pack(stub, folder, out, key, 1)
                 self.assertFalse(out.exists(), key)
 
+    @unittest.skipUnless(os.name == "nt", "the Windows build's own PowerShell")
+    def test_la25_the_build_leaves_empty_folders_out_before_packing(self):
+        script = text_of("packaging/windows/build.ps1")
+        prune = script[script.index("Get-ChildItem -LiteralPath $Payload"):script.index('Invoke-Native "pack"')]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "payload"
+            (folder / "empty" / "inner").mkdir(parents=True)
+            (folder / "kept").mkdir()
+            (folder / "kept" / "file.txt").write_text("x")
+            subprocess.run(["powershell", "-NoProfile", "-Command", f"$Payload = '{folder}'\n{prune}"],
+                           check=True, capture_output=True, timeout=120)
+            self.assertEqual([p.relative_to(folder).as_posix() for p in sorted(folder.rglob("*"))],
+                             ["kept", "kept/file.txt"])
+            self.pack.files_of(folder)
+
     def test_la25_empty_and_symlinked_dirs_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "folder"
