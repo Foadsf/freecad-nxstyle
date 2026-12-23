@@ -722,6 +722,24 @@ class ShellAndWorkflowGuardTests(unittest.TestCase):
         self.assertIn("badver", text)
         self.assertIn('del /q "%OUT%\\zstd\\*.obj"', text)
 
+    def test_la40_build_launcher_cmd_jumps(self):
+        # every jump has its label, and only the version check reaches the version message
+        lines = text_of("packaging/windows/build_launcher.cmd").splitlines()
+        labels = {ln.strip()[1:] for ln in lines if ln.startswith(":")}
+        jumps = {word[1:] for ln in lines for word in ln.split() if word.startswith(":") and "goto " in ln}
+        self.assertEqual(jumps - labels, set())
+        message = next(i for i, ln in enumerate(lines) if ln.startswith("echo version "))
+        self.assertEqual(lines[message - 1], ":badver")
+        self.assertIn('if "%ZSTD_SRC%"=="" goto :nozstd', lines)
+
+    @unittest.skipUnless(os.name == "nt", "a batch file")
+    def test_la40_build_launcher_cmd_refuses_a_bad_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = subprocess.run(["cmd", "/c", str(ROOT / "packaging/windows/build_launcher.cmd"), "0.1", tmp],
+                                 capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 1, (out.stdout, out.stderr))
+        self.assertIn("must be three numeric components", out.stdout)
+
     @unittest.skipIf(os.name == "nt", "AppRun is a bash script")
     def test_la30_apprun_tool_dispatch_is_an_allowlist(self):
         with tempfile.TemporaryDirectory() as tmp:
