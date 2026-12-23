@@ -179,6 +179,13 @@ class Smoke:
         yield self.s_tolerance_run, 500
         yield self.s_motion_wait, 500
         yield self.s_tolerance_clear, 500
+        yield self.s_optimize, 500
+        yield self.s_motion_wait, 500
+        yield self.s_optimize_found, 500
+        yield self.s_motion_wait, 500
+        yield self.s_optimize_swept, 500
+        yield self.s_motion_wait, 500
+        yield self.s_optimize_claims, 500
         yield self.s_motion_end, 2000
         yield self.s_dfm, 1500
         yield self.s_dfm_check, 300
@@ -2989,6 +2996,22 @@ class Smoke:
     def s_tolerance_clear(self):
         from . import smoke_motion
         smoke_motion.tolerance_clear(self)
+
+    def s_optimize(self):
+        from . import smoke_motion
+        smoke_motion.optimize(self)
+
+    def s_optimize_found(self):
+        from . import smoke_motion
+        smoke_motion.optimize_found(self)
+
+    def s_optimize_swept(self):
+        from . import smoke_motion
+        smoke_motion.optimize_swept(self)
+
+    def s_optimize_claims(self):
+        from . import smoke_motion
+        smoke_motion.optimize_claims(self)
 
     def s_motion_end(self):
         from . import smoke_motion

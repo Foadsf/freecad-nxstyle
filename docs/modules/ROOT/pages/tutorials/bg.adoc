@@ -1,0 +1,54 @@
+= Tutorial BG: The lightest linkage for a swing
+:description: Three bar lengths found for the least mass with a rocker that swings 75 degrees, against the linkage's triangles; the same in steps of 5 mm; and the crank's swept volume as a Volume Claim, checked over the motion.
+
+[horizontal]
+Source:: Our own; the linkage is that of xref:tutorials/bd.adoc[tutorial BD]
+You learn:: Variable, Goal, Optimize, Swept Volume, Claims over Motion
+Needs:: JModelica, installed once (xref:motion.adoc#install[how])
+Sizes:: Base 180, crank 60, coupler 150, rocker 120 to begin with
+
+== Step by step
+
+=== 1. The linkage and its motion
+
+*Application › Motion*, *Four-Bar Linkage*. *Solution*: 1 s in 360 steps. Select joint A, *Driver*: 360 deg/s. The rocker swings 60 degrees.
+
+=== 2. What may change
+
+On the *Optimization* tab, *Variable*: _Lengths.crank_, 40 to 90. Two more for _Lengths.coupler_, 100 to 200, and _Lengths.rocker_, 80 to 160.
+
+image::tutorial-BG-01-variable.png[The Variable dialog with the spreadsheet's crank length]
+
+=== 3. What it is for
+
+Four times *Goal*:
+
+* Minimize the *Mass* of the moving parts.
+* At least 75 degrees for the *Range* of _D angle_: the rocker's swing.
+* The *Largest* _C angle_ at most -40, the *Smallest* at least -140 degrees. This is the angle between coupler and rocker. Near 0 or 180 degrees the coupler can hardly push the rocker.
+
+image::tutorial-BG-02-goal.png[The Goal dialog for the rocker's swing]
+
+=== 4. Optimize
+
+*Optimize*, OK. The rocker ends at its lower limit, and the crank and the coupler where the swing and the angle are just kept.
+
+image::tutorial-BG-03-best.png[The best design next to the present one]
+
+The two triangles where crank and coupler line up give the swing, and the cosine rule gives the angle, which is largest where the crank points away from the rocker's pin. Solving both for the crank and the coupler gives the same lengths.
+
+=== 5. Sizes there are
+
+*Cancel*, give each Variable _Multiples of_ 5 mm and *Optimize* again. *OK* takes this design over: the lengths in the spreadsheet change. The replay compares it with all combinations.
+
+=== 6. The space of the crank
+
+*Solve* the new linkage. Select the crank, *Swept Volume*, and check _Reserve it as a Volume Claim_. Then *Claims over Motion*: no other bar comes into that space, and the rocker comes closest.
+
+image::tutorial-BG-04-swept.png[The crank's swept volume]
+
+== The replay
+
+include::partial$generated/tutorial-BG.adoc[]
+
+include::partial$outcome-legend.adoc[]

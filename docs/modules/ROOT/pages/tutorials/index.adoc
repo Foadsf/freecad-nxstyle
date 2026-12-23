@@ -80,6 +80,7 @@ The tables show its last runs on FreeCAD {replay-freecad}: {replay-steps} steps.
 | Mechanisms: drivers, driver torque, joint reactions, animation, graphs | xref:tutorials/bd.adoc[BD]
 | Robot arms: inverse kinematics, moves, joint torques, payload, workspace, URDF | xref:tutorials/be.adoc[BE]
 | A mechanism's accuracy from tolerances and play; clearance over a motion | xref:tutorials/bf.adoc[BF]
+| Dimensions found for the least mass; a swept volume, and Volume Claims over a motion | xref:tutorials/bg.adoc[BG]
 | Handing a release to manufacturing (Carbon): item and revision, model, documents, inspection plan; stock and non-conformances back | xref:tutorials/bc.adoc[BC]
 |===
 

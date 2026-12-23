@@ -78,6 +78,19 @@
         {"cmd": "NXStyle_ClearanceAnalysis", "label": "Assembly Clearance"}
       ]}
     ]},
+    {"name": "Optimization", "groups": [
+      {"name": "Space", "items": [
+        {"cmd": "NXStyle_SweptVolume", "label": "Swept Volume", "size": "large"},
+        {"cmd": "NXStyle_ClaimsOverMotion", "label": "Claims over Motion", "size": "large"},
+        {"cmd": "NXStyle_VolumeClaim", "label": "Volume Claim"},
+        {"cmd": "NXStyle_CheckVolumeClaims", "label": "Check Volume Claims"}
+      ]},
+      {"name": "Optimization", "items": [
+        {"cmd": "NXStyle_DesignVariable", "label": "Variable", "size": "large"},
+        {"cmd": "NXStyle_DesignGoal", "label": "Goal", "size": "large"},
+        {"cmd": "NXStyle_Optimize", "label": "Optimize", "size": "large"}
+      ]}
+    ]},
     {"include": "modeling:Assemblies"},
     {"include": "modeling:Analysis"},
     {"include": "common:View"},

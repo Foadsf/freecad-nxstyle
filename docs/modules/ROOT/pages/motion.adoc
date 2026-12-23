@@ -5,6 +5,8 @@
 It has the role of NX Motion. The solver behind it is https://github.com/JModelica/JModelica[JModelica], a compiler for the Modelica language: NX-Style writes the assembly as a Modelica model, and JModelica makes a simulation program (an FMU) of it. The result is played on the parts and plotted.
 xref:tutorials/bd.adoc[Tutorial BD] goes through all of it on a linkage.
 
+Three more tabs work on the same mechanism: xref:robotics.adoc[Robotics] for arms, xref:motion-accuracy.adoc[Tolerances] for accuracy and clearance, and xref:motion-optimization.adoc[Optimization] for the space a motion needs and for finding dimensions.
+
 image::motion-animation.png[A four-bar linkage in the Animation dialog]
 
 == Installing JModelica [[install]]

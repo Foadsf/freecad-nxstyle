@@ -86,4 +86,6 @@ The offending volumes are drawn in red (*Claim violations*), the claims turn red
 image::tutorial-U-01-claims.png[Volume claims with a keep-out for the beam path; the cable bracket enters the stage's claim and the beam path]
 
 Claims are translucent boxes in each owner's colour, kept in the *Volume Claims* folder; hide the folder for a clean view of the parts.
+Parts that move are checked over their whole motion with xref:motion-optimization.adoc#space[Claims over Motion], and *Swept Volume* reserves the space that they pass through.
+
 NX has no volume claims: its Assembly Clearance checks parts against parts.

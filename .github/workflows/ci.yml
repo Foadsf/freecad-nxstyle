@@ -60,6 +60,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_motion*.py" -v
       - name: Robot arms against the Puma 560 and MuJoCo
         run: python -m unittest discover -s tests -p "test_robot*.py" -v
+      - name: The optimizer on problems with known answers
+        run: python -m unittest discover -s tests -p "test_optimize*.py" -v
   test:
     strategy:
       matrix:

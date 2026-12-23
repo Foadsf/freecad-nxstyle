@@ -6223,6 +6223,70 @@
    "replay": "a Clearance Set as Assemblies > Assembly Clearance makes it; Tolerances › Interference",
    "outcome": "same",
    "detail": "3 pairs; the crank is inside the zone from 0.367 s on: soft interference"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 1,
+   "nx": "The crank-rocker linkage with one turn of the crank in 1 s",
+   "replay": "Home › Examples; Solution, Driver as in tutorial BD",
+   "outcome": "same",
+   "detail": "base 180, crank 60, coupler 150, rocker 120"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 2,
+   "nx": "What may change: crank 40 to 90, coupler 100 to 200, rocker 80 to 160 mm",
+   "replay": "Optimization › Optimization; Parameter, Lower and Upper limit; MB2 = OK; three times",
+   "outcome": "same",
+   "detail": "Lengths.crank = 60 mm; Lengths.coupler = 150 mm; Lengths.rocker = 120 mm"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 3,
+   "nx": "The goal: the least mass, with a swing of 75 degrees at least and 40 to 140 degrees between coupler and rocker",
+   "replay": "Optimization › Optimization; MB2 = OK; four times",
+   "outcome": "same",
+   "detail": "Mass; D angle, range; C angle, largest; C angle, smallest"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 4,
+   "nx": "Optimize",
+   "replay": "Optimization › Optimization; OK",
+   "outcome": "same",
+   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 164 s"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 5,
+   "nx": "The same in multiples of 5 mm, and take it over",
+   "replay": "Multiples of: 5 in each Variable; Optimization › Optimization; OK; MB2 = OK",
+   "outcome": "same",
+   "detail": "crank, coupler, rocker 50, 165, 80; the lightest of all 40 combinations that fit is 50, 165, 80. The spreadsheet now has =50 mm, =165 mm, =80 mm"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 6,
+   "nx": "Solve the new linkage",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "the rocker swings 77.565 degrees; the triangles give 77.566"
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 7,
+   "nx": "The space that the crank passes through, reserved for it",
+   "replay": "the crank selected; Optimization › Space; Reserve it as a Volume Claim; MB2 = OK",
+   "outcome": "same",
+   "detail": "88793 mm3; a full disc of the crank's reach has 90076. "
+  },
+  {
+   "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
+   "n": 8,
+   "nx": "Does any other part come into that space, at any time?",
+   "replay": "Optimization › Space",
+   "outcome": "same",
+   "detail": "No. The rocker stays 45.00 mm away; from the circles that is 45 mm to the full disc"
   }
  ],
  "info": {

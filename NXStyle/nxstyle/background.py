@@ -5,6 +5,7 @@ and a Cancel button, while the model stays usable.
 The work must not touch the document or Qt: FreeCAD allows neither from another thread. Read what it needs
 before, use the result in ``done``."""
 
+import queue
 import threading
 import time
 import traceback
@@ -25,19 +26,21 @@ class Stopped(RuntimeError):
 class Task(QtCore.QObject):
     """``work(cancelled, progress)`` runs in a thread; ``cancelled()`` tells it to stop and ``progress(fraction or
     None, text)`` what to show. Back in FreeCAD's thread, ``done(result)`` or ``failed(message)`` follows; after a
-    cancel only ``stopped()`` does."""
+    cancel only ``stopped()`` does. Work that needs the document now and then has that done with ``in_freecad``; such a
+    task is ``modal``, so that nobody changes the document meanwhile."""
 
-    def __init__(self, title, work, done, failed=None, stopped=None, quiet=()):
+    def __init__(self, title, work, done, failed=None, stopped=None, quiet=(), modal=False):
         super().__init__(Gui.getMainWindow())
         self.title, self.work, self.done = title, work, done
         self.failed, self.stopped, self.quiet = failed or self._report, stopped or (lambda: None), quiet
-        self.cancel = threading.Event()
+        self.cancel, self.requests = threading.Event(), queue.Queue()
         self.state, self.result, self.error, self.trace = (None, "Starting"), None, None, ""
         self.started = time.monotonic()
         self.dialog = dlg = QtWidgets.QDialog(Gui.getMainWindow())
         dlg.setObjectName("NXBackgroundTask")
         dlg.setWindowTitle(title)
         dlg.setMinimumWidth(380)
+        dlg.setModal(modal)
         lay = QtWidgets.QVBoxLayout(dlg)
         self.text = QtWidgets.QLabel("Starting")
         self.text.setObjectName("taskText")
@@ -61,13 +64,37 @@ class Task(QtCore.QObject):
             _quit.append(app)
         running.append(self)
         self.thread_.start()
-        self.timer.start(100)
+        self.timer.start(10 if self.dialog.isModal() else 100)
         self.dialog.show()
         return self
 
     def stop(self):
         self.cancel.set()
         self.text.setText("Stopping")
+
+    def in_freecad(self, action):
+        """Called by the work: ``action()`` done in FreeCAD's thread, and its result (or its exception)."""
+        ready, box = threading.Event(), []
+        self.requests.put((action, box, ready))
+        while not ready.wait(0.2):
+            if self.cancel.is_set():
+                raise Stopped("cancelled")
+        kind, value = box
+        if kind == "error":
+            raise value
+        return value
+
+    def _serve(self):
+        while not self.cancel.is_set():
+            try:
+                action, box, ready = self.requests.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                box[:] = "result", action()
+            except Exception as e:                           # the work's to handle
+                box[:] = "error", e
+            ready.set()
 
     def _run(self):
         def progress(fraction, text=""):
@@ -79,6 +106,7 @@ class Task(QtCore.QObject):
 
     def _look(self):
         if self.thread_.is_alive():
+            self._serve()
             if not self.cancel.is_set():
                 fraction, text = self.state
                 seconds = int(time.monotonic() - self.started)
