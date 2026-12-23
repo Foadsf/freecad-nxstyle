@@ -352,8 +352,8 @@ def gate_layers(smoke):
         qwait(200)
         panel = feature_ui.current()
         pre = (len(panel.picks["edges"]), panel.refused["edges"], leaf_selected())
-        ok = panel.accept()
-        qwait(300)
+        from .smoke_primitives import ok as press_ok      # that module imports this one
+        ok = press_ok()         # the button, as the user and MB2 press it: FreeCAD closes the dialog on it
         fillets = [o for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"]
         handed = fillets[0].Base[1] if fillets and fillets[0].Base else None
         smoke.check("preselected edge + face, then Edge Blend: the edge is collected, the face refused with the "
