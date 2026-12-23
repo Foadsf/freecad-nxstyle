@@ -147,7 +147,7 @@ class HolePanel:
         self._cut_depth_row = section.add_row("Counterbore Depth", self.cut_depth)
         self.countersink_angle = AngleField("nxCountersinkAngle")
         section.add_row("Countersink Angle", self.countersink_angle)
-        self.tapered_angle = AngleField("nxTaperedAngle", maximum=45.0)
+        self.tapered_angle = AngleField("nxTaperedAngle", minimum=-89.99, maximum=89.99)
         section.add_row("Taper Angle", self.tapered_angle)
         self._dim_section = section
 
