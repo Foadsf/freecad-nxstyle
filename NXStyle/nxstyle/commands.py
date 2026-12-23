@@ -552,18 +552,23 @@ def density_of(obj):
     return None, None
 
 
+def _is_holder(o):
+    """A container of parts (assembly, part, folder), as opposed to a solid of its own."""
+    return o.isDerivedFrom("App::Part") or o.isDerivedFrom("App::DocumentObjectGroup")
+
+
 def _expand_bodies(objs):
     """Solid objects to measure: an assembly/part container expands to the solid
     components under it (the assembly roll-up), a solid object stands for itself."""
     out, seen = [], set()
 
     def visit(o, depth=0):
-        if id(o) in seen or depth > 8:
+        key = (o.Document.Name, o.Name)      # a folder's member is in its container's Group too
+        if key in seen or depth > 8:
             return
-        seen.add(id(o))
+        seen.add(key)
         shape = getattr(o, "Shape", None)
-        if shape is not None and not shape.isNull() and shape.Solids \
-                and not o.isDerivedFrom("App::Part"):
+        if shape is not None and not shape.isNull() and shape.Solids and not _is_holder(o):
             out.append(o)
             return
         for child in getattr(o, "Group", None) or []:
@@ -635,8 +640,9 @@ def measure_bodies(objs):
                    + ", ".join(q(v, "length") for v in props["radii_of_gyration_mm"]))
         return out
 
+    from . import claims
     for o in _expand_bodies(objs):
-        shape = o.Shape
+        shape = claims.global_shape(o)             # through the placements of what holds it
         name, rho = density_of(o)
         vol = shape.Volume                         # mm^3
         com = shape.Solids[0].CenterOfMass if len(shape.Solids) == 1 else shape.CenterOfGravity
@@ -819,45 +825,116 @@ class ViewStyle:
 
 _clip_dialog = None
 _clip_view = None                        # the view our clipping plane is in
-SECTION_OBJECTS = ("NXStyle_SectionCap", "NXStyle_SectionCurves")
+_section_node = None                     # (view, Coin node) of the cap and curves being shown
+section_geometry = (None, None)          # their shapes: (cap faces, section wires)
 
 
 def _section_shapes(point, normal):
     """(cap faces compound, section wires compound) over the shown solids, or (None, None)."""
     import Part
+    from . import claims, view_core
     doc = App.ActiveDocument
     caps, wires = [], []
     n = App.Vector(*normal)
+    x_axis = App.Vector(*view_core.plane_basis(normal)[0])
     for o in display_objects(doc):
-        shape = getattr(o, "Shape", None)
-        if shape is None or shape.isNull() or not shape.Solids:
+        if _is_holder(o):
+            continue                    # its parts are in the list themselves
+        shown = [o] + [p for p in o.InListRecursive if p.isDerivedFrom("App::Part")]
+        if any(p.ViewObject is not None and not p.ViewObject.Visibility for p in shown):
             continue
-        if o.ViewObject is not None and not o.ViewObject.Visibility:
-            continue
-        size = shape.BoundBox.DiagonalLength * 2 + 10
-        # a plane face through point, spanning the body: common() is the cap
-        from . import view_core
-        x_axis, _y = view_core.plane_basis(normal)
-        plane = Part.makePlane(size, size, App.Vector(*point) - App.Vector(*x_axis) * (size / 2)
-                               - n.cross(App.Vector(*x_axis)) * (size / 2), n)
         try:
-            common = shape.common(plane)
-            caps += common.Faces
+            shape = claims.global_shape(o)
+        except Exception:
+            continue
+        if shape.isNull() or not shape.Solids:
+            continue
+        # a plane face through point, big enough to span the body: common() is the cap
+        box = shape.BoundBox
+        at = App.Vector(*point)
+        at = box.Center - n * n.dot(box.Center - at)
+        size = box.DiagonalLength * 2 + 10
+        plane = Part.makePlane(size, size, at - x_axis * (size / 2) - n.cross(x_axis) * (size / 2), n)
+        try:
+            caps += shape.common(plane).Faces
         except Exception:
             pass
         try:
             wires += shape.slice(n, n.dot(App.Vector(*point)))
         except Exception:
             pass
-    import Part as _Part
-    return (_Part.makeCompound(caps) if caps else None,
-            _Part.makeCompound(wires) if wires else None)
+    return (Part.makeCompound(caps) if caps else None,
+            Part.makeCompound(wires) if wires else None)
+
+
+def _coin_section(cap, curves):
+    """A Coin node drawing the cap faces and section curves. It is only in the view: nothing is added to
+    the document, so there is no undo step, no lost redo and nothing saved with the part."""
+    from pivy import coin
+    root = coin.SoSeparator()
+    pick = coin.SoPickStyle()
+    pick.style = coin.SoPickStyle.UNPICKABLE
+    root.addChild(pick)
+    hints = coin.SoShapeHints()
+    hints.vertexOrdering = coin.SoShapeHints.COUNTERCLOCKWISE       # with an open shape: lit on both sides
+    root.addChild(hints)
+    if cap is not None:
+        points, index = [], []
+        for face in cap.Faces:
+            vertices, triangles = face.tessellate(max(face.BoundBox.DiagonalLength / 500, 0.001))
+            base = len(points)
+            points += [(v.x, v.y, v.z) for v in vertices]
+            for t in triangles:
+                index += [base + t[0], base + t[1], base + t[2], -1]
+        part = coin.SoSeparator()
+        material = coin.SoMaterial()
+        material.diffuseColor = (0.85, 0.55, 0.20)
+        coords = coin.SoCoordinate3()
+        coords.point.setValues(0, len(points), points)
+        faces = coin.SoIndexedFaceSet()
+        faces.coordIndex.setValues(0, len(index), index)
+        for node in (material, coords, faces):
+            part.addChild(node)
+        root.addChild(part)
+    if curves is not None:
+        points, counts = [], []
+        for edge in curves.Edges:
+            line = edge.discretize(64)
+            points += [(v.x, v.y, v.z) for v in line]
+            counts.append(len(line))
+        part = coin.SoSeparator()
+        colour = coin.SoBaseColor()
+        colour.rgb = (0.75, 0.10, 0.10)
+        flat = coin.SoLightModel()
+        flat.model = coin.SoLightModel.BASE_COLOR
+        style = coin.SoDrawStyle()
+        style.lineWidth = 2
+        coords = coin.SoCoordinate3()
+        coords.point.setValues(0, len(points), points)
+        lines = coin.SoLineSet()
+        lines.numVertices.setValues(0, len(counts), counts)
+        for node in (colour, flat, style, coords, lines):
+            part.addChild(node)
+        root.addChild(part)
+    return root
+
+
+def _remove_section_node():
+    global _section_node, section_geometry
+    if _section_node is not None:
+        view, node = _section_node
+        try:
+            view.getSceneGraph().removeChild(node)
+        except Exception:
+            pass                         # its document was closed
+    _section_node = None
+    section_geometry = (None, None)
 
 
 def apply_clip_section(point, normal, cap=True, curves=True):
-    """Clip the active view at the plane; cap/curves are computed section geometry kept
-    in two named objects so the cut does not look hollow. Returns True when clipped."""
-    global _clip_view
+    """Clip the active view at the plane; cap/curves are computed section geometry drawn
+    in the view so the cut does not look hollow. Returns True when clipped."""
+    global _clip_view, _section_node, section_geometry
     from . import view_core
     view = _view3d()
     if view is None:
@@ -871,24 +948,14 @@ def apply_clip_section(point, normal, cap=True, curves=True):
     view.toggleClippingPlane(0, False, True)
     view.toggleClippingPlane(1, False, True, App.Placement(m))
     _clip_view = view
-    doc = App.ActiveDocument
-    cap_shape, wire_shape = _section_shapes(point, normal) if (cap or curves) else (None, None)
-    doc.openTransaction("Clip Section")
-    for name, shape, colour in ((SECTION_OBJECTS[0], cap_shape if cap else None, (0.85, 0.55, 0.20)),
-                                (SECTION_OBJECTS[1], wire_shape if curves else None, (0.75, 0.10, 0.10))):
-        old = doc.getObject(name)
-        if shape is None:
-            if old is not None:
-                doc.removeObject(name)
-            continue
-        obj = old or doc.addObject("Part::Feature", name)
-        obj.Label = "Section Cap" if name.endswith("Cap") else "Section Curves"
-        obj.Shape = shape
-        if obj.ViewObject is not None:
-            obj.ViewObject.ShapeColor = colour
-            obj.ViewObject.Visibility = True
-    doc.commitTransaction()
-    doc.recompute()
+    _remove_section_node()
+    if cap or curves:
+        cap_shape, wire_shape = _section_shapes(point, normal)
+        section_geometry = (cap_shape if cap else None, wire_shape if curves else None)
+        if section_geometry != (None, None):
+            node = _coin_section(*section_geometry)
+            view.getSceneGraph().addChild(node)
+            _section_node = (view, node)
     return True
 
 
@@ -901,16 +968,7 @@ def clear_clip_section():
         except Exception:
             pass                         # its document was closed
     _clip_view = None
-    # in whichever document it was made: the active one may have changed since
-    for doc in list(App.listDocuments().values()):
-        names = [n for n in SECTION_OBJECTS if doc.getObject(n) is not None]
-        if not names:
-            continue
-        doc.openTransaction("Remove Section")
-        for name in names:
-            doc.removeObject(name)
-        doc.commitTransaction()
-        doc.recompute()
+    _remove_section_node()
 
 
 def _selected_face_plane():

@@ -179,14 +179,14 @@ kbd:[Ctrl+1] (or *Tools › Customize*, or MB3 on the ribbon) opens *Customize*,
 * *Roles*: named layouts — *Modeling*, *Assembly*, *Drafting*, *PMI* and *Essentials* ship with NX-Style; applying one switches application, front tab, hidden tabs, navigator and Quick Access. *Save Current as Role* keeps your layout under a name, and roles export/import as one JSON file. The *Roles* button on the Resource Bar opens this tab.
 * *Theme*: Light, Dark, or Follow system (below).
 
-*Reset* buttons on each tab, and *Reset All to Defaults*, return to the shipped layout.
+*Reset* buttons on each tab, and *Reset All to Defaults*, return to the shipped layout; *Reset All to Defaults* keeps your saved roles. Saving or importing a role under a name you already use asks before replacing it.
 FreeCAD's own customiser stays available as *Tools › FreeCAD Customize*.
 
 == Measure, view styles and clip sections
 
 * *Analysis › Measure* infers distance, angle, radius, area or volume from the selection (point, edge, face, body), keeps a result list with *Keep Measurements*, and switches mm/inch. *Measure Bodies* adds mass, centre of mass, the inertia tensor, principal moments and axes and radii of gyration, with an assembly roll-up over the selected bodies or assembly. Without an assigned material the properties are at unit density and say so; FreeCAD's placeholder *Default* material does not count as assigned.
 * *View › Style* offers NX's view styles mapped to the host renderer (Shaded with Edges, Shaded, Wireframe with Hidden Edges, Static Wireframe, No Shading, Points); each button's tooltip names where the host drawing differs. Studio and the analysis shadings are not offered (xref:differences.adoc[]).
-* *View › Clip Section* (kbd:[Ctrl+H]) sections the view at a datum plane or a selected planar face, with offset and flip; *Cap* fills the cut face and *Section curves* draws the cut edges, computed from the solids. The section lasts while the dialog is open: closing it removes the clipping plane, cap and curves. The host view holds one clipping plane, so two-plane and box sections are not offered.
+* *View › Clip Section* (kbd:[Ctrl+H]) sections the view at a datum plane or a selected planar face, with offset and flip; *Cap* fills the cut face and *Section curves* draws the cut edges, computed from the solids and drawn in the view only, so the part, its undo and redo are not touched. The section lasts while the dialog is open: closing it removes the clipping plane, cap and curves. The host view holds one clipping plane, so two-plane and box sections are not offered.
 * *Home › Feature › More* is the NX More gallery: Block, Cylinder, Cone, Sphere, Thread, Groove, Sweep (Subtract), Trim / Split Body and Scale Body. *Surface › Sew* joins selected sheet bodies or faces into a shell.
 
 == Touch Mode and FreeCAD's own interface

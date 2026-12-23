@@ -246,7 +246,8 @@ def _cmd_actions():
 class Shortcuts:
     """Applies TABLE; alias keys and fallbacks live on extra QActions in the main window."""
 
-    def __init__(self, shell, overrides=None):
+    def __init__(self, shell, overrides=None, previous=None):
+        self.previous = dict(previous or {})     # {key: command} the instance before this one set
         self.shell = shell
         self.overrides = dict(overrides or {})
         self.mw = Gui.getMainWindow()
@@ -275,6 +276,7 @@ class Shortcuts:
             e.resolved = resolve(e, known)
             if e.keys:
                 wanted.append((norm(e.keys), e))
+        self._forget_unbound(known)
         ours = set()
         for key, e in wanted:
             act = self._target_action(key, e, primaries)
@@ -300,6 +302,22 @@ class Shortcuts:
         QtWidgets.QApplication.instance().installEventFilter(self.gate)
         self.rows = [self._row(k, e) for k, e in wanted]
         return self.rows
+
+    def _forget_unbound(self, known):
+        """FreeCAD stores a key set on a command and gives it back at the next start, so an unbound entry's
+        key is taken out of its preferences: only a key NX-Style set, never one set in FreeCAD itself."""
+        unbound = [e for e in TABLE if self.overrides.get(e.nx) == ""]
+        if not unbound:
+            return
+        stored = App.ParamGet("User parameter:BaseApp/Preferences/Shortcut")
+        for default in unbound:
+            name = resolve(default, known)
+            if not name or name not in known:
+                continue
+            ours = {norm(default.keys)} if default.keys else set()
+            ours |= {key for key, command in self.previous.items() if command == name}
+            if norm(stored.GetString(name, "")) in ours:
+                Gui.Command.get(name).resetShortcut()
 
     def shortcuts_for(self, command):
         """Live keys, including aliases; never infer a binding from a default table."""
@@ -446,6 +464,7 @@ _instance = None
 
 def apply(shell, overrides=None):
     global _instance
+    previous = _instance.commands if _instance is not None else {}
     if _instance is not None:
         QtWidgets.QApplication.instance().removeEventFilter(_instance.gate)
         _instance.disconnect_guards()
@@ -455,7 +474,7 @@ def apply(shell, overrides=None):
                 act.setShortcut(QtGui.QKeySequence())
             except RuntimeError:
                 pass
-    _instance = Shortcuts(shell, overrides)
+    _instance = Shortcuts(shell, overrides, previous)
     return _instance.apply()
 
 

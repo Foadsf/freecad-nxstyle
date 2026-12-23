@@ -163,6 +163,52 @@ class ShellPolishQt(unittest.TestCase):
         self.assertEqual(self.store.effective_qat, shipped)
         self.assertNotIn("Essentials", self.store.data["roles"])
 
+    def test_reset_all_keeps_the_saved_roles(self):
+        self.store.save_role("Mine", {"application": "modeling"})
+        self.store.set_active_role("Mine")
+        self.dlg._reset_all()
+        self.assertIn("Mine", self.store.data["roles"])
+        self.assertEqual(self.store.active_role, "")
+
+    def _overwrite(self, answer, act):
+        """act with every question answered; returns how many were asked."""
+        asked = []
+        reply = QtWidgets.QMessageBox.Yes if answer else QtWidgets.QMessageBox.No
+        with patch.object(QtWidgets.QMessageBox, "question", lambda *a, **k: asked.append(a) or reply):
+            act()
+        return len(asked)
+
+    def test_saving_or_importing_over_a_role_asks_first(self):
+        kept = {"application": "drafting", "first_tab": "Curve"}
+        self.store.save_role("Mine", kept)
+        before = self.store.role("Mine")
+        path = os.path.join(self.folder.name, "in.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(core.export_role("Mine", core.clean_role({"application": "modeling"})))
+        self.dlg.role_name.setText("Mine")
+        self.assertEqual(self._overwrite(False, self.dlg._role_save), 1)
+        self.assertEqual(self.store.role("Mine"), before)
+        self.assertEqual(self._overwrite(False, lambda: self.dlg.import_role_from(path)), 1)
+        self.assertEqual(self.store.role("Mine"), before)
+        self.assertEqual(self._overwrite(True, lambda: self.dlg.import_role_from(path)), 1)
+        self.assertEqual(self.store.role("Mine")["application"], "modeling")
+        self.dlg.role_name.setText("Brand new")
+        self.assertEqual(self._overwrite(False, self.dlg._role_save), 0)
+        self.assertIn("Brand new", self.store.data["roles"])
+
+    def test_a_moved_tab_stays_moved_after_the_next_change(self):
+        tree = self.dlg.ribbon_tree
+        tabs = lambda: [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
+        tree.setCurrentItem(tree.topLevelItem(1))
+        self.dlg._ribbon_move(-1)
+        self.dlg.close()
+        again = self.customize_ui.CustomizeDialog(self.store, ribbon_tabs=TABS, app_id="modeling")
+        self.addCleanup(again.deleteLater)
+        tree = again.ribbon_tree
+        self.assertEqual(tabs()[:2], ["Curve", "Home"])
+        tree.topLevelItem(1).child(0).setCheckState(0, QtCore.Qt.Unchecked)     # a next tick
+        self.assertEqual(self.store.ribbon_customisation("modeling")["tab_order"][:2], ["Curve", "Home"])
+
     def test_theme_tab_shows_the_settings_default_and_reset_keeps_it(self):
         dlg = self.customize_ui.CustomizeDialog(
             self.store, theme_default="dark",

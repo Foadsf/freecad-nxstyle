@@ -12,8 +12,19 @@ PACKAGE = Path(__file__).resolve().parents[1] / "NXStyle" / "nxstyle"
 PKG = "_nxstyle_clip_section"
 
 
+class Graph(list):
+    addChild = list.append
+    removeChild = list.remove
+
+
 class View:
     plane = None
+
+    def __init__(self):
+        self.graph = Graph()
+
+    def getSceneGraph(self):
+        return self.graph
 
     def hasClippingPlane(self):
         return self.plane is not None
@@ -44,7 +55,8 @@ class ClipSection(unittest.TestCase):
         app.listDocuments.return_value = {"part": self.doc}
         self.view = View()
         for target, value in (("_view3d", lambda: self.view),
-                              ("_section_shapes", lambda *_: (object(), object()))):
+                              ("_section_shapes", lambda *_: (object(), object())),
+                              ("_coin_section", lambda *_: object())):
             p = mock.patch.object(self.commands, target, value)
             p.start()
             self.addCleanup(p.stop)
@@ -57,19 +69,14 @@ class ClipSection(unittest.TestCase):
         self.assertNotEqual(self.view.plane, first)
         self.assertEqual(self.view.plane[11], 9)
 
-    def test_cap_and_curves_are_added_and_removed_in_transactions(self):
-        self.doc.getObject.return_value = None
+    def test_cap_and_curves_are_drawn_in_the_view_and_leave_the_document_alone(self):
         self.commands.apply_clip_section((0, 0, 1), (0, 0, 1))
-        names = [c[0] for c in self.doc.method_calls]
-        self.assertLess(names.index("openTransaction"), names.index("addObject"))
-        self.assertIn("commitTransaction", names[names.index("addObject"):])
-        self.doc.reset_mock()
-        self.doc.getObject.return_value = object()
+        self.commands.apply_clip_section((0, 0, 2), (0, 0, 1))
+        self.assertEqual(len(self.view.graph), 1)
         self.commands.clear_clip_section()
         self.assertIsNone(self.view.plane)
-        self.assertEqual([c[0] for c in self.doc.method_calls if c[0] != "getObject"],
-                         ["openTransaction", "removeObject", "removeObject",
-                          "commitTransaction", "recompute"])
+        self.assertEqual(len(self.view.graph), 0)
+        self.assertEqual(self.doc.method_calls, [])
 
 
 if __name__ == "__main__":

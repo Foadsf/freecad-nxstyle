@@ -73,7 +73,7 @@ class CustomizeDialog(QtWidgets.QDialog):
         self.tabs.addTab(self._theme_tab(), "Theme")
         row = QtWidgets.QHBoxLayout()
         row.addWidget(_button("Reset All to Defaults",
-                              "Quick Access, ribbon, keyboard, roles and theme back to the shipped defaults",
+                              "Quick Access, ribbon, keyboard and theme back to the shipped defaults; saved roles are kept",
                               self._reset_all))
         row.addStretch(1)
         close = _button("Close", "Changes are already applied and saved", self.accept)
@@ -218,10 +218,10 @@ class CustomizeDialog(QtWidgets.QDialog):
         shown = core.apply_ribbon_customisation(
             self.ribbon_tabs, {**custom, "hidden_tabs": [], "hidden_groups": [],
                                "hidden_commands": []})
-        by_name = {t["name"]: t for t in shown}
-        for tab in self.ribbon_tabs:
-            name = tab["name"]
-            ordered = by_name.get(name, tab)
+        names = {t["name"] for t in shown}
+        # in the user's order: the next tick saves the order the tree shows
+        for ordered in shown + [t for t in self.ribbon_tabs if t["name"] not in names]:
+            name = ordered["name"]
             t_item = self._tree_item(self.ribbon_tree, name, "tab", name, name not in hidden_tabs)
             if name == "Application":
                 t_item.setFlags(t_item.flags() & ~Qt.ItemIsUserCheckable)
@@ -437,6 +437,8 @@ class CustomizeDialog(QtWidgets.QDialog):
         if layout is None:
             self.role_status.setText("The current layout cannot be read here.")
             return
+        if not self._may_overwrite(name):
+            return
         try:
             self.store.save_role(name, layout())
         except ValueError as e:
@@ -445,6 +447,18 @@ class CustomizeDialog(QtWidgets.QDialog):
         self.role_name.clear()
         self._fill_roles(name)
         self.role_status.setText(f"Role {name} saved.")
+
+    def _may_overwrite(self, name):
+        """True when no saved role has this name, or the user says to replace it."""
+        name = str(name).strip()
+        if name not in self.store.data["roles"]:
+            return True
+        yes, no = QtWidgets.QMessageBox.Yes, QtWidgets.QMessageBox.No
+        if QtWidgets.QMessageBox.question(self, "Replace Role", f"You already have a role named {name}. "
+                                          "Replace it?", yes | no, no) == yes:
+            return True
+        self.role_status.setText(f"Role {name} kept as it was.")
+        return False
 
     def export_role_to(self, path):
         name = self._selected_role()
@@ -458,6 +472,8 @@ class CustomizeDialog(QtWidgets.QDialog):
     def import_role_from(self, path):
         with open(path, encoding="utf-8") as f:
             name, role = core.import_role(f.read())
+        if not self._may_overwrite(name):
+            return None
         self.store.save_role(name, role)
         self._fill_roles(name)
         self.role_status.setText(f"Role {name} imported.")

@@ -60,9 +60,10 @@ def clip_plane(point, normal, offset=0.0, flip=False):
     is kept. The kept side is the one the normal points away from in the host's clip
     placement (verified on the real host probe); flip is how the user chooses."""
     n = _unit(normal)
-    if flip:
-        n = tuple(-x for x in n)
-    return tuple(p + offset * x for p, x in zip(point, n)), n
+    at = tuple(p + offset * x for p, x in zip(point, n))
+    if flip:                                  # the other side of the same plane
+        n = tuple(0.0 - x for x in n)
+    return at, n
 
 
 def plane_from_face(centre, normal, offset=0.0, flip=False):

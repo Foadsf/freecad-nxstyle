@@ -128,8 +128,8 @@ def clip(smoke):
         dlg.offset.setValue(10)
         press(dlg, "Apply")
         qwait(700)
-        cap = doc.getObject(commands.SECTION_OBJECTS[0])
-        area = cap.Shape.Area if cap is not None else 0
+        cap = commands.section_geometry[0]
+        area = cap.Area if cap is not None else 0
         want = 40 * 30 - 3.141592653589793 * 36
         smoke.shot("clip_xy.png")
         smoke.shot("clip_dialog.png", dlg)
@@ -139,7 +139,7 @@ def clip(smoke):
         dlg.offset.setValue(15)
         press(dlg, "Apply")
         qwait(500)
-        z = doc.getObject(commands.SECTION_OBJECTS[0]).Shape.BoundBox.ZMin
+        z = commands.section_geometry[0].BoundBox.ZMin
         smoke.check("Clip Section: Apply again moves the cut", abs(z - 15) < 1e-6, f"cap at z {z}")
         Gui.Selection.clearSelection()
         dlg.source.setCurrentIndex(dlg.source.findData("face"))
@@ -148,15 +148,15 @@ def clip(smoke):
         Gui.Selection.addSelection(doc.Name, part.Name, f"Face{side + 1}")
         press(dlg, "Apply")
         qwait(500)
-        x = doc.getObject(commands.SECTION_OBJECTS[0]).Shape.BoundBox
+        x = commands.section_geometry[0].BoundBox
         smoke.shot("clip_face.png")
         smoke.check("Clip Section from the selected face, 5 mm inside", abs(x.XMin - 35) < 1e-6 and x.XLength < 1e-6,
                     f"cap x {x.XMin}..{x.XMax}; status {dlg.status.text()!r}")
         dlg.close()
         qwait(500)
-        left = [n for n in commands.SECTION_OBJECTS if doc.getObject(n) is not None]
         smoke.check("Clip Section: closing the dialog removes the plane, cap and curves",
-                    not view.hasClippingPlane() and not left, f"plane {view.hasClippingPlane()}, left {left}")
+                    not view.hasClippingPlane() and commands._section_node is None,
+                    f"plane {view.hasClippingPlane()}, node {commands._section_node}")
     finally:
         Gui.Selection.clearSelection()
         App.closeDocument(doc.Name)

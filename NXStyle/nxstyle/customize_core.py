@@ -439,15 +439,17 @@ class ShellStore:
 
     def reset(self, section=None):
         """Back to shipped defaults: one section ("qat", "ribbon", "shortcuts", "roles",
-        "theme") or everything. The active role is cleared with the roles."""
+        "theme") or everything. Everything keeps the saved roles (they are the user's own layouts, not a
+        setting); only section "roles" deletes them. The active role is cleared either way."""
         if section in (None, "qat"):
             self.data["qat"] = None
         if section in (None, "ribbon"):
             self.data["ribbon"] = {}
         if section in (None, "shortcuts"):
             self.data["shortcuts"] = {}
-        if section in (None, "roles"):
+        if section == "roles":
             self.data["roles"] = {}
+        if section in (None, "roles"):
             self.data["active_role"] = ""
         if section in (None, "theme"):
             self.data["theme_mode"] = ""

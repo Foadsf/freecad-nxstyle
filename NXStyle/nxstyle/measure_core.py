@@ -263,7 +263,8 @@ def _two(a, b):
     if ka == kb == "face" and a.get("surface") == b.get("surface") == "plane" \
             and a.get("normal") and b.get("normal"):
         out.append(("Angle", angle_between(a["normal"], b["normal"]), "°"))
-        if angle_between(a["normal"], b["normal"]) < 1e-9 and a.get("centre") and b.get("centre"):
+        # parallel: acos of a rotated part's normals is noisy to about 1e-6 degrees
+        if angle_between(a["normal"], b["normal"]) < 1e-4 and a.get("centre") and b.get("centre"):
             out.append(("Distance (plane to plane)",
                         distance_point_plane(a["centre"], b["centre"], b["normal"]), "mm"))
     if {ka, kb} == {"edge", "face"}:

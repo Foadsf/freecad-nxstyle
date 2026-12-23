@@ -153,6 +153,8 @@ class ViewCore(unittest.TestCase):
         self.assertEqual((point, normal), ((0.0, 0.0, 5.0), (0.0, 0.0, 1.0)))
         point, normal = v.clip_plane((0, 0, 0), (0, 0, 1), offset=5, flip=True)
         self.assertEqual(normal, (0.0, 0.0, -1.0))
+        # Flip keeps the other side of the same plane: the plane does not move
+        self.assertEqual(point, (0.0, 0.0, 5.0))
         x, y = v.plane_basis((0, 0, 1))
         self.assertEqual((x, y), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
         with self.assertRaises(ValueError):
