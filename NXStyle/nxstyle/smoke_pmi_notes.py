@@ -16,7 +16,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import pmi_ui
-from .qt import QtWidgets
+from .qt import QtCore, QtWidgets
 from .smoke_primitives import ok, ribbon_click
 from .smoke_selection import qwait
 
@@ -97,6 +97,31 @@ def choose_method(text):
         c.setCurrentIndex(i)
         c.activated.emit(i)
     return [c.itemText(k) for k in range(c.count())] if c is not None else None
+
+
+class LateLines:
+    """Stands in for a drawing view: no lines until it has been asked `asks` times."""
+
+    def __init__(self, asks):
+        self.asks = asks
+
+    def getVisibleEdges(self):
+        self.asks -= 1
+        return ["edge"] if self.asks < 0 else []
+
+
+def waits_for_lines_past_a_slow_turn(smoke):
+    """Other work in one turn of the event loop longer than the whole limit (as the refresh of the inherited
+    annotations can be) must not end the wait; a view that never gets lines must end it, at about the limit."""
+    import time
+    QtCore.QTimer.singleShot(0, lambda: time.sleep(0.8))
+    late = pmi_ui.wait_for_lines(LateLines(3), 0.6)      # asked before the wait, after the slow turn, then again
+    t0 = time.monotonic()
+    never = pmi_ui.wait_for_lines(LateLines(10 ** 9), 0.6)
+    took = round(time.monotonic() - t0, 2)
+    smoke.check("Inherit PMI waits for a view's lines past one slow turn of the event loop, and gives up on a view "
+                "that gets none", late is True and never is False and took >= 0.6,
+                {"lines after a turn longer than the limit": late, "no lines at all": never, "gave up after s": took})
 
 
 def run(smoke):
@@ -273,6 +298,7 @@ def run(smoke):
                     and any("± 0.05" in t for t in texts) and "-0.013" in texts and "0" in texts
                     and not any(t.endswith(("± 50", "± 50.000")) or t in ("-13", "+18") for t in texts),
                     {"lines when inherit was called": lines_before, "skipped": skipped4, "sheet texts": texts})
+        waits_for_lines_past_a_slow_turn(smoke)
     except Exception:
         smoke.check("PMI note and centerline scenario ran", False, traceback.format_exc().splitlines()[-1])
         smoke.info["traceback pmi notes"] = traceback.format_exc()

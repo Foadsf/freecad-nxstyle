@@ -1513,23 +1513,31 @@ def inherit(view, objs=None, refresh=True):
 last_inherit = {}
 last_inherit_how = {}
 LINES_WAIT_S = 30
+TURN_COUNTS_S = 0.5
 
 
 def wait_for_lines(view, timeout_s=LINES_WAIT_S):
     """Whether the view has its lines, waiting for them as a user waits for the view to appear. In the GUI
     TechDraw draws a new or changed view in a background thread, and its edges are empty until then: Inherit
-    PMI right after creating the views placed nothing ("no matching edge" for circles the PDF shows)."""
+    PMI right after creating the views placed nothing ("no matching edge" for circles the PDF shows).
+
+    Other work may run in the same turn of the event loop, above all the refresh of the inherited annotations after a
+    PMI changed (15 to 34 s measured, two dimensions). It is not time TechDraw had: a turn counts as TURN_COUNTS_S at
+    most, else one such turn uses up the limit and Inherit PMI gives up on a view whose lines are there a moment
+    later."""
     if view.getVisibleEdges():
         return True
     if not App.GuiUp:                  # without the GUI the recompute draws the view
         return False
     import time
-    end = time.monotonic() + timeout_s
-    while time.monotonic() < end:
+    waited = 0.0
+    while waited < timeout_s:
+        turn = time.monotonic()
         QtWidgets.QApplication.processEvents()
         if view.getVisibleEdges():
             return True
         time.sleep(0.02)
+        waited += min(time.monotonic() - turn, TURN_COUNTS_S)
     return False
 
 
