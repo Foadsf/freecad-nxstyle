@@ -348,6 +348,9 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
             else:
                 extra["Stop" + key] = END_STOP.format(name="EndStop" if key == "rz" else "SlideEndStop", **DOMAIN[key])
                 stiffness = (stop_stiffness or default_stiffness(mechanism))[key]
+                strongest = max([o.strongest for _t, k, o in items if k == "drive"], default=0.0)
+                if strongest and not stop_stiffness:         # a motor pushes much harder than the weight: 0.05 degrees
+                    stiffness = max(stiffness, strongest / (1e-4 * mechanism.size if slide else 8.7e-4))
                 declare.append(f"  {'EndStop' if key == 'rz' else 'SlideEndStop'} {c}(low = "
                                f"{p(c + '.low', (-1e6 if low is None else low) - (0 if low is None else zero))}, high = "
                                f"{p(c + '.high', (1e6 if high is None else high) - (0 if high is None else zero))}, "

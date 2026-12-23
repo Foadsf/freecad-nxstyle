@@ -184,6 +184,14 @@ class DrivesPower(Case):
         time.sleep(0.1)
         self.assertEqual(self.ask()["angle"], before)
 
+    def test_a_client_that_says_on_all_the_time_does_not_undo_the_stop_of_another(self):
+        self.switch_on()
+        window = self.client(self.server)
+        self.ask(window, enable=False)                       # a STOP button in another window
+        self.assertFalse(self.ask(enable=True, M_voltage=10.0)["drives_on"])
+        self.assertIn("off and on again", self.ask()["fault"])
+        self.assertTrue(self.switch_on()["drives_on"])
+
     def test_a_lost_connection_stops_and_does_not_start_again(self):
         self.switch_on()
         self.panel.close()

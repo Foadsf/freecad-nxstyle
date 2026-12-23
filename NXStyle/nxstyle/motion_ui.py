@@ -464,5 +464,6 @@ COMMANDS = {
 
 
 def commands():
-    from . import optimize_ui, robot_ui, tolerance_ui
-    return {**COMMANDS, **robot_ui.COMMANDS, **tolerance_ui.COMMANDS, **optimize_ui.COMMANDS} if enabled() else {}
+    from . import optimize_ui, robot_ui, tolerance_ui, twin_ui
+    return {**COMMANDS, **robot_ui.COMMANDS, **tolerance_ui.COMMANDS, **optimize_ui.COMMANDS,
+            **twin_ui.COMMANDS} if enabled() else {}

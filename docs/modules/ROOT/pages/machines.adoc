@@ -1,0 +1,114 @@
+= Machines that run live
+:description: Motors and sensors on the joints of an assembly, the mechanism running live as a virtual twin, and its export as one file that a control panel or a controller connects to.
+
+*Motion › Machine* puts motors and sensors on a mechanism and runs it live. You operate the motors by hand, from a panel in https://github.com/MyLibreLab/MyLibreLab[MyLibreLab], or from any program that speaks Board Link, and see the parts move in the 3D view.
+It works on the same mechanism as xref:motion.adoc[Motion], and needs the same JModelica to compile it.
+
+image::machine-running.png[The motorised arm running, with its signals in the dialog]
+
+This is a virtual twin: a simulation of the mechanism, its motors and its sensors. With the real firmware on a simulated board it is software in the loop. It is not hardware in the loop and not real time: Windows and Linux decide when a step is calculated, and the status shows how much of real time the machine reaches.
+
+== In five steps
+
+. Open an assembly with joints and materials, or an example: *Motor Axis*, *Motor Crank* or *Servo Arm*.
+. Select a joint and choose *DC Motor*, *Servo* or *Stepper Motor*. Enter the numbers of the data sheet.
+. Add what a controller has to know with *Sensor*.
+. *Run Machine* compiles the model (10 to 40 seconds, once for each structure) and starts it. Set a voltage or a target, then press *Drives On*. *STOP* takes the power at once.
+. *Export Machine* writes one file for other programs.
+
+== Motors [[motors]]
+
+All of them are used by *Solve*, too: there the command is the formula in the dialog. A running machine gets it from outside. The equations are the same.
+
+[cols="1,1,3",options="header"]
+|===
+| Command | Commanded by | What is calculated
+| *DC Motor* | voltage (V) | Winding with resistance and inductance, voltage constant, friction, rotor inertia, gear ratio and its efficiency. The voltage is limited to the supply, the current to the largest current of the driver stage.
+| *Stepper Motor* | position (microsteps) | The driver counts to the target with its largest step rate and acceleration. The torque is the holding torque times the sine of the electrical angle between the command and the rotor, less at speed. Overload the motor and it loses steps, as a real one does; only an encoder notices.
+| *Servo* | position (° or mm) | A motor with its own controller: position, then speed with a proportional and an integral part, limited speed and torque.
+|===
+
+*Gear ratio* is turns of the motor per turn of the joint; on a sliding joint it is turns per turn of the spindle, whose travel you give as well. A negative ratio turns the other way round.
+
+Without power a motor coasts, brakes with its short-circuited winding (it slows down, but holds nothing), or is held by a brake that slips above its torque.
+
+A command beyond the joint's limits or the supply is limited to them.
+
+== Sensors [[sensors]]
+
+[cols="1,1,3",options="header"]
+|===
+| Type | Signal | Notes
+| *Encoder* | counts | Whole counts, on the joint or on the motor's shaft. An incremental encoder counts from the position at the start; *Knows its position* makes it absolute.
+| *Potentiometer* | V | Linear between two positions, at 0 and at full voltage outside of them.
+| *Limit Switch* | true or false | With hysteresis, normally open or normally closed.
+| *Position* | ° or mm and their speed | The true values, to check a controller. No real sensor is that good.
+|===
+
+Every motor reports its torque, a DC motor its current. The tool of *Robot Tool* reports its position in mm.
+
+== When the drives have power [[power]]
+
+The signal `enable` switches the drives of all motors. They get power when it _changes_ from false to true, and lose it when
+
+* it becomes false (*STOP*, whoever had switched them on),
+* the machine is reset or its solver fails,
+* the program that commands it goes away, or
+* that program is silent for longer than *MachineWatchdog*, a property of the Solution (1 s).
+
+After that they stay off until one program switches off and on again. A connection that comes back does not start the machine, and a program that says _on_ all the time does not undo a *STOP*. The signal `fault` says why the power is gone.
+
+This is how the virtual machine behaves, so that a panel can be written and tested for it. A real machine needs an emergency stop in hardware that works without any program.
+
+== The machine file [[file]]
+
+*Export Machine* writes a file such as `axis.fmu`. It contains the compiled model, the signals and their units, and a small server. It runs on the operating system it was made on, with Python 3.9 or newer and nothing else: no FreeCAD, no JModelica.
+
+[source,bash]
+----
+python axis.fmu --describe
+python axis.fmu --port 19110
+----
+
+The first command lists the signals, the second runs the machine until Ctrl+C. Programs connect to `link://127.0.0.1:19110`. The protocol has no password, so the server listens on this computer only.
+
+* *MyLibreLab* starts the file itself: choose it as the plant of the element _Board_.
+* *Watch Machine* shows a machine in the 3D view that another program has started.
+* *Check Machine File* compares a file with the assembly as it is now. After a change of a part, joint, motor or sensor it says that the file has to be exported again.
+* The file is also an FMI 2.0 co-simulation FMU, whose inputs are in SI units. Other simulation programs can import it.
+
+== A simulated board as the controller [[wiring]]
+
+A wiring file connects the pins of a simulated board with the motors and sensors. Then the real firmware runs in https://github.com/Foadsf/pyvsm[PyVSM] and moves the mechanism:
+
+[source,json]
+----
+{"format": "mechanism-wiring/1", "mechanism": "axis.fmu", "board": "plant.json",
+ "wires": [{"from": "board.forward", "to": "Motor.voltage", "scale": 24},
+           {"from": "board.reverse", "to": "Motor.voltage", "scale": -24},
+           {"from": "Pot.voltage", "to": "board.position"}]}
+----
+
+The machine then leads the board's clock too, so both have the same simulated time even if the computer is slow. A target gets the sum of `value × scale + offset` of its wires. A wire between signals with different units needs a scale, and `enable` cannot be wired: it stays with the person at the panel.
+
+== What was checked [[checked]]
+
+[cols="2,3,1",options="header"]
+|===
+| Check | Compared with | Difference
+| Speed and current of a DC motor after a voltage step | closed form of its two time constants | below 0.02 %
+| Arm held level by a constant voltage | gravity torque from mass and centre of the parts, calculated by hand | 0.002° in 1 s
+| Running machine, 1 s at 8 V | the offline solution of *Solve* | 0.0005° of 80°
+| Electrical power of the crank over two turns | heat, gear loss and friction | below 0.1 %
+| Swing of the crank's rocker | the triangles of the linkage | below 0.01°
+| Tool position and holding torques of the arm | the arm's own kinematics and dynamics | below 0.001 mm and 0.02 N m
+|===
+
+Every check has a counterpart with a wrong ratio, unit or voltage that must fail.
+
+== Limits [[limits]]
+
+* The limits of xref:motion.adoc#limits[Motion] apply: rigid parts, no contact except end stops.
+* Backlash, elastic gears, heating and the ripple of a pulsed voltage are not calculated. A PWM output is its mean value.
+* Sensors have no noise and no delay.
+* An exported file contains JModelica's run-time library, see xref:motion.adoc#licences[Licences].

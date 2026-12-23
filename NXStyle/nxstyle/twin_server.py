@@ -101,7 +101,7 @@ class Simulation:
         self.watchdog = float(self.description.get("watchdog_s") or 0)
         self.lock = threading.Condition(threading.RLock())
         self.state, self.reason = "running" if running else "paused", ""
-        self.power, self.ready, self.fault = False, False, ""
+        self.power, self.ready, self.fault = False, set(), ""        # ready: the clients that have switched off
         self.writers = {}                                    # client -> when it was last heard
         self.steps, self.closing = 0, False
         self._begin()
@@ -111,7 +111,7 @@ class Simulation:
     # ---------------------------------------------------------------- state
     def _begin(self):
         self.values = {n: s.get("initial") for n, s in self.inputs.items()}
-        self.power, self.ready, self.fault = False, False, ""
+        self.power, self.ready, self.fault = False, set(), ""
         self.steps_at_reset, self.time = self.steps, 0.0
         if self.wiring:
             self.wiring.begin()
@@ -136,11 +136,14 @@ class Simulation:
         return {"sim_s": round(self.time, 9), "step_s": self.step_s, "state": self.state, "realtime_factor": factor}
 
     # ---------------------------------------------------------------- the drives' power
-    def _switch(self, on):
+    def _switch(self, client, on):
+        """Off and on again has to come from the same client: one that says on all the time must not undo the stop of
+        another."""
         if not on:
-            self.power, self.ready = False, True
-        elif self.ready:
-            self.power, self.ready, self.fault = True, False, ""
+            self.power = False
+            self.ready.add(client)
+        elif client in self.ready:
+            self.power, self.ready, self.fault = True, set(), ""
         elif not self.power and not self.fault:
             self.fault = "enable was on already: switch it off and on again"
 
@@ -148,11 +151,12 @@ class Simulation:
         """The drives off, and every input with a safe value there."""
         if self.power:
             self.fault = reason
-        self.power = self.ready = False
+        self.power, self.ready = False, set()
         self.values.update(self.safe)
 
     def leave(self, client):
         with self.lock:
+            self.ready.discard(client)
             if self.writers.pop(client, None) is not None:
                 self._trip("the connection to the controller was lost")
 
@@ -236,7 +240,7 @@ class Simulation:
                 if self.wiring and name.startswith(twin_wiring.PREFIX):
                     self.wiring.operate(name, value)
             if "enable" in accepted:
-                self._switch(accepted["enable"])
+                self._switch(client, accepted["enable"])
             if message.get("sync") and self.state == "running":
                 done = self.steps + 1
                 self.lock.wait_for(lambda: self.steps >= done or self.state != "running" or self.closing, 30)
@@ -292,9 +296,14 @@ class Simulation:
 class Server:
     """Clients of Board Link, a thread for each."""
 
-    def __init__(self, simulation, host="127.0.0.1", port=0):
+    def __init__(self, simulation, host="127.0.0.1", port=0, or_free=False):
         self.simulation = simulation
-        self._socket = socket.create_server((host, port))
+        try:
+            self._socket = socket.create_server((host, port))
+        except OSError:
+            if not or_free:
+                raise
+            self._socket = socket.create_server((host, 0))
         self.host, self.port = self._socket.getsockname()[:2]
         self._clients, self._lock = set(), threading.Lock()
         self._thread = threading.Thread(target=self._accept, name="server", daemon=True)
@@ -396,6 +405,7 @@ def main(argv=None):
     parser.add_argument("--host", default="127.0.0.1", help="address; the protocol has no authentication, so do not open "
                         "it to a network")
     parser.add_argument("--port", type=int, default=19110, help="TCP port, 0 for a free one (default %(default)s)")
+    parser.add_argument("--or-free", action="store_true", help="take a free port if this one is in use")
     parser.add_argument("--step", type=float, help="step in seconds")
     parser.add_argument("--speed", type=float, default=1.0, help="largest speed relative to real time, 0 for no limit")
     parser.add_argument("--paused", action="store_true", help="wait for the command run")
@@ -425,7 +435,7 @@ def main(argv=None):
             simulation.close()
             return 0
         simulation = Simulation(machine, options.speed, not options.paused, wiring)
-        server = Server(simulation, options.host, options.port)
+        server = Server(simulation, options.host, options.port, options.or_free)
     except (MachineError, fmi2.FmuError, twin_wiring.WiringError, OSError) as exc:
         print(exc, file=sys.stderr)
         if simulation is not None:

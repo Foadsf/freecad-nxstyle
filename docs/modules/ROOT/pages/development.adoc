@@ -85,6 +85,10 @@ It is a FreeCAD module that rebuilds the main window at start, plus a launcher t
 | `tolerance_fc.py`, `tolerance_ui.py` | Length and Joint Tolerances, PMI at the joints and Accuracy Requirements read from the document; the Tolerances tab. xref:motion-accuracy.adoc[]
 | `optimize_core.py` | The search (numpy, SciPy, no FreeCAD): sequential quadratic programming for designs that are expensive and may fail, starting points, sizes in steps.
 | `optimize_fc.py`, `optimize_ui.py`, `motion_space.py` | The Variables and Goals of a Solution, a document rebuilt for each design and one compiled model for all; swept volumes, and Volume Claims over a motion; the Optimization tab. xref:motion-optimization.adoc[]
+| `drive_core.py` | Motors on the joints as Modelica models with the numbers of a data sheet, for Solve and for a machine that is commanded from outside (no FreeCAD).
+| `twin_model.py`, `twin_doc.py`, `twin_examples.py` | Sensors, the signals and the machine file (no FreeCAD); motors and sensors as document objects and whether a file is out of date; the example machines.
+| `twin_machine.py`, `twin_server.py`, `twin_wiring.py` | The server that a machine file carries: the FMU in steps, Board Link, the wires to a simulated board. Standard library only, because they run without FreeCAD and NX-Style.
+| `twin_client.py`, `twin_ui.py` | The server as a child process, the live dialog and the commands of the Machine tab. xref:machines.adoc[]
 | `jmodelica.py`, `fmi2.py`, `background.py` | Finding, installing and running JModelica (standard library only; the launcher loads it too); running an FMI 2.0 co-simulation FMU in a process of its own; work outside FreeCAD's thread with progress and Cancel.
 | `carbon.py`, `carbon_ui.py` | Carbon as the manufacturing system: the HTTP client, publishing a release package (item, revision, model, documents, BOM, inspection plan) and the status (no FreeCAD; also `python -m nxstyle.carbon`); the Manufacturing commands, the connection dialog and the assembly's BOM from FreeCAD links. xref:manufacturing.adoc[]
 | `qt.py` | Qt shims: the same code on FreeCAD 1.0 (PySide2) and 1.1 (PySide6).
@@ -183,6 +187,7 @@ Update the pin the same way: `git submodule update --remote vendor/Katydid`, the
 * To move to another JModelica release, change `RELEASE` and `ARCHIVES` in `jmodelica.py` (the SHA-256 values are in the release's `SHA256SUMS`) and the cache key in `ci.yml`, and see whether `OPTIONS` and `LENIENT`, which get round two defects of 2.15.0-rc1, can go.
 * A model has two texts: `Model.text`, and `Model.structure`, the same without its numbers. Two mechanisms with equal structures share one compiled FMU and differ in the parameters set before the run.
 * What the assembly's joints mean is checked against FreeCAD's own kinematic solver (`tests/fc_motion.py`), what the dynamics gives against closed-form solutions (`tests/test_motion_jmodelica.py`).
+* A machine file contains copies of `fmi2.py`, `twin_machine.py`, `twin_server.py` and `twin_wiring.py` (`twin_machine.SERVER_FILES`). Keep them free of FreeCAD, numpy and NX-Style imports. A change of the server reaches users with their next export.
 
 == Carbon [[carbon]]
 

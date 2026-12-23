@@ -488,6 +488,8 @@ def apply(elements, reading):
                 link = part_link(e, "Part", reading)
                 m.point_loads.append(PointLoad(name, "torque", link, m.links[link].com, vector(e.Direction),
                                                _formula(e, e.Formula), e.Follows))
+        elif kind in twin_doc.KINDS:
+            twin_doc.apply(e, reading, name)
         elif kind == "RobotMove":
             moves.append(e)
         elif kind == "Robot":
@@ -503,6 +505,7 @@ def apply(elements, reading):
             _index, j = joint_of(e, reading)
             if _row(e, j) in j.driver:
                 raise MotionError(f"{e.Label}: {j.label} is driven, so its driver sets its initial velocity.")
+    twin_doc.check(reading)
     return reading
 
 
@@ -602,3 +605,8 @@ def restore(sim):
     put()                                                    # the assembly may solve itself as it recomputes
     sim.DesignPosition = []
     return True
+
+
+from . import twin_doc  # noqa: E402  (motors and sensors: they need what is above)
+
+ELEMENTS.update(twin_doc.ELEMENTS)

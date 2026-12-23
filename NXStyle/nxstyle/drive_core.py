@@ -31,18 +31,17 @@ HEAD = '''
     parameter Real ratio "Turns of the motor per turn of the joint, or rad/m";
     parameter Real inertia "Of the rotor, kg.m2", viscous = 0 "Friction of the motor, N.m.s/rad";
     parameter Real brake = 0 "Torque at which the holding brake slips, at the motor, N.m";
+    parameter Real bend = 0.002 "How far the motor turns until the brake slips, rad";
     Real on "1 with power, 0 without", w = ratio * der({rel}) "Speed of the motor, rad/s";
     Real motor "Torque of the motor before friction, rotor and gear, N.m";
     Real bristle(start = 0, fixed = true) "Bending of the brake, rad", hold "Torque of the brake, N.m";
     Real load "What the joint gets, N.m or N";
 {variables}  equation
-    der(bristle) = noEvent(if brake > 0 then (1 - on) * (w - abs(w) * bristle / {bend}) - on * bristle / 0.005 else 0);
-    hold = (1 - on) * brake * (bristle + 0.0005 * der(bristle)) / {bend};
+    der(bristle) = noEvent(if brake > 0 then (1 - on) * (w - abs(w) * bristle / bend) - on * bristle / 0.005 else 0);
+    hold = (1 - on) * brake * (bristle + 0.0005 * der(bristle)) / bend;
 {equations}    {effort} = -load;
   end {name};
 '''
-BEND = "0.002"                                               # rad at which the brake slips
-
 DC_VARIABLES = '''    parameter Real k "Torque constant, N.m/A, and voltage constant, V.s/rad", R, L;
     parameter Real loss = 0 "Share of the torque lost in the gear", limit "Largest current, A";
     parameter Real short = 0 "1: the winding is short-circuited without power";
@@ -90,6 +89,7 @@ class Drive(JointLoad):
     model, text, variables, equations = "", "", "", ""
     command = ""                                             # the model's variable that is commanded
     rate = False                                             # live, the FMU's input is the command's rate
+    strongest = 0.0                                          # the largest torque or force on the joint
 
     def __init__(self, name, row, function, label="", ratio=1.0, inertia=0.0, viscous=0.0, off="Coast", brake=0.0):
         super().__init__(name, "drive", row, function=function, label=label)
@@ -111,7 +111,7 @@ class Drive(JointLoad):
         name = self.model + ("Slide" if slide else "")
         body = {k: v.replace("{rel}", domain["rel"]) for k, v in (("variables", self.variables),
                                                                   ("equations", self.equations))}
-        definition = HEAD.format(name=name, text=self.text, bend=BEND, **domain, **body)
+        definition = HEAD.format(name=name, text=self.text, **domain, **body)
         numbers = ", ".join(f"{k} = {p(f'{component}.{k}', v)}" for k, v in self.values.items())
         lines = [f"  {component}.on = {ON};"]
         if not live:
@@ -138,6 +138,7 @@ class DCMotor(Drive):
             raise MotionError(f"{self.label}: the gear's efficiency must be above 0 and at most 100 %.")
         self.supply = float(supply)
         self.current = float(current) or 10.0 * supply / resistance          # more than it can ever draw
+        self.strongest = abs(self.ratio) * constant * min(self.current, supply / resistance)
         self.values.update(k=float(constant), R=float(resistance), L=float(inductance), loss=1.0 - float(efficiency),
                            limit=self.current, short=1.0 if self.off == "Short Circuit" else 0.0)
 
@@ -159,6 +160,7 @@ class Stepper(Drive):
         self.angle = 2 * math.pi / (steps * microsteps)      # of the motor, per microstep
         # what the driver does with a target, in microsteps per second and per second squared
         self.live_speed, self.live_acceleration = float(rate) * microsteps, float(acceleration) * microsteps
+        self.strongest = abs(self.ratio) * holding
         teeth = steps / 4
         self.values.update(holding=float(holding), teeth=teeth, half=2 * math.pi * half / steps if half else 1e9)
         self.values["viscous"] += 2 * damping * math.sqrt(holding * teeth * self.values["inertia"])
@@ -175,8 +177,10 @@ class Servo(Drive):
         not_negative(self.label, speed_gain=stiffness, integral_time=integral)
         if self.off == "Short Circuit":
             raise MotionError(f"{self.label}: without power a servo coasts or has a holding brake.")
+        self.strongest = float(most)
         self.values.update(speed=float(speed), most=float(most), kp=float(gain),
-                           kv=float(stiffness) or 10.0 * most / speed, integral=1.0 / integral if integral else 0.0)
+                           kv=float(stiffness) or 10.0 * most / speed, integral=1.0 / integral if integral else 0.0,
+                           bend=2e-4 if row == "rz" else 2e-5)               # the brake is at the joint: rad or m
 
 
 def drives(mechanism):
