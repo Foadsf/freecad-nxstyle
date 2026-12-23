@@ -24,7 +24,7 @@ All of them are used by *Solve*, too: there the command is the formula in the di
 |===
 | Command | Commanded by | What is calculated
 | *DC Motor* | voltage (V) | Winding with resistance and inductance, voltage constant, friction, rotor inertia, gear ratio and its efficiency. The voltage is limited to the supply, the current to the largest current of the driver stage.
-| *Stepper Motor* | position (microsteps) | The driver counts to the target with its largest step rate and acceleration. The torque is the holding torque times the sine of the electrical angle between the command and the rotor, less at speed. Overload the motor and it loses steps, as a real one does; only an encoder notices.
+| *Stepper Motor* | position (microsteps) | The driver counts to the target with its largest step rate and acceleration. A panel or controller can give it a lower rate with the signal `rate`: do so when you send a path point by point, or the driver hurries after every point that comes late. With accelerations of 100 000 steps/s² and more, set *MachineStep* of the Solution to 0.002 s: a coarser ramp can cost steps by itself. The torque is the holding torque times the sine of the electrical angle between the command and the rotor, less at speed. Overload the motor and it loses steps, as a real one does; only an encoder notices.
 | *Servo* | position (° or mm) | A motor with its own controller: position, then speed with a proportional and an integral part, limited speed and torque.
 |===
 

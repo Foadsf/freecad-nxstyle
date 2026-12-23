@@ -399,6 +399,19 @@ class Parts(unittest.TestCase):
             self.assertLessEqual(max(abs(b - a) for a, b in zip(rates, rates[1:])), 2 * 2000.0 * size + 1e-6)
             self.assertAlmostEqual(sum(rates) * size, target, delta=1e-6)
 
+    def test_a_stepper_keeps_to_a_lower_speed_when_told(self):
+        driver, fastest = twin_machine.StepperDriver(800.0, 2000.0, 0.01), 0.0
+        for limit, ends in ((100.0, 1.0), (300.0, 1.0), (0.0, 1.0), (5000.0, 4.0)):
+            before = driver.position
+            for _ in range(round(ends / 0.005)):
+                driver.advance(1000.0, 0.005, True, limit)
+                fastest = max(fastest, driver.rate)
+            moved = driver.position - before
+            if limit < 500:                                  # ramps of up to 0.15 s on the way to the new speed
+                self.assertAlmostEqual(moved, limit, delta=25)
+        self.assertEqual(driver.position, 1000.0)
+        self.assertLessEqual(fastest, 800.0)                 # and never above its own
+
     def test_a_stepper_without_power_counts_nothing(self):
         driver = twin_machine.StepperDriver(800.0, 2000.0, 0.01)
         self.assertEqual(driver.advance(100, 0.01, False), 0.0)

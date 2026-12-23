@@ -138,6 +138,8 @@ def build(mechanism, sensors=(), tool=None, title="", step=0.005, watchdog=1.0, 
             add(f"{name}.target", "in", "int", {"variable": given, "stepper": {
                 "angle": per_step, "speed": drive.live_speed, "acceleration": drive.live_acceleration}}, "steps",
                 f"Position to go to; {1 / (per_step / drive.ratio / SCALE[row]):.6g} steps are 1 {unit}", initial=0)
+            add(f"{name}.rate", "in", "float", {"rate": f"{name}.target"}, "steps/s", "Largest speed on the way to the target",
+                min=0.0, max=drive.live_speed, initial=drive.live_speed)
             add(f"{name}.steps", "out", "int", {"steps": f"{name}.target"}, "steps", "Steps the driver has made",
                 initial=0)
         elif isinstance(drive, Servo):

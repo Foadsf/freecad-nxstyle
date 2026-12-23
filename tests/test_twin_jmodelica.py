@@ -170,6 +170,17 @@ class ExportedMachine(unittest.TestCase):
         self.assertAlmostEqual(turn(links.index("Step")), 36.0, delta=0.1)
         self.assertGreater(abs(turn(links.index("Weak")) - 36.0), 5.0)             # it has lost steps
 
+    def test_a_stepper_goes_slower_when_told(self):
+        machine = self.machine()
+        k = [link["name"] for link in self.twin.document["links"]].index("Step")
+        machine.ask(enable=False)
+        machine.ask(enable=True, StepMotor_target=3200, StepMotor_rate=800.0)
+        for seconds, steps in ((2.0, 1600), (3.0, 3200)):    # 3200 steps are 36 degrees
+            machine.step(seconds)
+            now = machine.ask(["StepMotor.steps", "poses"])
+            self.assertAlmostEqual(now["StepMotor.steps"], steps, delta=20)
+            angle = 2 * math.degrees(math.atan2(-now["poses"][7 * k + 4], now["poses"][7 * k + 6]))
+            self.assertAlmostEqual(angle, now["StepMotor.steps"] * 36 / 3200, delta=0.1)
     def test_without_power(self):
         machine = self.machine()
         machine.ask(ServoMotor_target=70.0, TableMotor_voltage=12.0)

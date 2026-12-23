@@ -10,6 +10,7 @@ Every signal is one of Board Link's (name, direction, type, unit, min, max, init
     inputs   {"variable", "factor", "offset"}                  the variable is value * factor + offset
              {"variable", "stepper": {"angle", "speed", "acceleration"}}   the driver of a stepper: it gets a target in
                                                                steps and makes them with limited speed and acceleration
+             {"rate": input's name}                            the largest speed of that driver from now on, in steps/s
              {"enable": true}                                  the drives' power, see twin_server.py
     outputs  {"variable", "factor", "offset"}                  value = (variable - offset) / factor
              {"variable", "offset", "counts"}                  an encoder: whole counts, ``counts`` per rad or m
@@ -113,14 +114,14 @@ class StepperDriver:
         self.speed, self.acceleration, self.angle = speed, acceleration, angle
         self.position = self.rate = 0.0
 
-    def advance(self, target, size, power):
-        """The motor's commanded speed in rad/s during the next ``size`` seconds."""
+    def advance(self, target, size, power, limit=math.inf):
+        """The motor's commanded speed in rad/s during the next ``size`` seconds. ``limit``: a lower largest speed."""
         if not power:                                        # no power: no steps are counted
             self.rate = 0.0
             return 0.0
         left, a = target - self.position, self.acceleration
         # the speed from which it can still stop in the way that is left, one step of the computer later
-        most = min(self.speed, a * (math.sqrt(size * size + 2 * abs(left) / a) - size))
+        most = min(self.speed, limit, a * (math.sqrt(size * size + 2 * abs(left) / a) - size))
         wanted = math.copysign(most, left)
         self.rate += max(-a * size, min(a * size, wanted - self.rate))
         if abs(left) <= max(abs(self.rate) * size, 1e-9) and abs(self.rate) <= 2 * a * size:
@@ -200,7 +201,7 @@ class Machine:
             raise
 
     def _prepare(self, folder):
-        self._drivers, self._writers, variables, wanted = {}, [], [], {}
+        self._drivers, self._rates, self._writers, variables, wanted = {}, {}, [], [], {}
         for s in self.signals:
             bind = s["bind"]
             if s["direction"] == "in" and "variable" in bind:
@@ -209,6 +210,8 @@ class Machine:
                     p = bind["stepper"]
                     self._drivers[s["name"]] = StepperDriver(p["speed"], p["acceleration"], p["angle"])
                 self._writers.append((s["name"], bind))
+            elif s["direction"] == "in" and "rate" in bind:
+                self._rates[bind["rate"]] = s["name"]
             elif s["direction"] == "out" and "variable" in bind:
                 wanted[bind["variable"]] = None
         self._powered = bool(self.document.get("drives"))
@@ -237,7 +240,8 @@ class Machine:
         values = []
         for name, bind in self._writers:
             if "stepper" in bind:
-                values.append(self._drivers[name].advance(float(inputs[name]), size, power))
+                limit = float(inputs[self._rates[name]]) if name in self._rates else math.inf    # older files have none
+                values.append(self._drivers[name].advance(float(inputs[name]), size, power, limit))
             else:
                 values.append(float(inputs[name]) * bind["factor"] + bind["offset"])
         self.power = bool(power)
