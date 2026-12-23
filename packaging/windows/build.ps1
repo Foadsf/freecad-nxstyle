@@ -85,6 +85,11 @@ $Machine = python -c "import struct,sys; d=open(sys.argv[1],'rb').read(); o=stru
 $WantMachine = if ($Arch -eq "arm64") { "0xaa64" } else { "0x8664" }
 if ($Machine.Trim() -ne $WantMachine) { throw "launcher machine type $Machine is not $Arch ($WantMachine); run from the matching developer prompt" }
 $Exe = Join-Path $Out "$Name.exe"
+# the payload carries files only, and sfx_pack refuses a folder it would lose: FreeCAD's archive has empty ones
+# (numpy/random/lib), left out here by name. Deepest first, so a folder holding only empty folders goes too.
+Get-ChildItem -LiteralPath $Payload -Recurse -Directory -Force | Sort-Object { $_.FullName.Length } -Descending |
+    Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force | Select-Object -First 1) } |
+    ForEach-Object { Write-Host "empty folder left out of the payload: $($_.FullName)"; Remove-Item -LiteralPath $_.FullName }
 Invoke-Native "pack" { python "$PSScriptRoot/sfx_pack.py" (Join-Path $Work "launcher/NX-Style.exe") $Payload $Exe --key $Version }
 Invoke-Native "payload check" { python "$PSScriptRoot/sfx_pack.py" $Exe --verify }
 Get-Item $Exe | Format-Table Name, Length
