@@ -491,9 +491,10 @@ static int next_file(unpacker *u)
                 unsafe = 1;
         for (wchar_t *part = rel; !unsafe;) {
             wchar_t *slash = wcschr(part, L'\\');
-            size_t len = slash ? (size_t)(slash - part) : wcslen(part);
-            if (len == 0 || (len == 1 && part[0] == L'.') || (len == 2 && part[0] == L'.' && part[1] == L'.') ||
-                part[len - 1] == L'.' || part[len - 1] == L' ' || reserved_component(part, len))
+            size_t part_len = slash ? (size_t)(slash - part) : wcslen(part);
+            if (part_len == 0 || (part_len == 1 && part[0] == L'.') ||
+                (part_len == 2 && part[0] == L'.' && part[1] == L'.') || part[part_len - 1] == L'.' ||
+                part[part_len - 1] == L' ' || reserved_component(part, part_len))
                 unsafe = 1;
             if (!slash)
                 break;
