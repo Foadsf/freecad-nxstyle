@@ -36,6 +36,10 @@ class DimensionParams(unittest.TestCase):
             self.assertEqual(suffix, params.get("suffix", ""))
             self.assertEqual(reference, params.get("presentation") == "reference")
         self.assertIsNone(core.parse_format_spec("not a spec"))
+        for suffix in (" (TYP)", "(2x)", " (REF) "):
+            params = {"suffix": suffix}
+            self.assertEqual(core.parse_format_spec(core.format_spec(params)), ("", 2, suffix, False))
+        self.assertEqual(core.parse_format_spec(core.format_spec({"prefix": "(A) "})), ("(A) ", 2, "", False))
 
     def test_tolerance_host_values(self):
         self.assertEqual(core.tolerance_host_values({"tolerance_type": "none"}),
@@ -224,6 +228,15 @@ class AuxiliaryAndRevolved(unittest.TestCase):
         self.assertEqual(xdirection, (1.0, 0.0, 0.0))
         self.assertEqual(direction, (0.0, 0.0, 1.0))      # top view direction
 
+    def test_auxiliary_looks_from_the_edge_side_whatever_its_vertex_order(self):
+        for offset, x in (((10, 0), 1), ((-10, 0), -1)):
+            slope = (-x * 2, 3)                       # rising towards the middle
+            got = [core.auxiliary_direction(*self.FRONT, d, offset) for d in (slope, (-slope[0], -slope[1]))]
+            self.assertEqual(got[0], got[1], "the vertex order must not matter")
+            direction, _xdirection = got[0]
+            self.assertGreater(direction[0] * x, 0.5, (offset, direction))
+            self.assertGreater(direction[2], 0.3, (offset, direction))
+
     def test_auxiliary_degenerate_edge_refused(self):
         self.assertIsNone(core.auxiliary_direction(*self.FRONT, (0, 0)))
 
@@ -257,6 +270,14 @@ class HoleCallouts(unittest.TestCase):
                                          "depth_type": "dimension", "form": "counterbore",
                                          "cut_diameter": 10.0, "cut_depth": 5.0})
         self.assertEqual(lines, ["Ø6.00 ↧12.00", "⌴ Ø10.00 ↧5.00"])
+
+    def test_screw_standard_cuts_are_stated(self):
+        base = {"diameter": 6.6, "depth": 12.0, "depth_type": "dimension", "form": "standard",
+                "cut_diameter": 11.0, "cut_depth": 6.4, "countersink_angle": 90.0}
+        self.assertEqual(core.hole_callout_lines(dict(base, cut_type="ISO 4762"))[1], "⌴ Ø11.00 ↧6.40")
+        self.assertEqual(core.hole_callout_lines(dict(base, cut_type="ISO 10642"))[1], "⌵ Ø11.00 x 90°")
+        self.assertEqual(core.hole_callout_lines(dict(base, cut_type="Own cut"))[1],
+                         "Own cut Ø11.00 ↧6.40")
 
     def test_countersink_second_line(self):
         lines = core.hole_callout_lines({"diameter": 6.0, "depth": 12.0,

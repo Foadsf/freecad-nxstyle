@@ -649,8 +649,9 @@ class ConstraintDialog(_Dialog):
                  "normal Aligns; the host joint removes the normal separation "
                  "only, so add Parallel to remove the tilts.",
         "fit": "Pick the pin's cylindrical face and the hole's cylindrical "
-               "face. Fit centres the axes (Align Axes); with seat faces it "
-               "also seats them, leaving spin only.",
+               "face. Fit centres the axes (Align Axes); with Seat faces it "
+               "also seats them, leaving spin only: add one flat face of each "
+               "part to the selection.",
         "center": "Pick the component face to centre, then the two parallel "
                   "boundary faces. Center is a Distance joint at the centred "
                   "offset; re-run it if a boundary moves.",
@@ -896,9 +897,10 @@ class _ConstraintCommand(_Command):
             (c1, s1, _), (c2, s2, _) = picks[:2]
             seat1 = seat2 = None
             if dialog.seat.isChecked():
-                # seat faces: the planar end faces of each component
-                seat1 = _planar_end(c1)
-                seat2 = _planar_end(c2)
+                seat1, seat2, problem = host.seat_faces(c1, s1, c2, s2, [p[:2] for p in picks[2:]])
+                if problem:
+                    show_information(problem)
+                    return
             _joints, notes = host.apply_fit(doc, asm, c1, s1, c2, s2, seat1, seat2)
         else:
             (comp, sub, _), (b1, bs1, _), (b2, bs2, _) = picks[:3]
@@ -906,16 +908,6 @@ class _ConstraintCommand(_Command):
         if notes:
             show_information("\n".join(notes))
         _refresh_navigator()
-
-
-def _planar_end(comp):
-    shape = getattr(comp, "Shape", None)
-    if shape is None:
-        return None
-    for i, face in enumerate(shape.Faces):
-        if face.Surface.__class__.__name__ == "Plane":
-            return f"Face{i + 1}"
-    return None
 
 
 def _refresh_navigator():
@@ -1026,7 +1018,10 @@ class ExplodedViewCommand(_Command):
             shapes = [c.Shape for c in host.components(asm)
                       if getattr(c, "Shape", None) is not None
                       and not c.Shape.isNull()]
-            centre = shapes[0].BoundBox.Center if shapes else None
+            whole = shapes[0].BoundBox if shapes else None
+            for shape in shapes[1:]:
+                whole = whole.united(shape.BoundBox)
+            centre = whole.Center if shapes else None
             for comp in comps:
                 delta = comp.Shape.BoundBox.Center - centre
                 if delta.Length < 1e-6:

@@ -77,7 +77,7 @@ class Validation(unittest.TestCase):
     def test_angles_bounded(self):
         self.assertTrue(hc.validate({"tip_angle": 180}))
         self.assertTrue(hc.validate({"form": "countersink", "countersink_angle": 0}))
-        self.assertTrue(hc.validate({"form": "tapered", "tapered_angle": 45}))
+        self.assertTrue(hc.validate({"form": "tapered", "tapered_angle": 90}))
         self.assertEqual(hc.validate({"form": "tapered", "tapered_angle": 2}), [])
 
     def test_threaded_needs_a_size(self):

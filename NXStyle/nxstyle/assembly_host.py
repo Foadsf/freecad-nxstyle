@@ -541,22 +541,63 @@ def apply_center(doc, asm, comp, comp_sub, bound1, bound1_sub, bound2, bound2_su
     face = face_descriptor(comp, comp_sub)
     b1 = face_descriptor(bound1, bound1_sub)
     b2 = face_descriptor(bound2, bound2_sub)
+    thickness = None
     if face["kind"] == "plane":
-        axis = App.Vector(*face["normal"])
-        bb = comp.Shape.BoundBox
-        corners = [App.Vector(x, y, z) for x in (bb.XMin, bb.XMax)
-                   for y in (bb.YMin, bb.YMax) for z in (bb.ZMin, bb.ZMax)]
-        projections = [c.dot(axis) for c in corners]
-        thickness = max(projections) - min(projections)
-    else:
-        thickness = None
+        low, high = _extent(comp, face["normal"])
+        thickness = high - low
     plan = core.infer_center(face, b1, b2, thickness)
     if not plan["ok"]:
         return None, [plan["reason"]]
     joint, problems = create_joint(
         doc, asm, "Distance", _ref(bound1, bound1_sub), _ref(comp, comp_sub),
         label=f"Center {comp.Label}", distance=plan["distance"])
-    return joint, problems or [plan["note"]]
+    if joint is None:
+        return None, problems
+    # the solver may settle on the other side of a plane, or not move: keep only a part that is centred
+    axis = App.Vector(*b1["normal"])
+    low, high = _extent(comp, b1["normal"])
+    middle = (App.Vector(*b1["center"]).dot(axis) + App.Vector(*b2["center"]).dot(axis)) / 2
+    if abs((low + high) / 2 - middle) > 1e-4:
+        delete_joint(doc, joint)
+        return None, [f"{comp.Label} did not settle midway between the faces; no constraint was made"]
+    return joint, [plan["note"]]
+
+
+def _extent(comp, normal):
+    """(lowest, highest) position of comp's bounding box along normal."""
+    axis = App.Vector(*normal)
+    axis.normalize()
+    bb = comp.Shape.BoundBox
+    at = [App.Vector(x, y, z).dot(axis) for x in (bb.XMin, bb.XMax)
+          for y in (bb.YMin, bb.YMax) for z in (bb.ZMin, bb.ZMax)]
+    return min(at), max(at)
+
+
+def seat_faces(comp1, sub1, comp2, sub2, picked=()):
+    """The two faces Fit seats against each other, as (seat1, seat2, problem). picked: [(component, sub)]
+    faces the user added after the two cylinders. Without them, each part must have just one flat face across
+    its axis: with two or more (a plate, a pin) either end could be meant, so none is guessed."""
+    found = []
+    for comp, cylinder in ((comp1, sub1), (comp2, sub2)):
+        axis = face_descriptor(comp, cylinder).get("axis")
+        if axis is None:
+            return None, None, "Fit needs two cylindrical faces (a pin and its hole)"
+
+        def across(sub, comp=comp, axis=axis):
+            face = face_descriptor(comp, sub)
+            angle = core.angle_between(face["normal"], axis) if face["kind"] == "plane" else 90.0
+            return min(angle, 180 - angle) < 1.0
+
+        if picked:
+            mine = [sub for owner, sub in picked if owner is comp and sub.startswith("Face") and across(sub)]
+        else:
+            mine = [f"Face{i + 1}" for i in range(len(comp.Shape.Faces)) if across(f"Face{i + 1}")]
+        if len(mine) != 1:
+            return None, None, (f"Fit cannot tell which face of {comp.Label} to seat on: select the two "
+                                "cylinders first, then one flat seat face on each part, across its axis "
+                                "(or clear Seat faces)")
+        found.append(mine[0])
+    return found[0], found[1], ""
 
 
 # ------------------------------------------------------------------ pattern
