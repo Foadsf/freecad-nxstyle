@@ -182,6 +182,7 @@ class Shell(QtCore.QObject):
             self.setup_errors.append(traceback.format_exc())
         self._track_commands()
         self._reclaim_keys()
+        self._watch_new_routes()
         self.watch = QtCore.QTimer(self)
         self.watch.timeout.connect(self._tick)
         self.watch.start(300)
@@ -817,6 +818,21 @@ class Shell(QtCore.QObject):
         self._expected_new = [d for d in getattr(self, "_expected_new", []) if d > time.monotonic()]
         self._expected_new.append(time.monotonic() + 10.0)
 
+    def _watch_new_routes(self):
+        """Register the documents the user asks for (see _expect_new_document): the Std_New action is the
+        File menu, the ribbon, Quick Access and Ctrl+N; the Start page's tiles run the command without its
+        action and are connected as they appear. A script's App.newDocument or runCommand goes through
+        neither."""
+        try:
+            sources = [(a, a.triggered) for a in Gui.Command.get("Std_New").getAction()]
+            sources += [(b, b.clicked) for b in self.mw.findChildren(QtWidgets.QAbstractButton, "newFileButton")]
+        except Exception:
+            return
+        for source, signal in sources:
+            if not source.property("nx_new_watched"):
+                source.setProperty("nx_new_watched", True)
+                signal.connect(lambda *_: self._expect_new_document())
+
     def _new_part_template(self):
         """NX's Model template starts with a datum coordinate system; give a new
         empty document a Body ready to sketch on. In the Assemblies application
@@ -916,6 +932,7 @@ class Shell(QtCore.QObject):
 
     def _tick(self):
         self._feature_flow()
+        self._watch_new_routes()
         self._new_part_template()
         self._rebuild_opened()
         sketch = navigation.in_sketch_edit()

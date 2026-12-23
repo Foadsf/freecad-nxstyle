@@ -541,6 +541,7 @@ class BundleTests(unittest.TestCase):
             dest = Path(tmp) / "stage"
             dest.mkdir()
             (dest / "stale.txt").write_text("stale")
+            (dest / bundle.STAGE_MARKER).write_text("0.0.1")     # left by an earlier stage
             with mock.patch.object(bundle, "ROOT", root), contextlib.redirect_stdout(io.StringIO()):
                 bundle.stage(dest)
             self.assertFalse((dest / "stale.txt").exists())
@@ -775,6 +776,62 @@ class ShellAndWorkflowGuardTests(unittest.TestCase):
                 out = subprocess.run([str(apprun), arg], capture_output=True, text=True,
                                      env=env, timeout=30)
                 self.assertIn(want, out.stdout, (arg, out.stdout, out.stderr))
+
+
+class StageDestination(unittest.TestCase):
+    """bundle.py stage deletes its destination first, so it must be one that is safe to delete. Everything
+    here is in a temporary folder, with the repository root and the home folder patched into it."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("nx_bundle_stage", ROOT / "packaging" / "bundle.py")
+        self.bundle = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.bundle)
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.repo = self.tmp / "work" / "repo"
+        self.home = self.tmp / "home"
+        for rel in ("vendor/addon/a.py", "NXStyle/b.py", "tests/c.py", "packaging/d.py"):
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text("source")
+        (self.home / "documents").mkdir(parents=True)
+        (self.home / "documents" / "letter.txt").write_text("mine")
+        for args in (["init", "-q"], ["add", "-A"]):
+            subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True)
+        for patcher in (mock.patch.object(self.bundle, "ROOT", self.repo),
+                        mock.patch.object(self.bundle, "tracked_files", lambda: ["NXStyle/b.py", "vendor/addon/a.py"]),
+                        mock.patch.object(self.bundle, "version", lambda: "1.2.3"),
+                        mock.patch.object(self.bundle.Path, "home", classmethod(lambda cls: self.home))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def refused(self, dest, keeps):
+        with self.assertRaises(SystemExit, msg=str(dest)):
+            self.bundle.stage(Path(dest))
+        for path in keeps:
+            self.assertTrue(path.is_file(), f"stage {dest} deleted {path}")
+
+    def test_a_folder_holding_the_repository_or_home_is_refused(self):
+        sources = [self.repo / "NXStyle" / "b.py", self.home / "documents" / "letter.txt"]
+        for dest in (self.tmp, self.tmp / "work", self.home):
+            self.refused(dest, sources)
+
+    def test_a_folder_of_sources_is_refused(self):
+        for name in ("packaging", "tests", "NXStyle", "vendor"):
+            self.refused(self.repo / name, [self.repo / "tests" / "c.py", self.repo / "packaging" / "d.py",
+                                            self.repo / "NXStyle" / "b.py"])
+
+    def test_someone_elses_folder_is_refused(self):
+        self.refused(self.home / "documents", [self.home / "documents" / "letter.txt"])
+
+    def test_new_empty_and_earlier_staged_folders_are_used(self):
+        for dest in (self.tmp / "out", self.home / "out", self.repo / "build" / "stage"):
+            self.assertEqual(self.bundle.stage(dest), 2)
+            (dest / "stale.py").write_text("old")
+            self.assertEqual(self.bundle.stage(dest), 2)
+            self.assertFalse((dest / "stale.py").exists())
+        (self.tmp / "empty").mkdir()
+        self.assertEqual(self.bundle.stage(self.tmp / "empty"), 2)
 
 
 if __name__ == "__main__":
