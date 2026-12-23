@@ -253,6 +253,17 @@ def is_line(sketch, sub):
 
 # --------------------------------------------------------------------------
 # Adapters: Extrude (Pad, Pocket) and Revolve (Revolution, Groove)
+def _writable(feature, prop):
+    """Midplane is deprecated where a feature has SideType, and writing it there, even False, puts the
+    feature back to one side (measured in FreeCAD 1.1.4)."""
+    return prop in feature.PropertiesList and not (prop == "Midplane" and "SideType" in feature.PropertiesList)
+
+
+def _cuts(type_id):
+    """A Pocket or Groove: its default direction is against the section's normal."""
+    return type_id.split("::")[-1] in ("Pocket", "Groove")
+
+
 # --------------------------------------------------------------------------
 class SectionAdapter:
     """What Extrude and Revolve share: a section, the Boolean, a feature in the sketch's Body or a new one."""
@@ -342,7 +353,7 @@ class SectionAdapter:
         feature.Profile = (profile, list(s.edges) if profile is s.sketch and s.edges else [""])
         self.setup(s, feature, body, profile)
         for k, v in s.carried.items():
-            if k not in feature.PropertiesList:
+            if not _writable(feature, k):
                 continue
             if k in ("Type", "SideType") and v not in (feature.getEnumerationsOfProperty(k) or ()):
                 continue
@@ -448,7 +459,7 @@ class ExtrudeAdapter(SectionAdapter):
         if profile is not s.sketch:
             # a binder's face may point either way (measured: opposite to the sketch normal on XZ); NX
             # extrudes along the section's normal, so say so as the Pad's custom direction
-            normal = s.sketch.getGlobalPlacement().Rotation.multVec(App.Vector(0, 0, 1))
+            normal = s.sketch.getGlobalPlacement().Rotation.multVec(App.Vector(0, 0, -1 if _cuts(feature.TypeId) else 1))
             feature.UseCustomVector = True
             feature.Direction = body.getGlobalPlacement().Rotation.inverted().multVec(normal)
         if s.extrude_set:
@@ -465,7 +476,7 @@ class ExtrudeAdapter(SectionAdapter):
                 except Exception:
                     pass
         for k in ("Length", "Length2", "Midplane", "Reversed"):
-            if k in feature.PropertiesList:
+            if _writable(feature, k):
                 try:
                     setattr(feature, k, lim[k])
                 except Exception:
@@ -1915,11 +1926,13 @@ class Controller:
             new = body.newObject(plan["feature"], plan["feature"].split("::")[-1])
             new.Label = old.Label
             for prop in plan["copy"]:
-                if prop in old.PropertiesList and prop in new.PropertiesList:
+                if prop in old.PropertiesList and _writable(new, prop):
                     try:
                         setattr(new, prop, getattr(old, prop))
                     except Exception:
                         pass
+            if getattr(new, "UseCustomVector", False) and _cuts(new.TypeId) != _cuts(old.TypeId):
+                new.Direction = -new.Direction          # the binder's direction, as the default ones differ
             for o in following:
                 o.BaseFeature = new
             body.Group = [new if o is old else o for o in group]

@@ -277,13 +277,26 @@ def _vec(x, y, z):
         return (x, y, z)
 
 
+def _shape_frame(obj):
+    """The placement taking obj.Shape's coordinates to the document's: that of what holds obj (a feature's
+    Body, a moved Part). None when there is nothing to apply."""
+    try:
+        frame = obj.getGlobalPlacement().multiply(obj.Placement.inverse())
+        return None if frame.isIdentity() else frame
+    except Exception:
+        return None
+
+
 def plane_of_pick(pick):
-    """(normal, base) host vectors for a face/datum-plane/sketch pick, or None."""
+    """(normal, base) host vectors in the document's coordinates for a face/datum-plane/sketch pick, or None."""
     leaf, element = pick.leaf, pick.element
     try:
         if element.startswith("Face"):
             surface = leaf.Shape.getElement(element).Surface
             axis, pos = surface.Axis, surface.Position
+            frame = _shape_frame(leaf)
+            if frame is not None:
+                axis, pos = frame.Rotation.multVec(axis), frame.multVec(pos)
             return _vec(axis.x, axis.y, axis.z), _vec(pos.x, pos.y, pos.z)
         placement = leaf.getGlobalPlacement() if hasattr(leaf, "getGlobalPlacement") \
             else leaf.Placement
@@ -413,6 +426,13 @@ class MirrorPanel(_TypeSwitchPanel):
                 raise ValueError(f"cannot read a plane from {picks['plane'][0].label}: "
                                  "pick a planar face or datum plane")
             normal, base = got
+            # Part::Mirroring mirrors the source's shape as it stands in its own coordinates: give it the
+            # plane there, and put the copy where the source is
+            frame = _shape_frame(picks["originals"][0].leaf)
+            if frame is not None:
+                back = frame.inverse()
+                normal, base = back.Rotation.multVec(normal), back.multVec(base)
+                feature.Placement = frame
         else:
             normal = _vec(*params["normal"])
             base = _vec(*params["base"])
