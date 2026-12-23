@@ -25,17 +25,10 @@ from nxstyle.qt import QtWidgets
 V, R, P = App.Vector, App.Rotation, App.Placement
 failures, said = [], []
 motion_ui.tell = said.append
-OUT = os.environ.get("NXSTYLE_OUT") or tempfile.mkdtemp()
-RESULTS = os.path.join(OUT, "results.txt")
-if os.path.exists(RESULTS):
-    os.remove(RESULTS)
 
 
 def check(ok, what, detail=""):
-    line = ("PASS " if ok else "FAIL ") + what + (f": {detail}" if detail != "" else "")
-    print(line, flush=True)
-    with open(RESULTS, "a", encoding="utf-8") as f:
-        f.write(line + "\n")
+    print(("PASS " if ok else "FAIL ") + what + (f": {detail}" if detail != "" else ""), flush=True)
     if not ok:
         failures.append(what)
 
@@ -312,21 +305,13 @@ def clearance_dialog():
     check(same(asm, before) and not Gui.Control.activeDialog(), "after Graph, closing the clearance dialog puts them back")
 
 
-def main():
-    for step in (another_command_meanwhile, moved_after_solve, edited_model, saved_and_opened_again, solution_deleted,
-                 document_closed, edit_after_leaving, robot_position,
-                 clearance_dialog):
-        try:
-            step()
-        except Exception:
-            check(False, step.__name__, traceback.format_exc().strip().splitlines()[-1])
-        close()
-    print(f"{len(failures)} failed", flush=True)
-
-
-try:
-    main()
-except Exception:                      # freecadcmd exits 0 on an uncaught exception: count it as a failure
-    check(False, "the test ran to its end", traceback.format_exc())
-sys.stdout.flush()
-os._exit(1 if failures else 0)
+for step in (another_command_meanwhile, moved_after_solve, edited_model, saved_and_opened_again, solution_deleted,
+             document_closed, edit_after_leaving, robot_position,
+             clearance_dialog):
+    try:
+        step()
+    except Exception:
+        check(False, step.__name__, traceback.format_exc().strip().splitlines()[-1])
+    close()
+print(f"{len(failures)} failed", flush=True)
+sys.exit(1 if failures else 0)
