@@ -42,16 +42,17 @@ class ClearanceSet:
 
     def setup(self, obj):
         g = "Clearance Set"
-        _prop(obj, "App::PropertyLinkList", "Objects", g, "Objects to analyse (empty: every solid in the document)")
-        _prop(obj, "App::PropertyLinkList", "SecondObjects", g,
-              "With objects here, Objects are checked against these only (two collections)")
+        from . import claims
+        claims._link_prop(obj, "App::PropertyLinkListGlobal", "Objects", g,
+                          "Objects to analyse (empty: every solid in the document)")
+        claims._link_prop(obj, "App::PropertyLinkListGlobal", "SecondObjects", g,
+                          "With objects here, Objects are checked against these only (two collections)")
         _prop(obj, "App::PropertyLength", "ClearanceZone", g, "Default clearance zone: closer pairs are soft "
               "interferences", 0.0)
         _prop(obj, "App::PropertyStringList", "PairRules", g,
               "One per line: 'A|B=exclude' leaves a pair out, 'A|B=0.5' gives it its own zone (object names, or labels "
               "that only one object has)")
         _prop(obj, "App::PropertyBool", "IgnoreTouching", g, "Do not report touching pairs (mating faces)", False)
-        from . import claims
         _prop(obj, "App::PropertyEnumeration", "Level", g, "Which parts are paired. " + claims.LEVEL_DOC)
         if not obj.Level:
             obj.Level = claims.LEVELS
@@ -124,9 +125,9 @@ def create(doc=None, objects=(), second=(), zone=0.0, label="Clearance Set", lev
 
 
 # ------------------------------------------------------------------ geometry
-def solid_of(o):
+def solid_of(o, current=True):
     from . import claims
-    s = claims.global_shape(o)
+    s = claims.global_shape(o, current)
     return s if not s.isNull() and s.Solids else None
 
 
@@ -545,8 +546,9 @@ class ClearanceAnalysis:
 
 
 def solid_of_safe(o):
+    """Whether o has a solid (asked again and again while it is selected, so without measuring it anew)."""
     try:
-        return solid_of(o) is not None
+        return solid_of(o, current=False) is not None
     except Exception:
         return False
 
@@ -567,10 +569,11 @@ class SimpleInterference:
     def Activated(self):
         from .commands import show_information
         a, b = [o for o in Gui.Selection.getSelection() if solid_of_safe(o)][:2]
-        res = analyse_pair(a, b, solid_of(a), solid_of(b), 0.0)
+        sa, sb = solid_of(a), solid_of(b)
+        res = analyse_pair(a, b, sa, sb, 0.0)
         doc = a.Document
         if res is None:
-            text = f"{a.Label} and {b.Label}: no interference (distance {solid_of(a).distToShape(solid_of(b))[0]:.3f} mm)"
+            text = f"{a.Label} and {b.Label}: no interference (distance {sa.distToShape(sb)[0]:.3f} mm)"
         else:
             r, common = res
             text = (f"{a.Label} and {b.Label}: {r['kind']} interference" +
