@@ -393,7 +393,10 @@ def test_solve():
     except jmodelica.JModelicaError:
         installed = None
     if installed is None:
-        print("SKIP JModelica is not installed", flush=True)
+        if os.environ.get("NXSTYLE_REQUIRE_JMODELICA") == "1":
+            check(False, "JModelica is installed, as NXSTYLE_REQUIRE_JMODELICA asks")
+        else:
+            print("SKIP JModelica is not installed", flush=True)
         return
     asm, _links, joints = ex.fourbar(App.newDocument("Limited"))
     for j in joints.values():
