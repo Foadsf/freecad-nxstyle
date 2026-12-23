@@ -17,8 +17,8 @@ import time
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, motion_ui, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
-               selection_filter, shortcuts, theme)
+from . import (commands, config, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core, prefs,
+               ribbon_layout, selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,
@@ -370,8 +370,10 @@ class Shell(QtCore.QObject):
             pages.append((t["name"], groups))
         # once for the application, the Sketch tab included: the workbench is activated again, so not in sketch edit
         sketch = spec_groups(config.load_json("ribbons", "sketch.json")["tabs"][0])
-        provide_actions([c for _name, groups in pages + [("Sketch", sketch)] for c in spec_commands(groups, known)],
-                        self.reactivate_workbench)
+        # the icon catalogue too: a mapped legacy command no ribbon resolves to (Sketcher_ConstrainCoincident,
+        # superseded by the Unified command) still needs its action for the NX artwork to bind to
+        provide_actions([c for _name, groups in pages + [("Sketch", sketch)] for c in spec_commands(groups, known)]
+                        + list(icon_theme.catalogue()), self.reactivate_workbench)
         for name, groups in pages:
             r.add_tab(name, groups, known=known)
         if not r.select(app.get("first_tab", "")):
