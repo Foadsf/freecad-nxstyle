@@ -5,6 +5,7 @@ Ordinary assemblies with a Solution, motors and sensors in it, made like motion_
 import math
 
 import FreeCAD as App
+import Part
 
 from . import motion_doc
 from . import motion_examples as ex
@@ -16,8 +17,28 @@ def element(sim, kind, label, **values):
     return motion_doc.create_element(sim, kind, label, **values)
 
 
+def motor(asm, carrier, at, parts):
+    """The body of a gear motor behind the part ``carrier``, fixed to it, its shaft through the pivot ``at`` (a place on
+    the front of the parts' plane y = 0, which the axis of rotation crosses). It only shows where the motor sits: what it
+    does comes from the DC Motor element of the joint."""
+    doc, up = asm.Document, R(V(1, 0, 0), 90)
+    solid = Part.makeCylinder(22, 24, V(0, 0, -24)).fuse([                 # gearbox, motor, end cap, shaft
+        Part.makeCylinder(17, 48, V(0, 0, -72)), Part.makeCylinder(7, 5, V(0, 0, -77)), Part.makeCylinder(3.9, 20)])
+    body = doc.addObject("Part::Feature", "MotorBody")
+    body.Shape = solid
+    body.ShapeMaterial = ex.material(ex.STEEL)
+    parts.addObject(body)
+    link = ex._link(asm, body, "GearMotor", P(V(*at), up))
+    body.Visibility = False
+    doc.recompute()
+    ex.joint(asm, "Mount", "Fixed", (carrier, carrier.Placement.inverse().multiply(link.Placement)), (link, P()))
+    ex._paint(body, (0.90, 0.70, 0.15))
+    return link
+
+
 def axis(doc=None, length=150.0, height=200.0):
-    """An arm with a weight on a horizontal axis: a DC motor with a gear lifts it. The arm's length is in the spreadsheet
+    """An arm on a horizontal axis with a weight at its end. A DC motor with a gear, behind the post, turns the arm and
+    has to lift the weight. The arm's length is in the spreadsheet
     "Sizes". The joint reads 0 with the arm level and counts upwards. Returns (assembly, parts by name, Solution)."""
     doc = doc or App.newDocument("Axis")
     sheet = doc.addObject("Spreadsheet::Sheet", "Sizes")
@@ -29,7 +50,7 @@ def axis(doc=None, length=150.0, height=200.0):
     parts = doc.addObject("App::DocumentObjectGroup", "Parts")
     bodies = {"Post": ex.bar(doc, "PostBar", "Sizes.post", height, width=40.0), "Arm": ex.bar(doc, "ArmBar", "Sizes.arm", length)}
     weight = doc.addObject("Part::Cylinder", "WeightCylinder")
-    weight.Radius, weight.Height = 20, 30
+    weight.Radius, weight.Height = 30, 40 / 3               # a flat disc, like a weight and not like a motor
     bodies["Weight"] = weight
     steel = ex.material(ex.STEEL)
     for body in bodies.values():
@@ -56,8 +77,9 @@ def axis(doc=None, length=150.0, height=200.0):
     ex.joint(asm, "Clamp", "Fixed", (links["Arm"], frame("Arm", end)), (links["Weight"], frame("Weight", end)))
     doc.recompute()
     asm.solve()
-    for name, colour in (("Post", (0.45, 0.48, 0.52)), ("Arm", (0.25, 0.50, 0.65)), ("Weight", (0.80, 0.35, 0.20))):
+    for name, colour in (("Post", (0.45, 0.48, 0.52)), ("Arm", (0.25, 0.50, 0.65)), ("Weight", (0.20, 0.20, 0.22))):
         ex._paint(bodies[name], colour)
+    motor(asm, links["Post"], (0, 0, height), parts)
     sim = motion_doc.create_simulation(asm, 1.0, 200)
     element(sim, "DCMotor", "Motor", Joint=j, Supply=24.0, TorqueConstant=0.045, Resistance=4.0, Inductance=1.5,
             RotorInertia=60.0, Viscous=2e-6, Ratio=50.0, Efficiency=80.0, WithoutPower="Holding Brake", BrakeTorque=0.05,
@@ -72,7 +94,8 @@ def crank(doc=None):
     """The four-bar linkage of motion_examples with a DC motor on its crank and a limit switch on its rocker. Returns
     (assembly, joints by name, Solution)."""
     doc = doc or App.newDocument("Crank")
-    asm, _links, joints = ex.fourbar(doc)
+    asm, links, joints = ex.fourbar(doc)
+    motor(asm, links["Base"], (0, 0, 0), doc.getObject("Parts"))
     sim = motion_doc.create_simulation(asm, 2.0, 400)
     element(sim, "DCMotor", "Motor", Joint=joints["A"], Supply=12.0, TorqueConstant=0.02, Resistance=3.0, Inductance=1.0,
             RotorInertia=20.0, Viscous=1e-6, Ratio=60.0, Efficiency=75.0, WithoutPower="Short Circuit", Formula="6")

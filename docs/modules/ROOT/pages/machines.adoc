@@ -28,6 +28,8 @@ All of them are used by *Solve*, too: there the command is the formula in the di
 | *Servo* | position (° or mm) | A motor with its own controller: position, then speed with a proportional and an integral part, limited speed and torque.
 |===
 
+A motor is a set of numbers on a joint, not a part. The examples show a gear motor's body behind the joint so that you see where it acts; it is an ordinary fixed part. Give yours a body too if its weight is carried along, as in a robot arm.
+
 *Gear ratio* is turns of the motor per turn of the joint; on a sliding joint it is turns per turn of the spindle, whose travel you give as well. A negative ratio turns the other way round.
 
 Without power a motor coasts, brakes with its short-circuited winding (it slows down, but holds nothing), or is held by a brake that slips above its torque.
