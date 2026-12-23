@@ -225,7 +225,7 @@ class Reorder(unittest.TestCase):
         self.assertIs(pad.BaseFeature, boss)
         self.assertEqual([o.Name for o in body.Group],
                          ["Sketch2", "Boss", "Sketch", "Pad"])
-        self.assertIs(body.Tip, boss)                      # tip object unchanged
+        self.assertIs(body.Tip, pad)                       # the Tip follows the end of the history
 
     def test_apply_reorder_refuses_when_host_cannot_build(self):
         doc, body, pad, boss, _sheet = make_doc()
