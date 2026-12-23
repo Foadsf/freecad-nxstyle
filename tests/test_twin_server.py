@@ -239,6 +239,28 @@ class DrivesPower(Case):
         self.assertTrue(self.until(lambda: not self.ask(viewer)["drives_on"], 1))
         self.assertIn("silent", self.ask(viewer)["fault"])
 
+    def test_a_slow_step_is_not_the_silence_of_the_controller(self):
+        """A simulated board can need longer for a step than the watchdog waits. The controller waits for its answer then
+        and is not silent."""
+        self.switch_on()
+        step, stalls = self.simulation.machine.step, []
+
+        def slow(*args):
+            if stalls:
+                time.sleep(stalls.pop())
+            step(*args)
+        self.simulation.machine.step = slow
+        for _ in range(6):                                   # it depends on who gets the lock first after the step
+            stalls.append(0.6)                               # the watchdog waits 0.3 s
+            end = time.monotonic() + 0.8
+            while time.monotonic() < end:
+                now = self.panel.request({"op": "exchange", "set": {"M.voltage": 10.0}})["values"]
+                time.sleep(0.02)
+            self.assertTrue(now["drives_on"], now["fault"])
+        self.assertFalse(stalls)
+        time.sleep(0.6)                                      # one that is silent is still noticed
+        self.assertFalse(self.client(self.server).request({"op": "exchange"})["values"]["drives_on"])
+
     def test_a_viewer_that_leaves_changes_nothing(self):
         self.switch_on()
         viewer = self.client(self.server)

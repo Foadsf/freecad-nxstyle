@@ -102,7 +102,8 @@ class Simulation:
         self.lock = threading.Condition(threading.RLock())
         self.state, self.reason = "running" if running else "paused", ""
         self.power, self.ready, self.fault = False, set(), ""        # ready: the clients that have switched off
-        self.writers = {}                                    # client -> when it was last heard
+        self.writers = set()                                 # the clients that command something
+        self.last, self.asking = {}, set()                   # client -> its last answer; who waits for one
         self.steps, self.closing = 0, False
         self._begin()
         self._thread = threading.Thread(target=self._run, name="machine", daemon=True)
@@ -157,18 +158,29 @@ class Simulation:
     def leave(self, client):
         with self.lock:
             self.ready.discard(client)
-            if self.writers.pop(client, None) is not None:
+            self.asking.discard(client)
+            self.last.pop(client, None)
+            if client in self.writers:
+                self.writers.discard(client)
                 self._trip("the connection to the controller was lost")
 
+    # Without the lock, which a step holds: a simulated board can need seconds for one, and a client that waits for its
+    # answer meanwhile is not silent. Each is a single operation on a set or a dictionary.
     def heard(self, client):
-        with self.lock:
-            if client in self.writers:
-                self.writers[client] = time.monotonic()
+        self.asking.add(client)
+
+    def answered(self, client):
+        self.last[client] = time.monotonic()
+        self.asking.discard(client)
+
+    def _silent(self, client, now):
+        return client not in self.asking and now - self.last.get(client, now) > self.watchdog
 
     def _guard(self):
         now = time.monotonic()
-        if self.watchdog and any(now - t > self.watchdog for t in self.writers.values()):
-            self.writers = {c: t for c, t in self.writers.items() if now - t <= self.watchdog}
+        silent = {c for c in self.writers if self._silent(c, now)} if self.watchdog else ()
+        if silent:
+            self.writers -= silent
             self._trip(f"the controller was silent for {self.watchdog:g} s")
 
     # ---------------------------------------------------------------- the clock
@@ -234,7 +246,7 @@ class Simulation:
                 if name not in self.shown and name not in self.auxiliary:
                     raise Refused("unknown_signal", f"there is no output {name!r}", signal=name)
             if accepted:
-                self.writers[client] = time.monotonic()
+                self.writers.add(client)
             for name, value in accepted.items():
                 self.values[name] = value
                 if self.wiring and name.startswith(twin_wiring.PREFIX):
@@ -333,7 +345,10 @@ class Server:
                     if not line.strip():
                         continue
                     self.simulation.heard(connection)
-                    reply, greeted, stay = self._answer(connection, line, greeted)
+                    try:
+                        reply, greeted, stay = self._answer(connection, line, greeted)
+                    finally:
+                        self.simulation.answered(connection)
                     connection.sendall((json.dumps(reply, ensure_ascii=False) + "\n").encode("utf-8"))
                     if not stay:
                         return
