@@ -106,6 +106,20 @@ def main():
     check(kind == "point" and snapped == f"Vertex{centre[0]}",
           "circle pick snaps to its centre vertex", (snapped, kind, point))
 
+    # a straight edge picked alone dimensions between its two ends, the view's first vertex (Vertex0) included
+    for index, outline in host.view_edges(top):
+        if not host.is_circle_edge(outline):
+            try:
+                one = host.create_dimension(page, top, {"method": "linear"}, host.resolve_picks(top, [f"Edge{index}"]),
+                                            prefs)
+            except ValueError as e:
+                check(False, f"linear dimension on straight Edge{index}", str(e))
+                continue
+            check(close(host.dimension_value(one), outline.Length), f"linear dimension on straight Edge{index}",
+                  (host.dimension_value(one), outline.Length))
+            doc.removeObject(one.Name)
+    doc.recompute()
+
     left_top = vertex_at(top, -40, 25)
     right_top = vertex_at(top, 40, 25)
     check(left_top and right_top, "plate corner vertices found", (left_top, right_top))
@@ -206,10 +220,10 @@ def main():
 
     # ------------------------------------------------ angular + chamfer
     front = make_view(page, [box], (0, -1, 0), (1, 0, 0), x=90, y=60, name="Front")
-    lines = [f"Edge{i}" for i, e in host.view_edges(front)
-             if not host.is_circle_edge(e)]
+    upright = [abs(e.BoundBox.XLength) < 1e-6 for _i, e in host.view_edges(front)]
+    lines = [f"Edge{upright.index(False)}", f"Edge{upright.index(True)}"]      # one level, one upright
     ang = host.create_dimension(page, front, {"method": "angular"},
-                                host.resolve_picks(front, lines[:2], snap_centres=False),
+                                host.resolve_picks(front, lines, snap_centres=False),
                                 prefs)
     check(close(host.dimension_value(ang), 90.0), "angular dimension measures 90",
           ang.getText())
@@ -259,9 +273,10 @@ def main():
     aux = host.auxiliary_view(wfront, slope, at=(240, 200))
     verts = [point for _i, point in host.view_vertices(aux)]
     width = max(p[0] for p in verts) - min(p[0] for p in verts)
-    check(close(width, math.hypot(30, 30), 1e-4),
-          "auxiliary view shows the inclined face at true length 42.426",
-          (width, verts))
+    lengths = [edge.Length for _i, edge in host.view_edges(aux)]
+    check(any(close(n, math.hypot(30, 30), 1e-4) for n in lengths) and close(width, 90 / math.sqrt(2), 1e-4),
+          "auxiliary view shows the inclined face at true length 42.426, the whole wedge 63.640 wide",
+          (width, lengths))
     direction = tuple(aux.Direction)
     check(close(math.sqrt(sum(a * a for a in direction)), 1.0),
           "auxiliary direction is a unit vector", direction)
