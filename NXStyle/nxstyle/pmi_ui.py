@@ -1705,13 +1705,23 @@ class PlacementSession:
 
     def __init__(self, obj, view=None):
         self.obj = obj
+        self.doc = getattr(obj, "Document", None)
         self.view = view
         self.original = App.Vector(obj.LabelOffset)
         self.dragging = False
         self.done = False
         self._callbacks = []
 
+    def _alive(self):
+        """False once the label is deleted or its document closed (any attribute then raises)."""
+        try:
+            return getattr(self.obj, 'Document', True) is not None
+        except ReferenceError:
+            return False
+
     def press(self, point):
+        if not self._alive():
+            self.cancel()
         if self.done:
             return
         if not self.dragging:
@@ -1720,10 +1730,14 @@ class PlacementSession:
         place_label(self.obj, point)
 
     def move(self, point):
+        if not self._alive():
+            self.cancel()
         if self.dragging and not self.done:
             place_label(self.obj, point)
 
     def release(self, point=None):
+        if not self._alive():
+            self.cancel()
         if self.done:
             return
         if self.dragging:
@@ -1739,9 +1753,11 @@ class PlacementSession:
     def cancel(self):
         if self.done:
             return
-        self.obj.LabelOffset = self.original
-        if self.dragging:
-            self._transaction("abort")
+        alive = self._alive()
+        if alive:
+            self.obj.LabelOffset = self.original
+        if self.dragging:                   # a label deleted mid-drag stays deleted: commit, not abort
+            self._transaction("abort" if alive else "commit")
         self.dragging = False
         self.done = True
         self._uninstall()
@@ -1749,13 +1765,15 @@ class PlacementSession:
             placement["session"] = None
 
     def _transaction(self, step):
-        doc = getattr(self.obj, "Document", None)
-        if doc is None:
+        if self.doc is None:
             return
-        if step == "open":
-            doc.openTransaction("Move PMI Label")
-        else:
-            getattr(doc, step + "Transaction")()
+        try:
+            if step == "open":
+                self.doc.openTransaction("Move PMI Label")
+            else:
+                getattr(self.doc, step + "Transaction")()
+        except ReferenceError:                  # the document was closed
+            pass
 
     # Coin wiring (GUI only)
     def install(self):
@@ -1785,8 +1803,24 @@ class PlacementSession:
         self._callbacks = []
 
     def _point(self, event):
+        """The clicked point in the label's model-view plane, along the camera ray. getPoint alone is a
+        point on the focal plane: right only when the view looks straight at the label's plane."""
+        from . import pmi_views
         pos = event.getPosition()
-        return self.view.getPoint(pos[0], pos[1])
+        point = self.view.getPoint(pos[0], pos[1])
+        if not self._alive():
+            return point
+        if self.view.getCameraType() == "Perspective":
+            eye = App.Vector(*self.view.getCameraNode().position.getValue().getValue())
+            ray = point - eye
+        else:
+            ray = self.view.getViewDirection()
+        hit = pmi_views.ray_to_plane(tuple(point), tuple(ray), tuple(self.obj.Anchor), *view_of(self.obj))
+        if hit is None:
+            from .navigation import status
+            status("The label's plane is seen edge-on; rotate the view to place it where you click")
+            return point
+        return App.Vector(*hit)
 
     def _mouse(self, event):
         from pivy import coin
