@@ -214,7 +214,7 @@ def fingerprint(objs):
             out[o.Name] = None
             continue
         b = s.BoundBox
-        com = s.CenterOfGravity
+        com = s.CenterOfGravity             # a compound (a link, a sub-assembly) has no CenterOfMass
         out[o.Name] = ([round(s.Volume, 4), round(s.Area, 4)]
                        + [round(v, 5) for v in (b.XMin, b.YMin, b.ZMin, b.XMax, b.YMax, b.ZMax)]
                        + [round(v, 5) for v in (com.x, com.y, com.z)]
