@@ -314,6 +314,7 @@
   ],
   "rapid-dimension": [
     "NXStyle_RapidDimension",
+    "NXStyle_DraftingRapidDimension",
     "NXStyle_PMIRapidDimension"
   ],
   "note": [
