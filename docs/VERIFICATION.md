@@ -56,7 +56,7 @@ The `freecad` stage looks for its command in this order:
    because you pointed at a specific one.
 2. `freecadcmd` / `FreeCADCmd` on `PATH`.
 
-Each `tests/fc_*.py` script documents its own invocation in its header
+A script that needs the window says `launch_nx.py --run` in its header and is not part of this stage; run it that way. Each `tests/fc_*.py` script documents its own invocation in its header
 (`NXSTYLE_OUT=folder freecadcmd tests/fc_<name>.py`); the harness mirrors
 that, with a fresh `NXSTYLE_OUT` directory per script (some scripts do not
 create it, and their `results.txt` files must not clobber each other).

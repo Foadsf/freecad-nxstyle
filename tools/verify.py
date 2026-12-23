@@ -151,7 +151,9 @@ def discover_ruff(which=shutil.which, find_spec=None):
 
 
 def fc_scripts(root):
-    return sorted((root / "tests").glob("fc_*.py"))
+    """tests/fc_*.py for freecadcmd. A script whose header runs it with ``launch_nx.py --run`` needs the window."""
+    return sorted(p for p in (root / "tests").glob("fc_*.py")
+                  if "launch_nx.py --run tests/" + p.name not in p.read_text(encoding="utf-8"))
 
 
 def smoke_modules(root):
