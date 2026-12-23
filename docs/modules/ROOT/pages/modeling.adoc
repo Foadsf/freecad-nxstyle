@@ -429,6 +429,7 @@ FreeCAD refuses names that are unit symbols: the newton `N` becomes `N_holes`, f
 . Select the body and click *Render › Material › Assign Material*.
   Pick the material; the choice applies at once, and the dialog closes with *Close*.
 . *Analysis › Measure › Measure Bodies* shows volume, surface area, the material and density, mass and centre of mass in an Information window, in mm³, mm² and kg.
+  A part without a material shows _none assigned_ and no mass: the _Default_ material FreeCAD gives a new part (1 kg/m³) is a placeholder.
 
 FreeCAD's own Measure has no mass; *Measure Bodies* is NX-Style's.
 FreeCAD 1.1 also applies the material's appearance, so a steel body renders nearly black.
