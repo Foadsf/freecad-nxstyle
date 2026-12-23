@@ -67,7 +67,7 @@ def untag(obj, key):
 def view_edges(view):
     """[(index, edge)] for every geometry edge (the References2D indices)."""
     out = []
-    for i in range(1, 100000):
+    for i in range(100000):              # TechDraw counts from 0: Edge0, Vertex0
         try:
             out.append((i, view.getEdgeByIndex(i)))
         except Exception:
@@ -78,7 +78,7 @@ def view_edges(view):
 def view_vertices(view):
     """[(index, (x, y))] geometry vertices in paper coordinates."""
     out = []
-    for i in range(1, 100000):
+    for i in range(100000):
         try:
             p = view.getVertexByIndex(i).Point
         except Exception:
@@ -601,8 +601,9 @@ def create_parts_list(page, rows, view=None, balloon_points=None, prefs=None,
     table_view.Source = sheet
     table_view.CellStart = "A1"
     table_view.CellEnd = f"{_column_name(len(table[0]) - 1)}{len(table)}"
-    if at is None:
-        at = (230.0, 60.0)
+    if at is None:          # right-aligned above the title block, as NX places it (the view's X, Y is its centre)
+        width = float(page.Template.Width) if page.Template is not None else 420.0
+        at = (width - 83.0, 70.0 + 4.0 * len(table))
     table_view.X, table_view.Y = at
     table_view.Label = "Parts List"
     tag(table_view, parts_list=json.dumps(rows, sort_keys=True))

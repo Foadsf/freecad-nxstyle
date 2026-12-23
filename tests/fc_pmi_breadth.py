@@ -76,6 +76,11 @@ def main():
     side = face(plate, plane((-1, 0, 0)))
     bore = face(plate, lambda f: f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - 5) < 0.01)
     check(all([bottom, top, side, bore]), "plate faces found", f"{bottom} {top} {side} {bore}")
+    for other, want, what in ((top, 90.0, "a face across the hole and its axis"),
+                              (side, 0.0, "a face alongside the hole and its axis")):
+        dim = pmi_ui.create("Dimension", [(plate, other), (plate, bore)], doc, DimensionType="Angle")
+        check(close(dim.Nominal, want), f"angle between {what}", dim.Nominal)
+        doc.removeObject(dim.Name)
 
     # ---------------------------------------------------------- datum targets + DRF
     pmi_ui.folder(doc).GeneralTolerance = "ISO 2768-mK"

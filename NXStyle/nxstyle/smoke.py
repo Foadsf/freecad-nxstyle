@@ -235,6 +235,10 @@ class Smoke:
         yield self.s_validity, 300
         yield self.s_inspection, 300
         yield self.s_expressions, 800
+        yield self.s_sketch_parity, 300
+        yield self.s_assembly_ui, 300
+        yield self.s_drafting_dim, 300
+        yield self.s_pmi_panels, 300
         yield self.s_keys_displaced, 100         # after the workbenches the steps above load
         yield self.s_nxt, 300                   # last: drives Nxt's commands on a document of its own
         yield self.s_final, 100
@@ -2912,6 +2916,26 @@ class Smoke:
             if before is not None and before.Name in App.listDocuments():
                 App.setActiveDocument(before.Name)
                 Gui.getDocument(before.Name)
+
+    def s_sketch_parity(self):
+        """Dynamic dimensions and Tab, Rapid Dimension, Relations Browser, Pattern Curve (smoke_sketch_parity.py)."""
+        from . import smoke_sketch_parity
+        smoke_sketch_parity.run(self)
+
+    def s_assembly_ui(self):
+        """The Assembly navigators and dialogs (smoke_assembly.py)."""
+        from . import smoke_assembly
+        smoke_assembly.run(self)
+
+    def s_drafting_dim(self):
+        """Drafting dimensions, Section View and Parts List on a sheet (smoke_drafting_dim.py)."""
+        from . import smoke_drafting_dim
+        smoke_drafting_dim.run(self)
+
+    def s_pmi_panels(self):
+        """The PMI tab's other buttons (smoke_pmi_panels.py)."""
+        from . import smoke_pmi_panels
+        smoke_pmi_panels.run(self)
 
     def s_selection(self):
         """Selection scope and look-alike occurrences, QuickPick, select-through, gate layers, collectors in

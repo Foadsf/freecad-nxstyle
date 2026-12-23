@@ -3,7 +3,7 @@
   "title": "Drafting",
   "workbench": "TechDrawWorkbench",
   "preload": [],
-  "essential": ["TechDraw_PageDefault", "TechDraw_View", "NXStyle_ProjectedView", "TechDraw_SectionView", "NXStyle_RapidDimension"],
+  "essential": ["TechDraw_PageDefault", "TechDraw_View", "NXStyle_ProjectedView", "TechDraw_SectionView", "NXStyle_DraftingRapidDimension"],
   "tabs": [
     {"name": "Home", "groups": [
       {"name": "Drawing", "items": [
@@ -28,7 +28,7 @@
         {"cmd": "TechDraw_Symbol", "label": "Symbol"}
       ]},
       {"name": "Dimension", "items": [
-        {"cmd": "NXStyle_RapidDimension", "label": "Rapid Dimension", "size": "large"},
+        {"cmd": "NXStyle_DraftingRapidDimension", "label": "Rapid Dimension", "size": "large"},
         {"cmd": "NXStyle_LinearDimension", "label": "Linear"},
         {"cmd": "NXStyle_HorizontalDimension", "label": "Horizontal"},
         {"cmd": "NXStyle_VerticalDimension", "label": "Vertical"},

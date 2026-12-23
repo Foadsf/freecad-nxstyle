@@ -791,7 +791,7 @@ def install_balloon_observer():
 
 
 COMMANDS = {
-    "NXStyle_RapidDimension": DimensionCommand(),
+    "NXStyle_DraftingRapidDimension": DimensionCommand(),
     "NXStyle_LinearDimension": DimensionCommand("linear"),
     "NXStyle_HorizontalDimension": DimensionCommand("horizontal"),
     "NXStyle_VerticalDimension": DimensionCommand("vertical"),

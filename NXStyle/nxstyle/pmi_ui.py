@@ -328,7 +328,10 @@ def measure_angle(obj, shapes):
     if da is None or db is None:
         bad = shapes[0] if da is None else shapes[1]
         return f"an angle needs planar or cylindrical faces or straight edges, not a {refs.surface_kind(bad)}"
-    obj.Nominal = math.degrees(math.acos(min(1.0, abs(da.dot(db)))))
+    between = math.degrees(math.acos(min(1.0, abs(da.dot(db)))))
+    flat = [refs.surface_kind(sh) == "plane" for sh in shapes[:2]]
+    # a plane is given by its normal, an axis or a line lies along itself: the angle between the two kinds is the rest to 90
+    obj.Nominal = 90.0 - between if flat[0] != flat[1] else between
     obj.Anchor2 = refs.anchor(shapes[1])
     sides = [sh.BoundBox.DiagonalLength for sh in shapes[:2]]
     obj.ShorterSide = min(sides) if sides else 0.0
