@@ -115,6 +115,29 @@ def tracked_files() -> list[str]:
             or not SKIP_PARTS.intersection(Path(f).parts))]
 
 
+STAGE_MARKER = ".nxstyle-staged"        # in every staged folder: stage may delete and remake it
+
+
+def unsafe_destination(dest: Path) -> str:
+    """Why stage may not replace the folder dest, or "" when it may: it deletes what is there."""
+    if dest.parent == dest:
+        return "it is a drive or filesystem root"
+    for keep, what in ((ROOT.resolve(), "the repository"), (Path.home().resolve(), "your home folder")):
+        if keep == dest or dest in keep.parents:
+            return f"it holds {what}"
+    if ROOT.resolve() in dest.parents:
+        listed = subprocess.run(["git", "ls-files", "-z", "--", dest.relative_to(ROOT.resolve()).as_posix()],
+                                cwd=ROOT, capture_output=True, check=True).stdout
+        if listed:
+            return "it holds sources of the repository"
+    if dest.exists():
+        if not dest.is_dir() or dest.is_symlink():
+            return "it is not a folder"
+        if any(dest.iterdir()) and not (dest / STAGE_MARKER).is_file():
+            return f"it is not empty and was not staged by this script (no {STAGE_MARKER}); delete it yourself"
+    return ""
+
+
 def stage(dest: Path) -> int:
     files = tracked_files()
     missing_vendor = [d.name for d in (ROOT / "vendor").iterdir() if d.is_dir() and not any(d.iterdir())]
@@ -127,8 +150,9 @@ def stage(dest: Path) -> int:
         raise SystemExit(f"tracked files missing or symlinks, refusing to stage an incomplete bundle: {bad}")
     # stage into a fresh folder and swap it in, so a reused destination cannot ship stale files
     dest = dest.resolve() if dest.is_absolute() else (Path.cwd() / dest).resolve()
-    if dest.parent == dest or dest == ROOT:
-        raise SystemExit(f"refusing to stage into {dest}")
+    why = unsafe_destination(dest)
+    if why:
+        raise SystemExit(f"refusing to stage into {dest}: {why}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     import tempfile
     staging = Path(tempfile.mkdtemp(prefix=dest.name + ".staging-", dir=str(dest.parent)))
@@ -138,9 +162,8 @@ def stage(dest: Path) -> int:
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, out)
         (staging / "VERSION").write_text(version() + "\n", encoding="utf-8")
+        (staging / STAGE_MARKER).write_text(version() + "\n", encoding="utf-8")
         if dest.exists():
-            if not dest.is_dir() or dest.is_symlink():
-                raise SystemExit(f"refusing to replace {dest}: it is not a folder")
             shutil.rmtree(dest)
         staging.replace(dest)
     except BaseException:
