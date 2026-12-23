@@ -123,6 +123,32 @@ class Protocol(Case):
                     if session["closes"]:
                         self.assertEqual(stream.readline(), b"")
 
+    @unittest.skipUnless(CASES, "no checkout of PyVSM")
+    def test_the_conformance_cases_of_the_optional_capabilities(self):
+        """Safe values and auxiliary outputs, proposed for the specification: skipped with a PyVSM that has no cases for
+        them."""
+        cases = json.loads(CASES.read_text(encoding="utf-8")).get("optional")
+        if not cases:
+            self.skipTest("this PyVSM's specification has no optional capabilities")
+        known = cases["description"]
+        for session in cases["sessions"]:
+            with self.subTest(session["name"]):
+                machine = Fake(known["signals"], lambda self, inputs, _power, _size: dict(inputs), known["step_s"],
+                               watchdog_s=known["watchdog_s"], auxiliary=known["auxiliary"])
+                machine.poses = lambda: [0.0] * known["auxiliary"][0]["size"]
+                _simulation, server = self.serve(machine)
+                clients = {}
+                for step in session["exchanges"]:
+                    time.sleep(step.get("wait_s", 0))
+                    name = step.get("client")
+                    if name and name not in clients:
+                        clients[name] = self.client(server)
+                    if step.get("close"):
+                        clients[name].close()
+                        time.sleep(0.2)
+                    if "send" in step:
+                        self.assertEqual(clients[name].request(step["send"])["values"], step["values"])
+
     def test_a_web_page_cannot_send_commands(self):
         _simulation, server = self.serve(motor())
         with socket.create_connection((server.host, server.port), 10) as s:
