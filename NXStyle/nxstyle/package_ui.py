@@ -74,8 +74,9 @@ def solids(doc):
     """What a STEP of the part holds: assemblies, else bodies and other solids not used by others. A flat
     pattern is neither one of them nor uses the formed part up (the package held the flat plate instead of
     the bent part, and the PMI on its faces did not land)."""
-    tops = [o for o in doc.Objects if o.isDerivedFrom("Assembly::AssemblyObject")]
-    if tops:
+    tops = [o for o in doc.Objects if o.isDerivedFrom("Assembly::AssemblyObject")
+            and not any(p.isDerivedFrom("Assembly::AssemblyObject") for p in o.InListRecursive)]
+    if tops:        # the outermost ones: a sub-assembly is written with the assembly that holds it
         return tops
     out = []
     for o in doc.Objects:
@@ -134,8 +135,17 @@ def export_step_pmi(doc, objs, path):
     solids_ = []
     for o in objs:
         if o.isDerivedFrom("Assembly::AssemblyObject"):
-            comps = [c for c in o.Group if getattr(c, "Shape", None) is not None
-                     and not c.Shape.isNull() and c.Shape.Solids]
+            comps = []
+            for c in o.Group:
+                if c.isDerivedFrom("App::DocumentObjectGroup"):
+                    continue                    # a folder's members are in o.Group themselves
+                shape = getattr(c, "Shape", None)
+                if shape is None or shape.isNull():
+                    continue
+                if shape.Solids:
+                    comps.append(c)
+                elif shape.Faces and c.Visibility and not c.isDerivedFrom("Part::Datum"):
+                    problems.append(f"{c.Label}: a surface with no solid; not written")
             solids_ += comps
             problems.append(f"{o.Label}: assembly structure and joints are not written; its "
                             f"{len(comps)} component(s) are written in place with their PMI")
