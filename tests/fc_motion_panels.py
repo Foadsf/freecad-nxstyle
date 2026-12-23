@@ -233,8 +233,58 @@ def edit_after_leaving():
     check(left and all(read[n].isSame(p, 1e-9) for n, p in before.items()),
           "an element edited while parts are left in a position reads them where they are drawn")
 
+def robot_position():
+    from nxstyle import robot_ui
+    doc = App.newDocument("Arm")
+    asm = ex.arm(doc)[0]
+    sim = motion_doc.create_simulation(asm)
+    tip = motion_fc.components(asm)[-1].obj
+    motion_doc.create_element(sim, "Robot", Part=tip)
+    solve(sim)
+    before = places(asm)
+    panel = robot_ui.position()
+    settle()
+    first = np.radians([20, 30, 40, 10, 50, 5])
+    panel.go(first)
+    motion_ui.graph().close()
+    check(not same(asm, before), "Graph leaves the arm in the position that Robot Position shows")
+    panel.go(first / 2)
+    panel.reject()
+    settle()
+    check(same(asm, before) and not Gui.Control.activeDialog(), "after Graph, closing Robot Position puts the arm back")
+
+    # a line to a position taught with the arm in another shape
+    panel = robot_ui.position()
+    settle()
+    panel.go(first)
+    panel.duration.setValue(1.0)
+    panel.add_move()
+    r = panel.robot
+    goal = np.radians([28, 35, 45, 15, 55, 10])
+    axes, point = r.tool(goal)
+    panel.go(max(r.inverse(point, axes, goal).inside, key=lambda x: np.abs(x - goal).max()))
+    panel.motion.setCurrentText("Straight Line")
+    panel.add_move()
+    check("another arm position" in panel.message.text(), "Add Move says that a line ends in another arm position",
+          panel.message.text())
+    said.clear()
+    robot_ui.moves()
+    check("another arm position" in "".join(said), "and so does Check Moves")
+    panel.reject()
+    settle()
+    check(same(asm, before), "and the arm is back where it is drawn")
+
+    panel = robot_ui.position()
+    settle()
+    App.closeDocument(doc.Name)
+    panel.go(first)
+    panel.reject()
+    settle()
+    check(not Gui.Control.activeDialog(), "Close works on Robot Position when the document was closed meanwhile")
+
+
 for step in (another_command_meanwhile, moved_after_solve, edited_model, saved_and_opened_again, solution_deleted,
-             document_closed, edit_after_leaving):
+             document_closed, edit_after_leaving, robot_position):
     try:
         step()
     except Exception:

@@ -47,6 +47,23 @@
         {"cmd": "NXStyle_MotionExampleArm", "label": "Robot Arm"}
       ]}
     ]},
+    {"name": "Robotics", "groups": [
+      {"name": "Robot", "items": [
+        {"cmd": "NXStyle_RobotTool", "label": "Robot Tool", "size": "large"},
+        {"cmd": "NXStyle_RobotPosition", "label": "Robot Position", "size": "large"},
+        {"cmd": "NXStyle_RobotWorkspace", "label": "Workspace", "size": "large"}
+      ]},
+      {"name": "Moves", "items": [
+        {"cmd": "NXStyle_RobotMoves", "label": "Check Moves", "size": "large"},
+        {"cmd": "NXStyle_MotionSolve", "label": "Solve", "size": "large"},
+        {"cmd": "NXStyle_MotionAnimation", "label": "Animation"},
+        {"cmd": "NXStyle_MotionGraph", "label": "Graph"},
+        {"cmd": "NXStyle_MotionExportCsv", "label": "Export Results"}
+      ]},
+      {"name": "Exchange", "items": [
+        {"cmd": "NXStyle_RobotExportUrdf", "label": "Export URDF", "size": "large"}
+      ]}
+    ]},
     {"include": "modeling:Assemblies"},
     {"include": "modeling:Analysis"},
     {"include": "common:View"},

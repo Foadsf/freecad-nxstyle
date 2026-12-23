@@ -21,14 +21,14 @@ def installed():
         return None
 
 
-def click(smoke, command):
+def click(smoke, command, tab="Home"):
     """Click a command's button as a user does: FreeCAD enables it a second or so after a dialog closes or work ends."""
     from .smoke_user_setup import tab_buttons
     Gui.Command.update()
     end = time.monotonic() + 15
     while True:
         QtWidgets.QApplication.processEvents()
-        button = tab_buttons(smoke, "Home").get(command)
+        button = tab_buttons(smoke, tab).get(command)
         if button is not None and button.isEnabled() or time.monotonic() > end:
             break
         time.sleep(0.02)
@@ -249,6 +249,112 @@ def result(smoke):
         names = zipfile.ZipFile(smoke.motion_fmu).namelist() if ok else []
         smoke.check("an FMU compiled from the four-bar, with FreeCAD usable meanwhile", "modelDescription.xml" in names and
                     any(n.startswith("binaries/") for n in names), text[:1500])
+
+
+ARM_TIP = (570.0, 0.0, 930.0)            # the end of the example arm's tool pin, mm
+
+
+def robot(smoke):
+    """The Robotics tab on the example arm: tool, inverse kinematics on the parts, two taught moves, the workspace."""
+    if not motion_ui.enabled():
+        return
+    from . import motion_doc
+    doc = App.getDocument(smoke.motion_docs[0])
+    App.setActiveDocument(doc.Name)
+    flange = doc.getObject("Flange")
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, "Flange")
+    click(smoke, "NXStyle_RobotTool", "Robotics")
+    chosen = field("Part").currentText()
+    for name, values in (("Point", ARM_TIP), ("Direction", (1, 0, 0)), ("Side", (0, 0, -1))):
+        for axis, value in zip("XYZ", values):
+            field(name + axis).setValue(value)
+    field("JointSpeed").setValue(120)
+    made = ok()
+    click(smoke, "NXStyle_RobotPosition", "Robotics")
+    first = panel()
+    drawn = "Singular position" in field("robotMessage").text()
+    smoke.check("a Robot Tool on the selected flange; the drawn arm is reported as singular (its wrist is straight)",
+                made and chosen == "Flange" and drawn, (made, chosen, field("robotMessage").text()))
+    for axis, value in zip(("X", "Y", "Z", "Roll", "Pitch", "Yaw"), (350, 300, 500, 180, 10, 30)):
+        field("tool" + axis).setValue(value)
+    import Part
+    pin = [e.Curve.Center for e in Part.getShape(flange).Edges if isinstance(e.Curve, Part.Circle)
+           and abs(e.Curve.Radius - 8) < 1e-6]
+    # Part.getShape gives a moved part's shape where it is: the arm's parts are no links
+    off = min((c - App.Vector(350, 300, 500)).Length for c in pin)
+    count = field("toolSolutions").count()
+    smoke.check("the tool's position typed in: the arm's pin goes there, and every way to reach it is listed", off < 1e-6
+                and count >= 2, (off, count, field("robotMessage").text()))
+    shot(smoke, "16_robot_position.png")
+    q = first.q.copy()
+    field("toolX").setValue(2500)
+    text = field("robotMessage").text()
+    smoke.check("a point out of reach is said to be so, and the arm stays", "Out of reach" in text and (first.q == q).all(), text)
+    field("toolX").setValue(350)
+    field("robotReport").click()
+    text = information()
+    smoke.check("the report of a position: Jacobian, manipulability, holding torques", all(
+        w in text for w in ("Jacobian", "Yoshikawa", "holding load", "Mass matrix")), text[:1500])
+    field("moveAdd").click()
+    one = field("robotMessage").text()
+    field("toolY").setValue(-200)
+    field("moveMotion").setCurrentText("Straight Line")
+    field("moveDuration").setValue(1.5)
+    field("moveAdd").click()
+    two = field("robotMessage").text()
+    first.reject()
+    sim = motion_doc.simulations(doc)[-1]
+    taught = [e for e in motion_doc.elements(sim) if motion_doc.kind_of(e) == "RobotMove"]
+    smoke.check("two moves taught, one after the other, and the arm back as drawn", len(taught) == 2
+                and taught[1].Begin > 0.5 and abs(sim.Duration - taught[1].Begin - 1.5) < 1e-6
+                and flange.Placement.isSame(App.Placement(), 1e-9), (one, two))
+    click(smoke, "NXStyle_RobotMoves", "Robotics")
+    text = information()
+    smoke.check("Check Moves gives speeds and torques", "Move 1: Point to Point" in text and "micrometres" in text
+                and "120 deg/s" in text, text[:1500])
+    click(smoke, "NXStyle_RobotWorkspace", "Robotics")
+    text = information()
+    cloud = [o for o in doc.Objects if o.isDerivedFrom("Points::Feature")]
+    smoke.check("the workspace as points", len(cloud) == 1 and cloud[0].Points.CountPoints == 20000
+                and "Distance from the axis of J1" in text, text)
+    Gui.SendMsgToActiveView("ViewFit")
+    shot(smoke, "17_robot_workspace.png")
+    cloud[0].Visibility = False
+    from . import robot_fc
+    path = os.path.join(os.environ["NXSTYLE_SMOKE_OUT"], "arm.urdf")
+    text = robot_fc.export_urdf(motion_doc.read(sim), path, robot_fc.tool_of(sim))
+    smoke.check("the arm as URDF with a mesh for each part", os.path.isfile(path) and "7 mesh(es)" in text, text)
+    if installed() is None:
+        smoke.skip("the taught moves solved", "JModelica is not installed")
+        return
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    click(smoke, "NXStyle_MotionSolve", "Robotics")
+    smoke.robot_solving = True
+
+
+def robot_solved(smoke):
+    if not getattr(smoke, "robot_solving", False):
+        return
+    import numpy as np
+    from . import motion_doc, robot_fc
+    doc = App.getDocument(smoke.motion_docs[0])
+    sim = motion_doc.simulations(doc)[-1]
+    found = motion_ui.results.get((doc.Name, sim.Name))
+    if found is None:
+        smoke.check("the taught moves solved by JModelica", False, information())
+        return
+    s = found.solution
+    arm = robot_fc.robot(robot_fc.tool_of(sim), found.reading)
+    paths = [s.mechanism.joints[i].driver["rz"] for i in arm.joints]
+    q, qd, qdd = (np.stack([p.sample(s.time, k) for p in paths], -1) for k in range(3))
+    tau, got = arm.torques(q, qd, qdd), np.stack([s.drive(i) for i in arm.joints], -1)
+    off = np.abs(got - tau).max()
+    smoke.check("the taught moves solved by JModelica: the torques of the arm's own equations", off < 1e-8 * np.abs(tau).max()
+                and Gui.Control.activeDialog(), (off, np.abs(tau).max()))
+    field("animationSlider").setValue(len(s) - 1)
+    shot(smoke, "18_robot_animation.png")
+    panel().reject()
 
 
 def end(smoke):

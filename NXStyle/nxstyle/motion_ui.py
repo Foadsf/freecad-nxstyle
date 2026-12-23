@@ -259,7 +259,7 @@ def solve(sim=None, done=None):
         results[where] = Result(sim, reading, solution, key)
         sim.Status = f"Solved: {stop:g} s in {steps} steps"
         tell(f"{sim.Label} of {reading.asm.Label}: {stop:g} s in {steps} steps\n{reading.mechanism.report()}\n\n"
-             f"{solution.summary()}")
+             f"{solution.summary()}" + "".join(f"\n\n{e.Label}: {m.note}" for e, m in getattr(reading, "moves", ()) if m.note))
         if done:
             done(results[where])
         elif not Gui.Control.activeDialog() and App.ActiveDocument.Name == where[0]:
@@ -464,4 +464,5 @@ COMMANDS = {
 
 
 def commands():
-    return COMMANDS if enabled() else {}
+    from . import robot_ui
+    return {**COMMANDS, **robot_ui.COMMANDS} if enabled() else {}

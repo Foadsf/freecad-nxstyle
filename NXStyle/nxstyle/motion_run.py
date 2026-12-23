@@ -256,13 +256,24 @@ def solve(mechanism, stop, steps, tolerance=1e-8, installation=None, name="", ca
     model = model or generate(mechanism, name, **options)
     installation = installation or jmodelica.require()
     progress(0.0, "Compiling the model")
-    fmu = jmodelica.compile_model(text or model.text, model.name, installation, cancelled)
+    fmu, values = program(model, installation, cancelled, text)
     progress(0.4, "Simulating")
     outputs = model.outputs
-    _failed, rows = jmodelica.simulate(fmu, stop, steps, outputs, [parameters or {}], tolerance, cancelled=cancelled,
+    _failed, rows = jmodelica.simulate(fmu, stop, steps, outputs, [{**values, **(parameters or {})}], tolerance,
+                                       cancelled=cancelled,
                                        progress=lambda f: progress(0.4 + 0.6 * f, "Simulating"))
     solution = solution_from(model, rows[0], outputs)
     return solution.check() if check else solution
+
+
+def program(model, installation, cancelled=lambda: False, text=None):
+    """(the compiled FMU, the parameters to set) for ``model``. Models that differ only in numbers that are parameters
+    (masses, loads' constants, a path's points) share one, so only the first is compiled."""
+    if text is None or text == model.text:
+        fmu = jmodelica.compile_model(model.text, model.name, installation, cancelled, same_as=model.structure)
+        if set(model.parameters) <= set(jmodelica.parameters(fmu)):
+            return fmu, dict(model.parameters)
+    return jmodelica.compile_model(text or model.text, model.name, installation, cancelled), {}
 
 
 def solution_from(model, rows, outputs):

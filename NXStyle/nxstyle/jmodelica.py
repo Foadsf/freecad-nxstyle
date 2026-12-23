@@ -391,14 +391,26 @@ def readable_error(output: str) -> str:
     return text if len(text) < 4000 else text[:4000] + "\n..."
 
 
-def compile_model(text: str, model: str, found: Installation, cancelled=lambda: False, on_line=None) -> Path:
-    """Compile Modelica source to a co-simulation FMU and return it unpacked, in the cache: the same source
-    is compiled once. ``model`` is the class to compile."""
+def parameters(fmu: Path) -> list[str]:
+    """What can be set in an unpacked FMU before a run."""
     try:
         from . import fmi2
     except ImportError:
         import fmi2
-    key = hashlib.sha256("\0".join(["1", found.version, platform_key(), model, *OPTIONS, text]).encode()).hexdigest()
+    return fmi2.read_description(fmu).parameters
+
+
+def compile_model(text: str, model: str, found: Installation, cancelled=lambda: False, on_line=None,
+                  same_as: str | None = None) -> Path:
+    """Compile Modelica source to a co-simulation FMU and return it unpacked, in the cache: the same source
+    is compiled once. ``model`` is the class to compile. ``same_as``: what the cache goes by in place of the source, for
+    sources that differ only in parameters; the caller then sets all of them."""
+    try:
+        from . import fmi2
+    except ImportError:
+        import fmi2
+    key = hashlib.sha256("\0".join(["1", found.version, platform_key(), model, *OPTIONS,
+                                    text if same_as is None else "same\0" + same_as]).encode()).hexdigest()
     root = cache_dir()
     ready = root / key[:32]
     if (ready / "modelDescription.xml").is_file():

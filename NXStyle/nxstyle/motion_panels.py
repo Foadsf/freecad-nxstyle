@@ -63,7 +63,7 @@ class SimulationView(_View):
 
 
 ICONS = {"Link": "link", "Driver": "driver", "JointProperties": "friction", "Spring": "spring", "Force": "force",
-         "Torque": "torque"}
+         "Torque": "torque", "Robot": "robot_tool", "RobotMove": "robot_move"}
 
 
 class ElementView(_View):
@@ -296,11 +296,11 @@ class ElementPanel:
         for s in spins:
             s.setMinimumWidth(56)
             lay.addWidget(s)
-        if f.name in ("Point", "Point2", "Direction"):
+        if f.name in ("Point", "Point2", "Direction", "Side"):
             pick = QtWidgets.QToolButton()
             pick.setObjectName(f"pick{f.name}")
             pick.setText("Pick")
-            pick.setToolTip("From the selected " + ("face or edge" if f.name == "Direction" else
+            pick.setToolTip("From the selected " + ("face or edge" if f.name in ("Direction", "Side") else
                                                     "vertex, circular edge or face"))
             pick.clicked.connect(lambda: self.pick(f.name))
             lay.addWidget(pick)
@@ -317,16 +317,19 @@ class ElementPanel:
 
     def preselect(self):
         parts, joints, points, directions = picked(self.reading)
-        ends = iter(parts)
+        ends, pins = iter(parts), iter(joints)
         for f in self.fields:
             w = self.widgets[f.name]
             if f.kind == "part":
                 o = next(ends, None)
                 if o is not None and w.findData(o.Name) >= 0:
                     w.setCurrentIndex(w.findData(o.Name))
-            elif f.kind == "joint" and joints and w.findData(joints[0].Name) >= 0:
-                w.setCurrentIndex(w.findData(joints[0].Name))
-        for name, found in (("Point", points[:1]), ("Point2", points[1:2]), ("Direction", directions[:1])):
+            elif f.kind == "joint":
+                o = next(pins, None)
+                if o is not None and w.findData(o.Name) >= 0:
+                    w.setCurrentIndex(w.findData(o.Name))
+        for name, found in (("Point", points[:1]), ("Point2", points[1:2]), ("Direction", directions[:1]),
+                            ("Side", directions[1:2])):
             if name in self.widgets and found:
                 self.set_vector(name, found[0])
         if parts and not joints and "Attach" in self.widgets:
@@ -339,7 +342,7 @@ class ElementPanel:
 
     def pick(self, name):
         parts, _joints, points, directions = picked(self.reading)
-        found = directions if name == "Direction" else points
+        found = directions if name in ("Direction", "Side") else points
         if not found:
             self.message.setText("Select a face, an edge or a vertex of a part first, then Pick.")
             return
@@ -380,7 +383,7 @@ class ElementPanel:
         if w is None or not w.currentData():
             return self.kind == "Force"
         joint = self.reading.mechanism.joints[self.reading.joint_of[w.currentData()]]
-        along = self.widgets["Along"].currentText()
+        along = self.widgets["Along"].currentText() if "Along" in self.widgets else "Automatic"
         return motion_doc.row_of(joint.kind, along) == "tz"
 
     def arrange(self, *_args):
@@ -437,6 +440,22 @@ class ElementPanel:
 # --------------------------------------------------------------------------
 # Animation
 # --------------------------------------------------------------------------
+def hide_markers(asm):
+    """Hide FreeCAD's joint markers, which do not move along; the ones that were visible."""
+    hidden = [j.ViewObject for group in motion_fc.joint_objects(asm) for j in group if j.ViewObject.Visibility]
+    for v in hidden:
+        v.Visibility = False
+    return hidden
+
+
+def show_markers(hidden):
+    for v in hidden:
+        try:
+            v.Visibility = True
+        except ReferenceError:                               # the joint was deleted meanwhile
+            continue
+
+
 class AnimationPanel:
     """Plays a result on the assembly. Closing puts the parts back, unless they are to stay."""
 
@@ -477,10 +496,7 @@ class AnimationPanel:
         self.clock = QtCore.QElapsedTimer()
         self.slider.valueChanged.connect(self.show)
         self.play.toggled.connect(self._toggle)
-        self.hidden = [j.ViewObject for group in motion_fc.joint_objects(sim.Assembly) for j in group
-                       if j.ViewObject.Visibility]
-        for v in self.hidden:                                # FreeCAD's joint markers do not move along
-            v.Visibility = False
+        self.hidden = hide_markers(sim.Assembly)
         self.show(0)
         self.is_open = True
 
@@ -532,11 +548,7 @@ class AnimationPanel:
         self.is_open = False
         self.timer.stop()
         try:
-            for v in self.hidden:
-                try:
-                    v.Visibility = True
-                except ReferenceError:                       # the joint was deleted meanwhile
-                    pass
+            show_markers(self.hidden)
             if not (self.keep.isChecked() and motion_doc.show(self.sim, self.result.reading,
                                                               self.solution.pose(self.frame), settle=True)):
                 motion_doc.leave(self.sim, self.result.reading)

@@ -302,6 +302,38 @@ class Failures(unittest.TestCase):
 
 @needs
 class Parameters(unittest.TestCase):
+    def test_a_new_mass_and_load_are_solved_by_the_program_that_is_there(self):
+        def make(mass, coulomb):
+            m = mm.two_link_arm()
+            m.links[2].mass *= mass
+            m.links[2].source = f"times {mass}"
+            m.links[2].inertia = m.links[2].inertia * mass
+            m.joints[0].loads.append(JointLoad("Drag", "friction", "rz", coulomb=coulomb))
+            return m
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, NXSTYLE_FMU_CACHE=folder):
+            motion_run.solve(make(1.0, 0.1), 1.0, 50, 1e-10)
+            s = motion_run.solve(make(2.0, 0.3), 1.0, 50, 1e-10)
+            self.assertEqual(len([p for p in Path(folder).iterdir() if not p.name.startswith("new-")]), 1)
+        t = s.time
+        exact = mm.two_link_torques((0.3 * np.sin(3 * t), 0.8 * t ** 2), (0.9 * np.cos(3 * t), 1.6 * t),
+                                    (-2.7 * np.sin(3 * t), 1.6 + 0 * t), m2=3.0)
+        drag = 0.3 * np.tanh(0.9 * np.cos(3 * t) / 0.01)
+        self.assertLess(np.abs(s.drive(0) - exact[0] - drag).max(), 1e-7 * np.abs(exact[0]).max())
+
+    def test_a_path_is_followed_and_needs_the_torques_of_the_arm(self):
+        from nxstyle.robot_core import Robot
+        m = mm.two_link_arm(drivers=(None, None))
+        robot = Robot(m, 2, (0.7, 0, 0))
+        motion = robot.line(np.array([0.4, 0.9]), [0.45, 0, -0.1], duration=1.2, count=13, mode="position")
+        for j, path in zip(m.joints, motion.paths):
+            j.driver["rz"] = path
+        s = motion_run.solve(m, 1.5, 150, 1e-10)
+        q, qd, qdd = (motion.at(s.time, k) for k in range(3))
+        exact = robot.torques(q, qd, qdd)
+        for i in (0, 1):
+            self.assertLess(np.abs(s.coordinate(i) - q[:, i]).max(), 1e-12)
+            self.assertLess(np.abs(s.drive(i) - exact[:, i]).max(), 1e-10)
+
     def test_a_changed_length_needs_no_new_compilation(self):
         first, second = mm.two_link_arm(), mm.two_link_arm(l1=0.5, m2=2.5)
         a, b = (motion_modelica.generate(m, adjustable=True) for m in (first, second))

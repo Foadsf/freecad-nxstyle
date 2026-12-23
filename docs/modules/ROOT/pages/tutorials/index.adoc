@@ -78,6 +78,7 @@ The tables show its last runs on FreeCAD {replay-freecad}: {replay-steps} steps.
 | The bill of materials in a STEP file | xref:tutorials/am.adoc[AM]
 | Sketches sent as ISO 10303-112 commands | xref:tutorials/am.adoc[AM]
 | Mechanisms: drivers, driver torque, joint reactions, animation, graphs | xref:tutorials/bd.adoc[BD]
+| Robot arms: inverse kinematics, moves, joint torques, payload, workspace, URDF | xref:tutorials/be.adoc[BE]
 | Handing a release to manufacturing (Carbon): item and revision, model, documents, inspection plan; stock and non-conformances back | xref:tutorials/bc.adoc[BC]
 |===
 
