@@ -357,6 +357,73 @@ def robot_solved(smoke):
     panel().reject()
 
 
+def tolerance(smoke):
+    """The Tolerances tab on the four-bar linkage: tolerances through their dialogs, then solve."""
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    doc = App.getDocument(smoke.motion_docs[-1])
+    App.setActiveDocument(doc.Name)
+    doc.getObject("Lengths").set("crank", "=60 mm")
+    doc.recompute()
+    doc.getObject("Assembly").solve()
+    made = []
+    for one, two in (("A", "B"), ("B", "C"), ("D", "C"), ("A", "D")):
+        Gui.Selection.clearSelection()
+        for name in (one, two):
+            Gui.Selection.addSelection(doc.Name, name)
+        click(smoke, "NXStyle_MotionLengthTolerance", "Tolerances")
+        made.append((field("Joint").currentText(), field("Joint2").currentText()) == (one, two))
+        field("Plus").setValue(0.05)
+        field("Minus").setValue(0.05)
+        made.append(ok())
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, "D")
+    click(smoke, "NXStyle_MotionAccuracyRequirement", "Tolerances")
+    unit = field("LargestError").suffix()
+    field("LargestError").setValue(0.08)
+    field("Position").setCurrentText("Over the Motion")
+    shot(smoke, "19_accuracy_requirement.png")
+    made.append(ok())
+    smoke.check("length tolerances between the selected joints and an accuracy requirement, through their dialogs",
+                all(made) and unit == " deg", (made, unit))
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    click(smoke, "NXStyle_MotionSolve")
+
+
+def tolerance_run(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    if Gui.Control.activeDialog():
+        panel().reject()
+    from . import tolerance_ui
+    click(smoke, "NXStyle_MotionAccuracy", "Tolerances")
+    text = information()
+    windows = [w for w in QtWidgets.QApplication.topLevelWidgets() if isinstance(w, tolerance_ui.AccuracyWindow)
+               and w.isVisible()]
+    # the largest error of the rocker's angle that 0.05 mm on each length can cause, from the triangles
+    smoke.check("the accuracy over the motion: the worst position's stack-up, Monte Carlo and shares", len(windows) == 1
+                and "0.0993 deg" in text and "Monte Carlo: 100000" in text and "Rocker" in text, text[-1500:])
+    if windows:
+        windows[0].canvas.draw()
+        shot(smoke, "20_accuracy.png", windows[0])
+        windows[0].close()
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    click(smoke, "NXStyle_MotionClearance", "Tolerances")
+
+
+def tolerance_clear(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    text = information()
+    table = field("motionClearance", QtWidgets.QTableWidget) if Gui.Control.activeDialog() else None
+    smoke.check("the clearance between the bars over the motion", table is not None and table.rowCount() == 6
+                and "6 pair(s), 201 positions" in text, text[:1200])
+    if table is not None:
+        table.setCurrentCell(0, 0)
+        shot(smoke, "21_motion_clearance.png")
+        panel().reject()
+
+
 def end(smoke):
     close_all(smoke)
     if smoke.shell._app("motion"):

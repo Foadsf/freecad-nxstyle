@@ -63,7 +63,8 @@ class SimulationView(_View):
 
 
 ICONS = {"Link": "link", "Driver": "driver", "JointProperties": "friction", "Spring": "spring", "Force": "force",
-         "Torque": "torque", "Robot": "robot_tool", "RobotMove": "robot_move"}
+         "Torque": "torque", "Robot": "robot_tool", "RobotMove": "robot_move", "LengthTolerance": "length_tolerance",
+         "JointTolerance": "joint_tolerance", "Accuracy": "accuracy"}
 
 
 class ElementView(_View):
@@ -328,6 +329,8 @@ class ElementPanel:
                 o = next(pins, None)
                 if o is not None and w.findData(o.Name) >= 0:
                     w.setCurrentIndex(w.findData(o.Name))
+        if joints and "Quantity" in self.widgets:
+            self.widgets["Quantity"].setCurrentText("Joint")
         for name, found in (("Point", points[:1]), ("Point2", points[1:2]), ("Direction", directions[:1]),
                             ("Side", directions[1:2])):
             if name in self.widgets and found:
@@ -376,6 +379,9 @@ class ElementPanel:
 
     def slides(self):
         """Whether the element acts along a sliding motion (mm) rather than a turning one (degrees)."""
+        quantity = self.widgets.get("Quantity")
+        if quantity is not None and quantity.currentText() == "Point":
+            return True
         attach = self.widgets.get("Attach")
         if attach is not None and attach.currentText() != "Joint":
             return self.kind == "Spring"

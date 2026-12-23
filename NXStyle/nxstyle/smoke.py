@@ -174,6 +174,11 @@ class Smoke:
         yield self.s_robot, 500
         yield self.s_motion_wait, 500
         yield self.s_robot_solved, 500
+        yield self.s_tolerance, 500
+        yield self.s_motion_wait, 500
+        yield self.s_tolerance_run, 500
+        yield self.s_motion_wait, 500
+        yield self.s_tolerance_clear, 500
         yield self.s_motion_end, 2000
         yield self.s_dfm, 1500
         yield self.s_dfm_check, 300
@@ -2972,6 +2977,18 @@ class Smoke:
     def s_robot_solved(self):
         from . import smoke_motion
         smoke_motion.robot_solved(self)
+
+    def s_tolerance(self):
+        from . import smoke_motion
+        smoke_motion.tolerance(self)
+
+    def s_tolerance_run(self):
+        from . import smoke_motion
+        smoke_motion.tolerance_run(self)
+
+    def s_tolerance_clear(self):
+        from . import smoke_motion
+        smoke_motion.tolerance_clear(self)
 
     def s_motion_end(self):
         from . import smoke_motion

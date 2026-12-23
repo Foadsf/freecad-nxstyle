@@ -34,6 +34,9 @@ SPEED, ACCELERATION = ("deg/s", "mm/s"), ("deg/s²", "mm/s²")
 FORMULA_TIP = ("A formula of time (s), such as 30*sin(2*pi*time), 90*time^2 or step(time, 0, 0, 1, 90): sin, cos, tan, "
                "asin, acos, atan, exp, log, sqrt, abs, pi, step and step5 (time, start, value, end, value)")
 
+DISTRIBUTIONS = ["Normal", "Uniform"]
+DISTRIBUTION_TIP = "Normal: the tolerance is three standard deviations. Uniform: every value within it is as likely"
+
 ELEMENTS = {
     "Link": ("Link", "The mass of a part, in place of what its solids and material give", [
         Field("Part", "Part", "part"),
@@ -115,10 +118,42 @@ ELEMENTS = {
         Field("Duration", "Duration", "number", 1.0, "s", tip="0: the shortest that the Robot Tool's largest speeds allow"),
         Field("Target", "Joint positions", "text", "", "", tip="Degrees or mm, from the ground to the tool, with commas "
               "between them. Robot Position fills them in")]),
+    "LengthTolerance": ("Length Tolerance", "How far the distance between two joints of a part may be from its size", [
+        Field("Joint", "From joint", "joint"),
+        Field("Joint2", "To joint", "joint"),
+        Field("Plus", "Upper deviation", "number", 0.05, "mm"),
+        Field("Minus", "Below nominal", "number", 0.05, "mm", tip="How far the lower limit lies below the size, as in a "
+              "Tolerance Stackup"),
+        Field("Distribution", "Distribution", "choice", choices=DISTRIBUTIONS, tip=DISTRIBUTION_TIP)]),
+    "JointTolerance": ("Joint Tolerance", "The play in a joint, and how far its axis may be from its place on each part", [
+        Field("Joint", "Joint", "joint"),
+        Field("Clearance", "Largest play", "number", 0.0, "mm", tip="The largest hole's diameter less the smallest pin's. "
+              "The pin can lie anywhere in the hole"),
+        Field("BearingLength", "Bearing length", "number", 0.0, "mm", tip="The play then also lets the pin tilt; 0: it does "
+              "not"),
+        Field("Position1", "Place on part 1: zone Ø", "number", 0.0, "mm"),
+        Field("Position2", "Place on part 2: zone Ø", "number", 0.0, "mm"),
+        Field("Setting", "Error of its position ±", "number", 0.0, ("deg", "mm"), tip="Of a joint that is driven or held: "
+              "the drive's or stop's own error"),
+        Field("Distribution", "Distribution", "choice", choices=DISTRIBUTIONS, tip=DISTRIBUTION_TIP + ". Play is always "
+              "uniform over the circle")]),
+    "Accuracy": ("Accuracy Requirement", "How accurate a point of a part, or a joint, has to be", [
+        Field("Quantity", "Accuracy of", "choice", choices=["Point", "Joint"]),
+        Field("Part", "Part", "part", when=("Quantity", ("Point",))),
+        Field("Point", "Point", "vector", None, "mm", ("Quantity", ("Point",)), tip="Where the assembly is drawn"),
+        Field("Measured", "Measured", "choice", choices=["Any Direction", "Along Direction"], when=("Quantity", ("Point",))),
+        Field("Direction", "Direction", "vector", (1, 0, 0), when=("Measured", ("Along Direction",))),
+        Field("Joint", "Joint", "joint", when=("Quantity", ("Joint",))),
+        Field("LargestError", "Largest error allowed", "number", 0.0, ("deg", "mm"), tip="0: none given"),
+        Field("Position", "Position", "choice", choices=["As Drawn", "Over the Motion"],
+              tip="Over the Motion looks for the worst position of the solved motion"),
+        Field("UsePMI", "Use the parts' PMI", "yes", True, tip="Distances, positions, orientations and sizes at the joints"),
+        Field("Samples", "Simulated assemblies", "number", 100000.0)]),
 }
 
 
 ROBOT = ("Robot", "RobotMove")
+ACCURACY = ("LengthTolerance", "JointTolerance", "Accuracy")
 
 
 def _prop(obj, kind, name, group, doc="", value=None):
@@ -354,6 +389,9 @@ def validate(element, reading):
     """Raise a MotionError when ``element`` by itself cannot be used."""
     trial = copy.copy(reading)
     trial.mechanism = copy.deepcopy(reading.mechanism)
+    if kind_of(element) in ACCURACY:
+        from . import tolerance_fc
+        return tolerance_fc.check(element, trial)
     overrides([element])
     sim = simulation_of(element)
     together = kind_of(element) in ROBOT and sim is not None     # the moves depend on the tool and on each other
