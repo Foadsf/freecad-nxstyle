@@ -13,7 +13,7 @@
         {"cmd": ["Sketcher_CompCreateRectangles", "Sketcher_CreateRectangle"], "label": "Rectangle"},
         {"cmd": ["Sketcher_CompCreateCircle", "Sketcher_CreateCircle"], "label": "Circle"},
         {"cmd": ["Sketcher_CompCreateArc", "Sketcher_CreateArc"], "label": "Arc"},
-        {"cmd": ["Sketcher_CompLine", "Sketcher_CreateLine"], "label": "Line"},
+        {"cmd": ["Sketcher_CompLine", "Sketcher_CreateLine"], "label": "Line", "default": "Sketcher_CreateLine"},
         {"cmd": "Sketcher_CreatePoint", "label": "Point"},
         {"cmd": ["Sketcher_CompCreateBSpline", "Sketcher_CreateBSplineByInterpolation"], "label": "Studio Spline",
          "default": "Sketcher_CreateBSplineByInterpolation"},

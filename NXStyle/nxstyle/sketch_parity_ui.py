@@ -992,16 +992,19 @@ class SketchParityGuard(QtCore.QObject):
             names = Gui.listCommands()
         except Exception:
             return
+        from .ribbon import command_action
         for name in names:
             if not name.startswith("Sketcher_"):
                 continue
             try:
-                actions = Gui.Command.get(name).getAction() or []
+                actions = [(a.objectName() or name, a) for a in Gui.Command.get(name).getAction() or []]
+                own = command_action(name)          # a group's own button: what the ribbon triggers
+                if own is not None and name.startswith("Sketcher_Comp"):
+                    actions.append((name, own))
             except Exception:
                 continue
-            for action in actions:
+            for key, action in actions:
                 try:
-                    key = action.objectName() or name
                     if key in self.hooked:
                         continue
                     action.triggered.connect(lambda _=False, n=key: self.note_tool(n))
