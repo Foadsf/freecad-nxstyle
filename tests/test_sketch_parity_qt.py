@@ -286,6 +286,17 @@ class Guard(Harness):
         self.view = QtWidgets.QWidget(self.area)
         return dialog
 
+    def test_double_click_opens_the_dimension_only_from_the_graphics_window(self):
+        self.dialog()
+        field = QtWidgets.QDoubleSpinBox()             # as the open dialog's Value field
+        self.guard._preselected_dimension = lambda _sk: 0
+        double, left = QtCore.QEvent.MouseButtonDblClick, QtCore.Qt.LeftButton
+        with mock.patch.object(self.ui, "open_dimension_dialog") as opened:
+            self.assertFalse(self.mouse(field, double, left, 10))
+            opened.assert_not_called()
+            self.assertTrue(self.mouse(self.view, double, left, 10))
+            opened.assert_called_once_with(self.sketch, 0)
+
     def test_mb2_click_is_ok_but_a_rotate_or_chord_is_not(self):
         dialog = self.dialog()
         press, release = QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease
