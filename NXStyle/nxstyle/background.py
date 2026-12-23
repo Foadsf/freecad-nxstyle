@@ -101,6 +101,7 @@ class Task(QtCore.QObject):
             self.failed(str(self.error) or type(self.error).__name__)
         else:
             self.done(self.result)
+        Gui.Command.update()                                 # the buttons that waited for it, without a pause
         self.deleteLater()
 
     def _report(self, message):

@@ -62,12 +62,32 @@ class Solution:
         j = self.mechanism.joints[joint]
         if row not in j.free:
             raise MotionError(f"{j.label} does not move that way.")
+        if order:
+            return self._rate(j, "xyz".index(row[1]), row[0] == "t", order == "_a")
         values = np.array([self.mechanism.coordinate(j, row, self.pose(k)) for k in range(len(self))])
-        if row[0] == "r":
-            values = np.unwrap(values)
-        for _ in range({"": 0, "_v": 1, "_a": 2}[order]):
-            values = np.gradient(values, self.time)
-        return values
+        return np.unwrap(values) if row[0] == "r" else values
+
+    def _rate(self, j, axis, slides, second):
+        """The rate (or its rate) of a coordinate the model does not have, a loop's closing joint: from the motion of
+        its two links."""
+        dot = lambda x, y: (x * y).sum(1)
+        a, b = j.a, j.b
+        e = self.Q[:, a] @ j.axes_a[:, axis]
+        wa, za = self.omega[:, a], self.alpha[:, a]
+        if not slides:
+            w = self.omega[:, b] - wa
+            return dot(self.alpha[:, b] - za, e) + dot(w, np.cross(wa, e)) if second else dot(w, e)
+        ends = []
+        for i, x in ((a, j.point_a), (b, j.point_b)):
+            arm = self.Q[:, i] @ (np.asarray(x) - self.mechanism.links[i].com)
+            w, z = self.omega[:, i], self.alpha[:, i]
+            ends.append((self.point(i, x), self.velocity[:, i] + np.cross(w, arm),
+                         self.acceleration[:, i] + np.cross(z, arm) + np.cross(w, np.cross(w, arm))))
+        r, v, c = (q - p for p, q in zip(*ends))
+        de = np.cross(wa, e)
+        if not second:
+            return dot(e, v) + dot(de, r)
+        return dot(e, c) + 2 * dot(de, v) + dot(np.cross(za, e) + np.cross(wa, de), r)
 
     def reaction(self, joint):
         """(force, torque) that side 1 of a joint puts on side 2 at the joint, along the joint frame's axes of side
@@ -173,6 +193,40 @@ class Solution:
         kinetic, potential = self.energy()
         out += [("Kinetic energy", "J", kinetic), ("Potential energy", "J", potential)]
         return out
+
+    def summary(self):
+        """What the solution says in a few lines: the largest driver torques, reactions and loads, and when."""
+        m, t = self.mechanism, self.time
+
+        def peak(values):
+            k = int(np.argmax(np.abs(values)))
+            return values[k], t[k]
+        lines, known = [], m.determinate()
+        for (i, row), _name in self.model.drives.items():
+            value, when = peak(self.drive(i, row))
+            power, _w = peak(self.drive(i, row) * self.coordinate(i, row, "_v"))
+            lines.append(f"{m.joints[i].label:<20} driver: up to {value:.4g} {'N m' if row == 'rz' else 'N'} (at "
+                         f"{when:.4g} s), {power:.4g} W")
+        for i, j in enumerate(m.joints):
+            if self.model.reactions[i][0] and all((i, r) in known for r in j.locks if r[0] == "t"):
+                value, when = peak(np.linalg.norm(self.reaction(i)[0], axis=1))
+                lines.append(f"{j.label:<20} reaction force: up to {value:.4g} N (at {when:.4g} s)")
+            elif self.model.reactions[i][0]:
+                axes = [k for k in range(3) if f"t{'xyz'[k]}" in j.locks and (i, f"t{'xyz'[k]}") in known]
+                if axes:
+                    value, when = peak(np.linalg.norm(self.reaction(i)[0][:, axes], axis=1))
+                    lines.append(f"{j.label:<20} reaction force in {''.join('XYZ'[k] for k in axes)}: up to {value:.4g} N "
+                                 f"(at {when:.4g} s)")
+        for name, (_v, _s, unit) in self.model.loads.items():
+            value, when = peak(self.load(name))
+            lines.append(f"{name:<20} load: up to {value:.4g} {unit} (at {when:.4g} s)")
+        lost = self.not_determined()
+        if lost:
+            lines += ["", "Not determined, because rigid bodies cannot say how redundant joints share it:"]
+            lines += [f"  {x}" for x in lost]
+        lines += ["", f"The joints stayed closed within {max(self.closure(), default=0.0):.1e} (of the mechanism's size, or "
+                  "rad)."]
+        return "\n".join(lines)
 
     def not_determined(self):
         """The reactions left out of the table, in words."""

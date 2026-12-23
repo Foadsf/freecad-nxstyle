@@ -1,10 +1,11 @@
 = Motion
-:description: An assembly as a mechanism of rigid bodies: read from FreeCAD's joints and materials, written as a Modelica model and compiled by JModelica.
+:description: An assembly as a mechanism of rigid bodies: drivers, loads, friction and gravity, solved by JModelica, played on the parts, plotted and exported.
 
 *Application › Motion* treats the active assembly as a mechanism: rigid bodies with mass, connected by the assembly's joints.
-It has the role of NX Motion. The solver behind it is https://github.com/JModelica/JModelica[JModelica], a compiler for the Modelica language: NX-Style writes the assembly as a Modelica model, and JModelica makes a simulation program (an FMU) of it.
+It has the role of NX Motion. The solver behind it is https://github.com/JModelica/JModelica[JModelica], a compiler for the Modelica language: NX-Style writes the assembly as a Modelica model, and JModelica makes a simulation program (an FMU) of it. The result is played on the parts and plotted.
+xref:tutorials/bd.adoc[Tutorial BD] goes through all of it on a linkage.
 
-image::motion-arm.png[The robot arm example in the Motion application]
+image::motion-animation.png[A four-bar linkage in the Animation dialog]
 
 == Installing JModelica [[install]]
 
@@ -56,6 +57,46 @@ A JModelica of your own is used when `"jmodelica_home"` in `nxstyle.json`, or th
 
 A planar linkage in three dimensions has redundant constraints: four parallel pins hold a four-bar linkage in its plane three times more than needed. Its motion is still well defined, so NX-Style leaves the surplus out of the equations and checks after solving that the joints it left out stayed closed.
 
+== Setting up a motion [[setup]]
+
+*Solution* starts a simulation of the active assembly: the time to simulate, the number of steps at which results are stored, gravity (m/s², in the assembly's axes) and the integration's relative tolerance. It appears in the Part Navigator with everything you add to it. A document can hold several; the commands use the one that is selected, or else the last.
+
+The other commands add to it. Select a joint or a part first and the dialog starts with it. Double-click an entry to edit it; set its *Active* property to false to leave it out.
+
+[cols="1,3",options="header"]
+|===
+| Command | Does
+| *Driver* | Moves a joint in a prescribed way; the result gives the torque or force it takes. *Constant*: initial displacement, velocity, acceleration. *Harmonic*: amplitude, frequency, phase. *Step*: a smooth step from one position to another, with no velocity or acceleration at its ends. *Function*: a formula of time.
+| *Joint Properties* | The joint's initial velocity, a constant friction torque or force, and viscous friction.
+| *Force* | A force on a part at a point. The point moves with the part; the direction stays in space, or turns with the part.
+| *Torque* | A torque on a part, or in a joint (in a slider, a force).
+| *Spring and Damper* | In a joint, or along the line between points of two parts.
+| *Link* | A density, or mass, centre of mass and inertia, in place of what the part's solids and material give.
+|===
+
+Along a joint, displacements are in degrees or mm and count from the position the assembly is drawn in; a spring's *Relaxed position* is in the joint's own measure, the one FreeCAD shows for its limits. *Pick* takes a point or a direction from the selected vertex, edge or face.
+
+Formulas may use `time` (or `t`, `x`), `pi`, `+ - * / ^`, `sin`, `cos`, `tan`, their inverses, `exp`, `log`, `sqrt`, `abs`, `min`, `max`, `step(time, t0, value0, t1, value1)`, `step5` (the same without jumps in acceleration) and `shf(time, t0, amplitude, w, phase, offset)`. An example is `30*sin(2*pi*time)`.
+
+A mechanism with fewer drivers than degrees of freedom moves under its loads. More drivers than it has freedom are refused with the name of the joint.
+
+== Solving and results [[results]]
+
+*Solve* compiles the model and simulates it in the background. When it ends, the Information window lists each driver's largest torque and power, each joint's largest reaction and each load, and the *Animation* dialog opens.
+
+* *Animation* moves the parts with a slider or *Play*, at any speed. *Close* puts every part back where it was drawn. With *Leave the parts here when closing* they stay, to measure or to run a clearance check in that position; *Restore Design Position* brings them back, also after the document was saved and opened again.
+* *Graph* plots what you tick: displacement, velocity and acceleration of each joint and of each link's centre of mass, reactions, driver torques, loads, and kinetic and potential energy. Each unit gets its own axes.
+* *Export Results* writes all of it to a CSV file, a column for each quantity with its unit.
+
+image::motion-graph.png[Driver torque and rocker angle over time]
+
+The reaction forces and torques of a joint are those that its first part puts on its second, along the axes of the joint's first coordinate system.
+Where a mechanism has redundant constraints, equilibrium does not say how the joints share some of the reactions: it depends on how stiff the parts and bearings are. NX-Style names those reactions and does not show numbers for them.
+
+After solving, NX-Style checks at every step that all joints, those included that are not in the equations, stayed closed within 0.01 % of the mechanism's size, and refuses the result otherwise.
+
+Results are kept until FreeCAD is closed. Once the assembly or the Solution changes, *Animation*, *Graph* and *Export Results* ask for a new *Solve*. That takes seconds when only the time, steps or tolerance changed, since the compiled model is reused.
+
 == The Modelica model
 
 *Export Modelica Model* writes a `.mo` file to read and to edit. It uses the MultiBody library of the Modelica Standard Library 3.2, names links and joints after your parts, is in SI units and assembly coordinates:
@@ -67,6 +108,8 @@ A planar linkage in three dimensions has redundant constraints: four parallel pi
   ...
   connect(A.frame_b, Crank.frame_a);
 ----
+
+To solve your edited copy in place of the generated model, give the file as *Edited model* in the Solution's dialog. Its links and joints must keep their names, because the results are read by them.
 
 *Export FMU* compiles that model and writes an FMI 2.0 co-simulation FMU with its solver inside, for this operating system, that other simulation programs can run. Compiling takes 10 to 40 seconds, during which FreeCAD stays usable; *Cancel* ends the compiler. A model that was compiled before is taken from a cache (`cache/fmu` beside the NX profiles, the last 60 models).
 
@@ -80,7 +123,10 @@ A planar linkage in three dimensions has redundant constraints: four parallel pi
 
 == Limits [[limits]]
 
-* Parts are rigid. There is no contact between parts, except at a joint's limits.
+* Parts are rigid.
+* There is no contact between parts, only end stops at a joint's limits. A stop is a stiff spring with a damper, and gives by a fraction of a degree or of a millimetre.
+* Friction in a joint is a torque or force you give. It does not grow with the load on the joint, and near standstill the joint creeps instead of sticking.
+* There are no flexible bodies, cams, gears or belts.
 * Gears, Belt, Rack and Pinion, Screw, Angle and Perpendicular joints, and a Distance joint that is not between two planar faces, are not converted. The assembly is then refused with the joint's name; suppress the joint to go on without it.
 * A joint inside a rigid sub-assembly does not move. Make the sub-assembly flexible for that.
 * The Modelica compiler knows the Modelica Standard Library 3.2.2, not version 4.

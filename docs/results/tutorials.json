@@ -5951,6 +5951,86 @@
    "replay": "checked by the replay's Carbon",
    "outcome": "same",
    "detail": "33 requests; refused by the schemas: none"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 1,
+   "nx": "Application > Motion",
+   "replay": "ribbon 'Application > Motion'",
+   "outcome": "same",
+   "detail": "application motion; tabs ['Home', 'Assemblies', 'Analysis', 'View', 'Tools', 'PLM', 'Application']"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 2,
+   "nx": "Open the linkage: base 180, crank 60, coupler 150, rocker 120, steel",
+   "replay": "Home › Examples",
+   "outcome": "differs",
+   "detail": "an assembly of four bars with their material and four Revolute joints; the lengths are in a spreadsheet. In NX you would make the links and joints in Motion; here they are the assembly's own"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 3,
+   "nx": "What moves: links, joints, degrees of freedom",
+   "replay": "Home › Mechanism",
+   "outcome": "same",
+   "detail": "Mechanism of Four-bar linkage 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 0 driver(s) 1 closed loop(s), closed at D 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Link Mass kg Centre of mass mm (assembly) Mass from Ground Base Crank 0.08934 15.00, -12.00, 25.98 7900 kg/m3 Coupler 0.2031 97.10, -20.00, 85.46 7900 kg/m3 Rocker 0.1652 172.10, -12.00, 59.48 7900 kg/m3 Joint Kind Between Position and limits A Revolute Ground - Crank 60 deg B Revolute Crank - Coupler -33.47 deg C Revolute Rocker - Coupler -71.03 deg D Revolute Ground - Rocker 97.56 deg"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 4,
+   "nx": "Solution: 2 s in 360 steps",
+   "replay": "Home › Mechanism; MB2 = OK",
+   "outcome": "same",
+   "detail": "gravity (0.0, 0.0, -9.80665) m/s2"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 5,
+   "nx": "Driver on the crank's joint: constant, 180 degrees per second",
+   "replay": "joint A selected; Home › Joint; MB2 = OK",
+   "outcome": "same",
+   "detail": "joint A"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 6,
+   "nx": "Solve",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "39 s, mostly compiling. The rocker swings through 60.032 degrees; the two triangles where crank and coupler line up give 60.032. Solution of Four-bar linkage: 2 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at D 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness A driver: up to -0.1504 N m (at 0.5444 s), -0.4724 W A reaction force in XY: up to 3.437 N (at 0.8556 s) B reaction force in XY: up to 2.69 N (at 0.7833 s) C reaction force in XY: up to 1.785 N (at 0.6722 s) D reaction force in "
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 7,
+   "nx": "Animation: Play, then Close",
+   "replay": "Animation panel: speed 2, Play, Close",
+   "outcome": "same",
+   "detail": "played to frame 360; closing put the parts back: True"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 8,
+   "nx": "Graph: the driver's torque and the rocker's angle",
+   "replay": "ribbon 'Home > Analysis > Graph', two quantities ticked",
+   "outcome": "same",
+   "detail": "axes ['N m', 'deg']"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 9,
+   "nx": "Export the results for a spreadsheet",
+   "replay": "the file that 'Home > Analysis > Export Results' writes",
+   "outcome": "same",
+   "detail": "361 times, 55 columns"
+  },
+  {
+   "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
+   "n": 10,
+   "nx": "A longer crank: 70 in the spreadsheet, solved again",
+   "replay": "cell 'crank' of Lengths; Home › Analysis",
+   "outcome": "same",
+   "detail": "the rocker now swings through 71.381 degrees (the triangles: 71.381); largest torque 0.1504 -> 0.1869 N m"
   }
  ],
  "info": {

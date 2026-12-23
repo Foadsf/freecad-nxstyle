@@ -22,13 +22,34 @@ def installed():
 
 
 def click(smoke, command):
+    """Click a command's button as a user does: FreeCAD enables it a second or so after a dialog closes or work ends."""
     from .smoke_user_setup import tab_buttons
-    button = tab_buttons(smoke, "Home").get(command)
+    Gui.Command.update()
+    end = time.monotonic() + 15
+    while True:
+        QtWidgets.QApplication.processEvents()
+        button = tab_buttons(smoke, "Home").get(command)
+        if button is not None and button.isEnabled() or time.monotonic() > end:
+            break
+        time.sleep(0.02)
     if button is None or not button.isEnabled():
+        names = Gui.Command.get(command)
+        smoke.info[f"{command} could not be clicked"] = {
+            "button": button is not None, "active": names.isActive() if names else None, "busy": background.busy(),
+            "dialog": bool(Gui.Control.activeDialog()), "document": App.ActiveDocument and App.ActiveDocument.Name}
         return False
     button.click()
     QtWidgets.QApplication.processEvents()
     return True
+
+
+def shot(smoke, name, widget=None):
+    """A screenshot of what is there now, not of the view before the last change."""
+    for _ in range(3):
+        Gui.updateGui()
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.05)
+    smoke.shot(name, widget)
 
 
 def information():
@@ -54,7 +75,7 @@ def start(smoke):
         smoke.shell.switch_application("motion")
 
 
-def check(smoke):
+def check_examples(smoke):
     app = smoke.shell._app("motion")
     if not motion_ui.enabled():
         smoke.check("Motion off as asked", app is None and "NXStyle_MotionMechanism" not in Gui.listCommands(), app)
@@ -70,7 +91,7 @@ def check(smoke):
     text = information()
     smoke.check("the robot arm example is read as a mechanism with 6 degrees of freedom", ok and "6 degree(s) of freedom"
                 in text and "J6" in text and "from -350 to 350" in text, text[:1500])
-    smoke.shot("11_motion_arm.png")
+    shot(smoke, "11_motion_arm.png")
     ok = click(smoke, "NXStyle_MotionExampleFourBar")
     doc = App.ActiveDocument
     smoke.motion_docs.append(doc.Name)
@@ -94,7 +115,7 @@ def check(smoke):
     text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
     smoke.check("the four-bar is written as a Modelica model", "Crank" in text and "Modelica.Mechanics.MultiBody" in text
                 and f"end {model.name};" in text, text[:300])
-    smoke.shot("12_motion_fourbar.png")
+    shot(smoke, "12_motion_fourbar.png")
     found = installed()
     smoke.motion_fmu = None
     if found is None:
@@ -102,6 +123,116 @@ def check(smoke):
         return
     smoke.motion_fmu, smoke.motion_deadline = os.path.join(out, "fourbar.fmu"), time.monotonic() + WAIT_S
     motion_ui.write_fmu(model, smoke.motion_fmu, found)
+
+
+def panel():
+    """The Motion dialog that is open (FreeCAD does not hand back a Python panel)."""
+    return motion_ui.shown.get("panel")
+
+
+def field(name, kind=QtWidgets.QWidget):
+    return panel().form.findChild(kind, name)
+
+
+def ok():
+    """The dialog's own OK button."""
+    boxes = [b for b in Gui.getMainWindow().findChildren(QtWidgets.QDialogButtonBox) if b.isVisible()
+             and b.button(QtWidgets.QDialogButtonBox.Ok)]
+    boxes[0].button(QtWidgets.QDialogButtonBox.Ok).click()
+    QtWidgets.QApplication.processEvents()
+    return not Gui.Control.activeDialog()
+
+
+def solution(smoke):
+    """The whole flow through the buttons and dialogs: Solution, Driver on a joint picked in the tree, Solve."""
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    doc = App.getDocument(smoke.motion_docs[-1])
+    App.setActiveDocument(doc.Name)
+    Gui.Selection.clearSelection()
+    click(smoke, "NXStyle_MotionSolution")
+    field("duration").setValue(2.0)
+    field("steps").setValue(200)
+    made = ok()
+    Gui.Selection.addSelection(doc.Name, "A")
+    click(smoke, "NXStyle_MotionDriver")
+    joint, unit = field("Joint").currentText(), field("Velocity").suffix()
+    field("Velocity").setValue(360)
+    shot(smoke, "13_motion_driver.png")
+    made = ok() and made
+    from . import motion_doc
+    sims = motion_doc.simulations(doc)
+    smoke.check("a Solution and a Driver on the selected joint, through their dialogs", made and joint == "A"
+                and unit == " deg/s" and len(sims) == 1 and len(motion_doc.elements(sims[0])) == 1, (joint, unit))
+    # refused in the dialog itself: a second, contradicting driver passes there and is refused at Solve
+    second = motion_doc.create_element(sims[0], "Driver", "Extra", Joint=doc.getObject("D"), Velocity=10.0)
+    click(smoke, "NXStyle_MotionSolve")
+    text = information()
+    smoke.check("more drivers than the mechanism has freedom are refused with the joint's name",
+                not background.busy() and "driver on" in text and "1 degree(s) of freedom" in text, text)
+    doc.removeObject(second.Name)
+    smoke.motion_before_solve = {o.Name: o.Placement.copy() for o in doc.Objects if o.TypeId == "App::Link"}
+    smoke.motion_deadline = time.monotonic() + WAIT_S
+    click(smoke, "NXStyle_MotionSolve")
+
+
+def animation(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    import math
+
+    doc = App.getDocument(smoke.motion_docs[-1])
+    text = information()
+    shown = panel()
+    smoke.check("Solve ends with a summary and the animation", "driver: up to" in text and "Not determined" in text
+                and Gui.Control.activeDialog() and field("animationSlider") is not None, text[:1500])
+    links = smoke.motion_before_solve
+    crank = doc.getObject("Crank")
+    angle = lambda: math.degrees((crank.Placement.Rotation.multiply(links["Crank"].Rotation.inverted())).Angle)
+    field("animationSlider").setValue(25)                    # 0.25 s at 360 degrees a second
+    quarter = angle()
+    shot(smoke, "14_motion_animation.png")
+    field("animationSpeed").setValue(10)
+    field("animationPlay").setChecked(True)
+    smoke.motion_playing = (shown, quarter, time.monotonic())
+
+
+def played(smoke):
+    if not getattr(smoke, "motion_fmu", None):
+        return
+    doc = App.getDocument(smoke.motion_docs[-1])
+    shown, quarter, _t = smoke.motion_playing
+    end = shown.slider.value()
+    smoke.check("the crank turns 90 degrees in a quarter of a second, and Play runs to the end", abs(quarter - 90) < 1e-4
+                and end == 200 and not shown.play.isChecked(), (quarter, end))
+    shown.slider.setValue(60)
+    motion_ui.graph().close()                                # reads the assembly as it is drawn, with the animation open
+    shown.slider.setValue(61)
+    shown.keep.setChecked(True)
+    shown.reject()
+    kept = not doc.getObject("Crank").Placement.isSame(smoke.motion_before_solve["Crank"], 1e-3)
+    click(smoke, "NXStyle_MotionRestore")
+    same = all(doc.getObject(n).Placement.isSame(p, 1e-12) for n, p in smoke.motion_before_solve.items())
+    smoke.check("the parts stay in a chosen position on request, and Restore Design Position brings them back exactly",
+                kept and same and not Gui.Control.activeDialog(), (kept, same))
+    window = motion_ui.graph()
+    window.choose({"A driver torque", "D angle", "D velocity (angular)"})
+    QtWidgets.QApplication.processEvents()
+    window.canvas.draw()
+    shot(smoke, "15_motion_graph.png", window)
+    smoke.check("the graph shows the chosen quantities, one set of axes for each unit", len(window.figure.axes) == 3,
+                [a.get_ylabel() for a in window.figure.axes])
+    window.close()
+    out = os.path.join(os.environ["NXSTYLE_SMOKE_OUT"], "fourbar.csv")
+    motion_ui.result("Export Results").solution.write_csv(out)
+    rows = open(out, encoding="utf-8-sig").read().splitlines()
+    smoke.check("every quantity goes to a CSV file", len(rows) == 202 and "A driver torque [N m]" in rows[0], rows[0][:300])
+    doc.getObject("Lengths").set("crank", "=55 mm")
+    doc.recompute()
+    stale = motion_ui.result("Graph") is None
+    smoke.check("after a change of the parts the old result is no longer shown", stale and ("changed" in information() or
+                                                                                        "open by" in information()),
+                information())
 
 
 def wait(smoke):
@@ -118,6 +249,9 @@ def result(smoke):
         names = zipfile.ZipFile(smoke.motion_fmu).namelist() if ok else []
         smoke.check("an FMU compiled from the four-bar, with FreeCAD usable meanwhile", "modelDescription.xml" in names and
                     any(n.startswith("binaries/") for n in names), text[:1500])
+
+
+def end(smoke):
     close_all(smoke)
     if smoke.shell._app("motion"):
         smoke.shell.switch_application("modeling")

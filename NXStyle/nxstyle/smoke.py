@@ -166,7 +166,12 @@ class Smoke:
         yield self.s_motion, 2500
         yield self.s_motion_check, 500
         yield self.s_motion_wait, 300
-        yield self.s_motion_result, 2000
+        yield self.s_motion_result, 500
+        yield self.s_motion_solution, 500
+        yield self.s_motion_wait, 500
+        yield self.s_motion_animation, 1500
+        yield self.s_motion_played, 500
+        yield self.s_motion_end, 2000
         yield self.s_dfm, 1500
         yield self.s_dfm_check, 300
         yield self.s_dfm_run_notched, 500
@@ -2935,7 +2940,7 @@ class Smoke:
 
     def s_motion_check(self):
         from . import smoke_motion
-        smoke_motion.check(self)
+        smoke_motion.check_examples(self)
 
     def s_motion_wait(self):
         from . import smoke_motion
@@ -2944,6 +2949,22 @@ class Smoke:
     def s_motion_result(self):
         from . import smoke_motion
         smoke_motion.result(self)
+
+    def s_motion_solution(self):
+        from . import smoke_motion
+        smoke_motion.solution(self)
+
+    def s_motion_animation(self):
+        from . import smoke_motion
+        smoke_motion.animation(self)
+
+    def s_motion_played(self):
+        from . import smoke_motion
+        smoke_motion.played(self)
+
+    def s_motion_end(self):
+        from . import smoke_motion
+        smoke_motion.end(self)
 
     def s_view_cube(self):
         """View › Visualization › View Cube switches FreeCAD's view cube on and off (smoke_user_setup.py)."""

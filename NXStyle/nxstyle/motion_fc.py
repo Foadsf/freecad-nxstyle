@@ -19,10 +19,12 @@ KINDS = {"Revolute": "revolute", "Slider": "slider", "Cylindrical": "cylindrical
 OPEN_MM, OPEN_RAD = 0.01, 1e-4      # an assembly whose joints are further open than this has not been solved
 # The materials FreeCAD gives a part nobody assigned one to: their density of 1 kg/m^3 is a placeholder
 UNASSIGNED = ("7f9fd73b-50c9-41d8-b7b2-575a030c1eeb", "5dbb7be6-8b63-479b-ab4c-87be02ead973")
-NO_MATERIAL = "{} has no material, so its mass is unknown. Assign one (Tools > Assign Material)."
+NO_MATERIAL = "{} has no material, so its mass is unknown. Assign one (Tools > Assign Material), or give its mass with " \
+              "Motion > Link."
 
 
-NO_SOLID = "{} is a surface or a mesh and not a solid, so its mass is unknown. Make a solid of it."
+NO_SOLID = "{} is a surface or a mesh and not a solid, so its mass is unknown. Make a solid of it, or give " \
+           "the part's mass with Motion > Link."
 # they have a face to pick, but are no parts
 DATUMS = ("PartDesign::Plane", "PartDesign::Line", "PartDesign::Point", "PartDesign::CoordinateSystem")
 
@@ -383,7 +385,8 @@ def read(asm, gravity=(0.0, 0.0, -9.80665), overrides=None, masses=True):
                     sources.append(f"{rho:g} kg/m3")
             if empty:
                 if k in jointed:
-                    raise MotionError(f"{link.label} has no solid, so it has no mass. A moving part needs one.")
+                    raise MotionError(f"{link.label} has no solid, so it has no mass. A moving part needs one, or "
+                                      "its mass from Motion > Link.")
                 empty_parts.update(c.obj.Name for c in members)      # a sketch or a datum in the assembly's tree
                 continue
             total = mass_properties(bodies)
