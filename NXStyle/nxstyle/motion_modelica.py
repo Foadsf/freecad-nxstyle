@@ -145,6 +145,8 @@ class Model:
         # (variable, sign) of the torque or force put on side 2 of the joint: a flange's own is the one put on the source
         self.drives = {}                                     # by (joint index, row)
         self.loads = {}                                      # by the load's name, with its unit
+        self.inputs = {}                                     # live: input's name -> (drive, its variable), or None
+        self.drive_names = {}                                # drive's name -> its component
         self.origins = []                                    # per link: its frame's origin at the design pose
         self.mechanism = None
         self.tree = None
@@ -195,10 +197,12 @@ def _acts(joint):
     return bool(joint.driver or joint.loads or joint.speed or any(v != (None, None) for v in joint.limits.values()))
 
 
-def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="", start=None, adjustable=False):
+def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="", start=None, adjustable=False,
+             live=False):
     """The Model of ``mechanism``. ``stop_stiffness`` {"rz": N m/rad, "tz": N/m} for the joint limits;
     ``start`` is the pose at time 0 (default: the one the drivers ask for). ``adjustable``: distances are
-    parameters too, for runs with other dimensions; the compiler then cannot simplify the zeros among them."""
+    parameters too, for runs with other dimensions; the compiler then cannot simplify the zeros among them.
+    ``live``: the drives are commanded by inputs of the model and not by their functions of time."""
     mechanism, tree = _with_split_links(mechanism)
     links, joints = mechanism.links, mechanism.joints
     for i, link in enumerate(links[1:], 1):
@@ -207,7 +211,8 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
     model = Model()
     model.mechanism, model.tree = mechanism, tree
     used = set(KEYWORDS) | LIBRARIES | {"loopclosure", "arm", "along", "friction", "slidefriction",
-                                          "endstop", "slideendstop"}
+                                          "endstop", "slideendstop", "dcmotor", "dcmotorslide", "stepper", "stepperslide",
+                                          "servo", "servoslide", "drives_on"}
     model.name = identifier(name or mechanism.name, used)
     values = model.parameters
     declare, connect, extra = [], [], {}
@@ -326,6 +331,20 @@ def generate(mechanism, name="", stop_stiffness=None, stop_damping=1.0, source="
                                f"transition = {p(c + '.transition', load.transition)}) {quoted(load.label)};")
                 ends = (f"{c}.flange_a", f"{c}.flange_b")
                 effort = (f"{c}.flange_b.{'f' if slide else 'tau'}", -1)
+            elif what == "drive":
+                definition, source_text, declaration, equations, inputs = load.write(
+                    c, DOMAIN[key], p, live, lambda wanted: identifier(wanted, used))
+                extra[definition] = source_text
+                if not model.drive_names:
+                    declare.append(f"  {'input Real drives_on(start = 0)' if live else 'parameter Real drives_on = 1'} "
+                                   '"1: the drives have power";')
+                    model.inputs.update({"drives_on": None} if live else {})
+                declare.extend(f"  input Real {name}(start = 0);" for name in inputs)
+                declare.append(f"  {declaration} {quoted(load.label)};")
+                connect.extend(equations)
+                model.inputs.update({name: (load, variable) for name, variable in inputs.items()})
+                model.drive_names[load.name] = c
+                ends, effort = (f"{c}.flange_a", f"{c}.flange_b"), (f"{c}.load", 1)
             else:
                 extra["Stop" + key] = END_STOP.format(name="EndStop" if key == "rz" else "SlideEndStop", **DOMAIN[key])
                 stiffness = (stop_stiffness or default_stiffness(mechanism))[key]
