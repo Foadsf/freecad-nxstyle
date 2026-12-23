@@ -230,7 +230,12 @@ def is_stale(cset):
     except ValueError:
         return True
     first, second = analysed(cset)
-    return fingerprint(first + second) != before
+    now = fingerprint(first + second)
+    for name, seen in before.items():
+        # saved by an earlier version: volume and bounding box only, compared as it compared them
+        if seen is not None and len(seen) == 7 and now.get(name) is not None:
+            now[name] = now[name][:1] + now[name][2:8]
+    return now != before
 
 
 def resolve_rules(rules, objs):
