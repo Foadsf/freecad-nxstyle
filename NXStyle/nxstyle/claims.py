@@ -30,6 +30,19 @@ def _prop(obj, kind, name, group, doc, value=None):
             setattr(obj, name, value)
 
 
+def _link_prop(obj, kind, name, group, doc):
+    """A link property of global scope ("...Global"). Claims and clearance sets sit beside the assembly whose
+    parts they name, and FreeCAD warns about a plain link into an assembly or App::Part at every recompute ("out
+    of the allowed scope"). A file saved with the plain property gets the global one, with the same links."""
+    links = None
+    if name in obj.PropertiesList and obj.getTypeIdOfProperty(name) != kind:
+        links = getattr(obj, name)
+        obj.removeProperty(name)
+    _prop(obj, kind, name, group, doc)
+    if links:
+        setattr(obj, name, links)
+
+
 class ClaimFeature:
     def __init__(self, obj):
         obj.Proxy = self
@@ -43,14 +56,14 @@ class ClaimFeature:
         if not obj.ClaimType:
             obj.ClaimType = ["Keep-in", "Keep-out"]
             obj.ClaimType = "Keep-in"
-        _prop(obj, "App::PropertyLinkList", "Members", g, "The parts that must stay inside this claim")
+        _link_prop(obj, "App::PropertyLinkListGlobal", "Members", g, "The parts that must stay inside this claim")
         _prop(obj, "App::PropertyLength", "Margin", g, "Clearance members keep to the boundary and others keep to "
               "the claim", 0.0)
         _prop(obj, "App::PropertyEnumeration", "Level", g, "Which parts the check looks at. " + LEVEL_DOC)
         if not obj.Level:
             obj.Level = LEVELS
             obj.Level = LEVELS[0]
-        _prop(obj, "App::PropertyLink", "Source", g, "Take the claim's shape from this object (else a box)")
+        _link_prop(obj, "App::PropertyLinkGlobal", "Source", g, "Take the claim's shape from this object (else a box)")
         _prop(obj, "App::PropertyLength", "Length", g, "Box size along X", 100.0)
         _prop(obj, "App::PropertyLength", "Width", g, "Box size along Y", 100.0)
         _prop(obj, "App::PropertyLength", "Height", g, "Box size along Z", 100.0)
@@ -168,10 +181,11 @@ def claims(doc):
     return [o for o in doc.Objects if isinstance(getattr(o, "Proxy", None), ClaimFeature)]
 
 
-def global_shape(o):
+def global_shape(o, current=True):
     """o's shape where it really is: through the container it sits in (an assembly, an App::Part), whose
     placement Part.getShape(o, transform=True) alone leaves out (measured: a link at y 50 in an assembly
-    moved to x 100 came out at x 0)."""
+    moved to x 100 came out at x 0). current=False takes what FreeCAD has kept of a container, which can be out
+    of date but costs nothing: enough to tell whether there is a solid."""
     import Part
     if isinstance(o, Component):
         return o.Shape
@@ -179,10 +193,45 @@ def global_shape(o):
         parents = o.Parents
     except Exception:
         parents = []
-    if parents:
-        top, sub = parents[0]
-        return Part.getShape(top, sub, transform=True)
-    return Part.getShape(o, "", transform=True)
+    top, sub = parents[0] if parents else (o, "")
+    if current and _is_container(o):
+        _forget_shapes(top, o)
+    return Part.getShape(top, sub, transform=True)
+
+
+SHAPE_CACHE = "_Part_ShapeCache"       # the property in which FreeCAD keeps a container's compound
+
+
+def _forget_shapes(top, o):
+    """Make Part.getShape(top, path of o) build o's shape anew. FreeCAD keeps the compound of a container (an
+    assembly, an App::Part, a link to one, a link array) until a recompute, so a part moved inside it was still
+    measured where it had been. Part.clearShapeCache() does nothing in FreeCAD 1.1; the caches are emptied one
+    by one, which neither touches the document nor recomputes it (an assembly would solve its joints)."""
+    seen = set()
+
+    def forget(x):
+        key = (x.Document.Name, x.Name)
+        if key in seen:
+            return False
+        seen.add(key)
+        if SHAPE_CACHE in x.PropertiesList:
+            setattr(x, SHAPE_CACHE, None)
+        return True
+
+    def walk(x):
+        if not forget(x):
+            return
+        linked = x.getLinkedObject(False)
+        if linked is not None and linked is not x:
+            walk(linked)
+        if _is_container(x):
+            for child in x.getSubObjects():
+                c = x.getSubObject(child, retType=1)
+                if c is not None:
+                    walk(c)
+
+    walk(o)
+    forget(top)
 
 
 LEVELS = ["Top level", "Components"]
