@@ -5,7 +5,7 @@ import FreeCADGui as Gui
 
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from . import command_help, icon_theme, theme
-from .ribbon import clean_text, command_action
+from .ribbon import clean_text, command_action, trigger
 
 ROLE_CMD = Qt.UserRole + 1
 ROLE_TITLE = Qt.UserRole + 2
@@ -14,6 +14,14 @@ ROLE_SHORTCUT = Qt.UserRole + 4
 ROLE_DESCRIPTION = Qt.UserRole + 5
 ROLE_NATIVE = Qt.UserRole + 6
 ROLE_LOCATION = Qt.UserRole + 7
+
+
+def _run(name):
+    """Run a command the user picked. Std_New goes through its action, so the shell knows the user asked."""
+    if name == "Std_New":
+        trigger(name)
+    else:
+        Gui.runCommand(name)
 
 
 def rank_hits(query, entries):
@@ -274,7 +282,7 @@ class CommandFinder(QtWidgets.QLineEdit):
         if self.on_run:
             self.on_run(name)
         # Recheck after queued document/selection updates, before native dispatch.
-        QtCore.QTimer.singleShot(0, lambda: Gui.runCommand(name) if self._enabled(name) else None)
+        QtCore.QTimer.singleShot(0, lambda: _run(name) if self._enabled(name) else None)
         # QLineEdit's completer connection fills the field after mouse activation.
         # Clear after that connection too, so search metadata never remains visible.
         QtCore.QTimer.singleShot(0, self.clear)
