@@ -661,6 +661,16 @@ def _show(dialog):
     return dialog
 
 
+def _close_dialog():
+    """Close the open dialog (which cancels it) before a constraint index is read or made."""
+    old, _open["dialog"] = _open.get("dialog"), None
+    if old is not None:
+        try:
+            old.close()
+        except Exception:
+            pass
+
+
 def expression_names(doc):
     try:
         from . import expressions_host
@@ -674,6 +684,16 @@ def open_dimension_dialog(sk, index, created=False):
     """The NX dimension dialog for a constraint; Cancel removes a just-created
     Rapid Dimension, OK applies as one undo step."""
     from . import sketch_parity_host as host
+    key = host.constraint_key(sk, index)
+    old = _open.get("dialog")
+    if old is not None and getattr(old, "nx_dimension", None) == (sk.Name, key) and old.isVisible():
+        old.raise_()                        # already open on this dimension
+        return old
+    _close_dialog()                         # cancelling a new dimension moves the later indices
+    index = host.find_constraint(sk, index, key)
+    if index is None:
+        _status("That dimension is no longer in the sketch")
+        return None
     values = host.dimension_values(sk, index)
     rows = host.constraint_rows(sk)
     # scale-to-first is for setting the first dimension on a fresh profile,
@@ -682,8 +702,12 @@ def open_dimension_dialog(sk, index, created=False):
     widget = DimensionDialogWidget(values, expression_names(sk.Document), first)
 
     def on_ok():
+        now = host.find_constraint(sk, index, key)
+        if now is None:
+            raise ValueError("this dimension was deleted or changed since the dialog opened; "
+                             "nothing was changed")
         edit = widget.values()
-        report = host.apply_dimension(sk, index, edit,
+        report = host.apply_dimension(sk, now, edit,
                                       scale_first=edit.pop("scale_first", True))
         HISTORY.append({"dimension": report, "values": edit})
         note = (f" — sketch scaled ×{report['scaled']:g} to the first dimension"
@@ -694,11 +718,17 @@ def open_dimension_dialog(sk, index, created=False):
 
     def on_cancel():
         if created:
-            host.delete_relation(sk, index)
-            _status("Rapid Dimension cancelled; the dimension was removed")
+            now = host.find_constraint(sk, index, key)
+            if now is None:
+                _status("Rapid Dimension cancelled; its dimension had already been deleted or changed")
+            else:
+                host.delete_relation(sk, now)
+                _status("Rapid Dimension cancelled; the dimension was removed")
         refresh_relations()
 
-    return _show(FloatingDialog("Dimension", widget, on_ok, on_cancel))
+    dialog = _show(FloatingDialog("Dimension", widget, on_ok, on_cancel))
+    dialog.nx_dimension = (sk.Name, key)
+    return dialog
 
 
 def _selection_picks(sk):
@@ -743,6 +773,7 @@ def rapid_dimension(sk=None):
         return open_dimension_dialog(sk, dimension)
     spec, method = core.rapid_dimension_spec(picks)
     if spec is not None:
+        _close_dialog()
         report = host.create_dimension(sk, spec)
         return open_dimension_dialog(sk, report["index"], created=True)
     _status("Rapid Dimension: select a line, circle, two points, or a point and a line")
@@ -923,13 +954,8 @@ def open_project_curve():
                         + " geometry")
                 return True
             raise ValueError("select the edges to project first")
-        made = []
-        for obj_name, sub, _label in picks:
-            geo = host.project_curve(sk, obj_name, sub, values["defining"],
-                                     values["intersection"])
-            made.append(geo)
-            if values["region_copy"]:
-                host.region_boundary_copy(sk, geo)
+        made = host.project_curves(sk, [(obj_name, sub) for obj_name, sub, _label in picks],
+                                   values["defining"], values["intersection"], values["region_copy"])
         HISTORY.append({"project_curve": made, "defining": values["defining"]})
         _status(f"Project Curve: {len(made)} curve(s) projected as "
                 + ("defining" if values["defining"] else "reference") + " geometry")
@@ -1152,7 +1178,8 @@ class SketchParityGuard(QtCore.QObject):
         if t in (QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease,
                  QtCore.QEvent.MouseMove):
             self._watch_click(t, obj, ev)
-        if t == QtCore.QEvent.MouseButtonDblClick and ev.button() == Qt.LeftButton:
+        if t == QtCore.QEvent.MouseButtonDblClick and ev.button() == Qt.LeftButton \
+                and self._in_graphics(obj):
             sk = _edited_sketch()
             if sk is not None:
                 dimension = self._preselected_dimension(sk)

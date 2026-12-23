@@ -64,7 +64,7 @@ DEFAULTS = {
     "cut_diameter": 10.0,         # counterbore / countersink / counterdrill diameter
     "cut_depth": 5.0,             # counterbore / counterdrill depth
     "countersink_angle": 90.0,
-    "tapered_angle": 2.0,         # half-angle of a tapered hole, degrees
+    "tapered_angle": 2.0,         # from the axis, degrees; negative widens with depth (see _host_taper)
     "threaded": False,
     "thread_type": None,          # FreeCAD ThreadType enum value, e.g. 'ISOMetricProfile'
     "thread_size": None,          # FreeCAD ThreadSize enum value, e.g. 'M6'
@@ -80,6 +80,15 @@ _CUT_TYPE = {"simple": "None", "counterbore": "Counterbore", "countersink": "Cou
              "counterdrill": "Counterdrill", "tapered": "None"}
 _DEPTH_TYPE = {"dimension": "Dimension", "through_all": "ThroughAll"}
 _DRILL_POINT = {"angled": "Angled", "flat": "Flat"}
+TAPER_LIMIT = 90.0       # Taper Angle stays inside this, either way
+
+
+def _host_taper(angle):
+    """The dialog's Taper Angle (from the axis, as in NX) <-> PartDesign's TaperedAngle (from the face: 90 is
+    cylindrical, 88 narrows by 2 degrees a side). Its own inverse."""
+    return 90.0 - float(angle)
+
+
 # What the host's thread enumerations hold while no thread is chosen.
 NO_CHOICE = (None, "", "None", "---")
 
@@ -141,8 +150,8 @@ def validate(params):
             problems.append("Countersink Angle must be between 0 and 180 degrees")
     if p["form"] == "tapered":
         angle = _num(p.get("tapered_angle"))
-        if angle is None or not 0 < angle < 45:
-            problems.append("Taper Angle must be between 0 and 45 degrees")
+        if angle is None or not -TAPER_LIMIT < angle < TAPER_LIMIT:
+            problems.append("Taper Angle must be between -90 and 90 degrees")
     if p["drill_point"] == "angled":
         angle = _num(p.get("tip_angle"))
         if angle is None or not 0 < angle < 180:
@@ -214,7 +223,7 @@ def apply_to_feature(feature, params):
         set_prop("ModelThread", bool(p["model_thread"]))
     set_prop("Tapered", p["form"] == "tapered")
     if p["form"] == "tapered":
-        set_prop("TaperedAngle", float(p["tapered_angle"]))
+        set_prop("TaperedAngle", _host_taper(p["tapered_angle"]))
     kept = p["cut_type"] if p["form"] in ("standard", "tapered") else None
     set_prop("HoleCutType", kept or _CUT_TYPE.get(p["form"], "None"))
     if p["form"] in ("counterbore", "countersink", "counterdrill"):
@@ -255,11 +264,13 @@ def params_from_feature(feature):
         p["form"] = "simple"
     for key, prop in (("diameter", "Diameter"), ("depth", "Depth"), ("tip_angle", "DrillPointAngle"),
                       ("cut_diameter", "HoleCutDiameter"), ("cut_depth", "HoleCutDepth"),
-                      ("countersink_angle", "HoleCutCountersinkAngle"),
-                      ("tapered_angle", "TaperedAngle")):
+                      ("countersink_angle", "HoleCutCountersinkAngle")):
         v = _num(getattr(feature, prop, None))
         if v is not None:
             p[key] = v
+    taper = _num(getattr(feature, "TaperedAngle", None))
+    if p["form"] == "tapered" and taper is not None:
+        p["tapered_angle"] = _host_taper(taper)
     p["depth_type"] = "through_all" if getattr(feature, "DepthType", "Dimension") == "ThroughAll" \
         else "dimension"
     p["drill_point"] = "flat" if getattr(feature, "DrillPoint", "Angled") == "Flat" else "angled"

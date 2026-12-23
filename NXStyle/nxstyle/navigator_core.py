@@ -378,6 +378,11 @@ def apply_reorder(doc, body, new_order):
         new_group.append(next(it) if o in slots else o)
     new_group += [o for o in refill if o not in new_group]
 
+    # A Tip at the end of the history follows the end; one set back with Make Current stays on its feature
+    tip = getattr(body, "Tip", None)
+    old_last = list(by_name)[-1] if by_name else None
+    at_end = tip is not None and getattr(tip, "Name", None) == old_last
+
     doc.openTransaction("Reorder features")
     try:
         previous = None
@@ -385,6 +390,8 @@ def apply_reorder(doc, body, new_order):
             by_name[name].BaseFeature = previous
             previous = by_name[name]
         body.Group = new_group
+        if at_end:
+            body.Tip = by_name[new_order[-1]]
         doc.recompute()
         newly_failed = [by_name[n] for n in new_order
                         if has_error(by_name[n]) and n not in was_failed]
