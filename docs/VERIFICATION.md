@@ -71,9 +71,11 @@ that stated, not that it passed quietly.
 
 ## In CI
 
-`.github/workflows/ci.yml` has four jobs; the first three predate this
-harness and keep their own commands, which the harness mirrors:
+`.github/workflows/ci.yml` has five jobs. Apart from `freecad-host`, they
+keep their own commands, which the harness mirrors where it has a stage:
 
+- `motion` (Ubuntu/Windows): installs the pinned JModelica and runs the
+  Motion, robot and optimizer unit tests against it.
 - `qt-interactions` (Ubuntu/Windows): the `qt` stage's command, plus an icon
   contact sheet.
 - `test` (Ubuntu/Windows, submodules checked out,
@@ -88,6 +90,10 @@ harness and keep their own commands, which the harness mirrors:
   that does not match the pin), unpacks it with `--appimage-extract`, points
   `NXSTYLE_FREECADCMD` at the unpacked `AppRun freecadcmd`, and runs
   `python tools/verify.py --require-freecad --require-qt --require-lint`.
+  It installs the pinned JModelica first, as the `motion` job does, and sets
+  `NXSTYLE_REQUIRE_JMODELICA=1`, so the Motion, robot and optimizer checks
+  fail rather than skip without it (numpy and SciPy are installed for the
+  unit stage).
 
 Why not `apt install freecad`? Checked 2026-12-11: Ubuntu 22.04's universe
 carries FreeCAD 0.19.2 and Ubuntu 24.04 has no `freecad` candidate at all,
