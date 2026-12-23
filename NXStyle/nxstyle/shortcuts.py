@@ -155,6 +155,7 @@ TABLE = [
 RELOCATE = {
     "Std_Quit": "",                  # Ctrl+Q finishes a sketch; Alt+F4 still quits
     "Std_CloseActiveWindow": "Ctrl+F4",
+    "Std_Refresh": "Ctrl+R",         # F5 redraws the view (NX Refresh); Ctrl+R stays recompute
 }
 
 
@@ -260,22 +261,43 @@ class Shortcuts:
     # ---------------------------------------------------------------- apply
     def apply(self):
         known = _known()
+        ours = set()
+        relocated = []          # (key, command, QAction)
         for name, seq in RELOCATE.items():
-            if name in known:
-                Gui.Command.get(name).setShortcut(seq)
+            if name not in known:
+                continue
+            cmd = Gui.Command.get(name)
+            cmd.setShortcut(seq)
+            acts = cmd.getAction() or []
+            if seq:
+                key = norm(seq)
+                for act in acts:
+                    act.setShortcut(QtGui.QKeySequence(key))
+                    act.setShortcutContext(Qt.WindowShortcut)
+                    ours.add(id(act))
+                if acts:
+                    self.targets[key] = acts[0]
+                    self.commands[key] = name
+                    relocated.append((key, name, acts[0]))
+            else:
+                for act in acts:
+                    act.setShortcut(QtGui.QKeySequence())
         primaries = {}
         wanted = []             # (key, entry, command or "")
         for e in self.entries:
             e.resolved = resolve(e, known)
             wanted.append((norm(e.keys), e))
-        ours = set()
         for key, e in wanted:
             act = self._target_action(key, e, primaries)
             if act is not None:
                 ours.add(id(act))
                 self.targets[key] = act
-        self._free_keys([k for k, _ in wanted], ours)
+        self._free_keys([k for k, _ in wanted] + [k for k, _, _ in relocated], ours)
         # assign after freeing, so freeing cannot remove our own keys
+        for key, name, act in relocated:
+            Gui.Command.get(name).setShortcut(key)
+            if norm(act.shortcut().toString()) != key:
+                act.setShortcut(QtGui.QKeySequence(key))
         for key, e in wanted:
             act = self.targets.get(key)
             if act is None:
@@ -295,7 +317,7 @@ class Shortcuts:
         return self.rows
 
     def shortcuts_for(self, command):
-        """Live keys, including aliases; never infer a binding from a default table."""
+        """Live keys, including aliases and relocated FreeCAD keys; never infer from defaults."""
         found = []
         for entry in self.entries:
             if entry.resolved != command:
@@ -307,6 +329,13 @@ class Shortcuts:
                 found.extend(s.toString() for s in act.shortcuts() if not s.isEmpty())
             except RuntimeError:
                 continue
+        if RELOCATE.get(command):
+            act = self.targets.get(norm(RELOCATE[command]))
+            if act is not None:
+                try:
+                    found.extend(s.toString() for s in act.shortcuts() if not s.isEmpty())
+                except RuntimeError:
+                    pass
         return list(dict.fromkeys(found))
 
     def attach_to_window(self):
