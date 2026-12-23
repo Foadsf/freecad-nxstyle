@@ -72,6 +72,19 @@ class Harness(unittest.TestCase):
         self.assertEqual(dlg.problems(), [])
         self.assertIn("+0.100 / -0.050", dlg.tolerance_preview.text())
 
+    def test_dimension_dialog_fits_a_768_pixel_screen(self):
+        dlg = self.dialog(self.ui.DimensionDialog, {})
+        dlg.show()
+        self.app.processEvents()
+        dlg.resize(dlg.width(), 400)
+        self.app.processEvents()
+        self.assertLessEqual(dlg.height(), 400, "it can be made to fit")
+        self.assertLessEqual(dlg.height(), dlg.screen().availableGeometry().height())
+        area = dlg.findChild(QtWidgets.QScrollArea)
+        self.assertIsNotNone(area, "what does not fit scrolls")
+        self.assertFalse(area.isAncestorOf(dlg.buttons), "OK and Cancel stay in reach")
+        self.assertTrue(area.isAncestorOf(dlg.method))
+
     def test_dimension_dialog_tolerance_fields_enable_by_type(self):
         dlg = self.dialog(self.ui.DimensionDialog, {})
         self.assertFalse(dlg.upper.isEnabled())
