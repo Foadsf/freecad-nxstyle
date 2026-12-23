@@ -137,6 +137,8 @@ class FcScripts(unittest.TestCase):
         for path in sorted((ROOT / "tests").glob("fc_*.py")):
             with self.subTest(script=path.name):
                 text = path.read_text(encoding="utf-8")
+                if "launch_nx.py --run tests/" + path.name in text:
+                    continue        # needs the window: its exit code is the one --run passes on (sys.exit)
                 tree = ast.parse(text)
                 guarded = any(isinstance(node, ast.Try) and
                               any(isinstance(h, ast.ExceptHandler) for h in node.handlers) and
