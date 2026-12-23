@@ -6,7 +6,6 @@
 Prints one line per check, writes them to results.txt, exits non-zero when one fails.
 """
 
-import math
 import os
 import sys
 import tempfile
