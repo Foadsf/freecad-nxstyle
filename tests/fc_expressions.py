@@ -220,8 +220,8 @@ def main():
     order, problem = nav.plan_move(nav.timeline_rows(body), "Boss", "Pad", after=False)
     ok, problems = nav.apply_reorder(doc, body, order)
     check(ok and boss.BaseFeature is None and pad.BaseFeature is boss
-          and body.Tip is boss,
-          "reorder rewires the BaseFeature chain", (problems, order))
+          and body.Tip is pad and close(body.Shape.Volume, full),
+          "reorder rewires the BaseFeature chain and the Tip follows the end", (problems, order, body.Shape.Volume))
     check([o.Name for o in body.Group] == ["Sketch2", "Boss", "Sketch", "Pad"],
           "reorder moves profile sketches with their features",
           [o.Name for o in body.Group])
