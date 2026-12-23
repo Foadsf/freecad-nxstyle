@@ -885,10 +885,19 @@ def exploded_to_drawing(doc, asm, obj):
         holder.Shape = shape
         page = doc.addObject("TechDraw::DrawPage", "ExplodedDrawing")
         page.Label = obj.Label + " drawing"
+        # a page without a template cannot be opened ("Template not set")
+        template = doc.addObject("TechDraw::DrawSVGTemplate", "ExplodedTemplate")
+        template.Template = os.path.join(App.getResourceDir(), "Mod", "TechDraw", "Templates", "ISO",
+                                         "A3_Landscape_ISO5457_advanced.svg")
+        page.Template = template
         view = doc.addObject("TechDraw::DrawViewPart", "ExplodedViewDrawing")
         view.Label = obj.Label
-        page.Views = [view]
+        page.addView(view)
         view.Source = [holder]
+        view.Direction = App.Vector(1, -1, 1)
+        view.XDirection = App.Vector(1, 1, 0)
+        view.ScaleType = "Automatic"
+        view.X, view.Y = float(template.Width) / 2, float(template.Height) / 2
         doc.recompute()
         return [page.Name]
 
