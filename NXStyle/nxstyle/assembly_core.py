@@ -324,13 +324,23 @@ def infer_center(comp_face, boundary1, boundary2, thickness):
         return {"ok": False,
                 "reason": f"the boundary planes are {angle:.1f} degrees apart; "
                           "Center needs parallel boundaries"}
+    angle = angle_between(comp_face["normal"], boundary1["normal"])
+    if min(angle, 180 - angle) > 1.0:
+        return {"ok": False,
+                "reason": f"the component face is {angle:.1f} degrees from the boundary planes; "
+                          "Center needs a face parallel to them"}
     axis = _norm(boundary1["normal"])
     p1 = _dot(axis, boundary1["center"])
     p2 = _dot(axis, boundary2["center"])
     offset, problem = center_distance(p1, p2, thickness)
     if problem:
         return {"ok": False, "reason": problem}
-    return {"ok": True, "host_type": "Distance", "distance": offset,
+    # the joint places the picked face: it is the near one of the part when it faces the first boundary,
+    # else the far one, which lies the thickness further on
+    towards = 1.0 if p2 >= p1 else -1.0
+    far = _dot(axis, _norm(comp_face["normal"])) * towards > 0
+    return {"ok": True, "host_type": "Distance", "distance": offset + thickness if far else offset,
+            "clearance": offset,
             "note": f"centred: {offset:.3g} mm clearance on each side. Center "
                     "is a Distance joint at that offset, so it does not follow "
                     "if a boundary later moves; re-run Center after moving one."}

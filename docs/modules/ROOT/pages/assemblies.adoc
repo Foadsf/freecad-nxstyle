@@ -45,7 +45,7 @@ The Assembly Constraints group carries NX's names:
 | Touch/Align | Distance (offset 0) | Two planar faces against each other. Opposite normals Touch, the same normal Aligns; inferred from the picked faces.
 | Distance | Distance | Two planar faces at a distance.
 | Concentric | Revolute | A hole on a pin: on one axis, faces together, free to turn.
-| Fit | Cylindrical + Distance | A pin in a hole: cylindrical faces centred, seat faces touching; spin only is left.
+| Fit | Cylindrical + Distance | A pin in a hole: cylindrical faces centred, spin and slide left. With *Seat faces*, select also one flat face of each part, across its axis: those touch and spin only is left.
 | Center | Distance at the centred offset | A component centred between two parallel faces.
 | Align Axes | Cylindrical | Two cylinders or holes on one axis; free to slide and turn.
 | Align/Lock | Slider | On one axis, free to slide, not to turn.
