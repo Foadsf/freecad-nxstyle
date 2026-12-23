@@ -200,6 +200,25 @@ def started_elsewhere():
     process.wait()
     panel = twin_ui.watch(process.ready["port"])
     settle(lambda: panel.frames > 3, 10)
+    other = twin_wiring.LinkClient("127.0.0.1", process.ready["port"], 5, "a controller")
+    for values in ({"enable": False}, {"enable": True, "Motor.voltage": 6.0}):
+        other.request({"op": "exchange", "set": values, "get": []})
+
+    def hold(limit):                                         # the controller goes on asking, or the watchdog stops the drives
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            other.request({"op": "exchange", "get": []})
+            settle(limit=0.1)
+    hold(0.5)
+    click(panel, "machineStop")
+    hold(0.3)
+    click(panel, "machineOn")
+    hold(1.0)
+    check(panel.values["drives_on"] and panel.values["Turn.speed"] > 100,
+          "Drives On while watching keeps the voltage of the controller", panel.values["Turn.speed"])
+    click(panel, "machineStop")
+    other.close()
+    settle(limit=0.3)
     panel.fields["Motor.voltage"].setValue(12.0)
     click(panel, "machineOn")
     settle(lambda: panel.values["Swing.angle"] > 130, 10)

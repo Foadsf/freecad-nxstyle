@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "NXStyle"))
 import FreeCAD as App  # noqa: E402
 import numpy as np  # noqa: E402
 
-from nxstyle import (jmodelica, motion_doc, motion_run, robot_fc, twin_client, twin_doc,  # noqa: E402
+from nxstyle import (jmodelica, motion_doc, motion_examples as ex, motion_run, robot_fc, twin_client, twin_doc,  # noqa: E402
                      twin_examples as tx, twin_wiring)
 from nxstyle.motion_core import MotionError  # noqa: E402
 
@@ -245,11 +245,38 @@ def test_refusals():
           "motors and sensors are saved with the document", kinds)
 
 
+def test_encoders_of_two_motors():
+    """A cylindrical joint with a motor that turns and one that slides: each encoder has the ratio of its own."""
+    doc = App.newDocument("Spindle")
+    bodies = [doc.addObject("Part::Box", name) for name in ("Block", "Quill")]
+    for body in bodies:
+        body.ShapeMaterial = ex.material(ex.STEEL)
+    doc.recompute()
+    asm = ex.new_assembly(doc, "Spindle")
+    links = [ex._link(asm, body, name, App.Placement(App.Vector(0, 0, z), App.Rotation()))
+             for body, name, z in zip(bodies, ("Fixed", "Moving"), (0, 20))]
+    doc.recompute()
+    ex.ground(asm, links[0])
+    joint = ex.joint(asm, "Both", "Cylindrical", (links[0], App.Placement()), (links[1], App.Placement()))
+    doc.recompute()
+    asm.solve()
+    sim = motion_doc.create_simulation(asm)
+    for along, turns, lead in (("Rotation", 10.0, 5.0), ("Translation", 3.0, 4.0)):
+        motion_doc.create_element(sim, "DCMotor", f"{along} motor", Joint=joint, Along=along, Ratio=turns, Lead=lead)
+        motion_doc.create_element(sim, "Sensor", f"{along} encoder", Joint=joint, Along=along, Type="Encoder", Shaft="Motor",
+                                  Counts=1000.0)
+    reading = motion_doc.read(sim)
+    counts = {e.Label: twin_doc.sensor(e, reading).counts for e in motion_doc.elements(sim) if motion_doc.kind_of(e) == "Sensor"}
+    turn, slide = counts["Rotation encoder"] * 2 * math.pi, counts["Translation encoder"] * 0.004
+    check(abs(turn - 10000) < 1e-6 and abs(slide - 3000) < 1e-6,
+          "each encoder on a cylindrical joint counts its own motor, per turn and per 4 mm", (turn, slide))
+
+
 if jmodelica.discover() is None:
     print("SKIP: JModelica is not installed")
 else:
     wanted = [n for n in os.environ.get("NXSTYLE_ONLY", "").split(",") if n]
-    for test in (test_axis, test_crank, test_arm, test_refusals):
+    for test in (test_axis, test_crank, test_arm, test_refusals, test_encoders_of_two_motors):
         if wanted and test.__name__ not in wanted:
             continue
         try:

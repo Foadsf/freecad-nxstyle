@@ -158,7 +158,8 @@ def check(reading):
 def _motor_ratio(e, joint, row):
     sim = motion_doc.simulation_of(e)
     for other in motion_doc.elements(sim) if sim else ():
-        if other.Active and motion_doc.kind_of(other) in ("DCMotor", "Stepper") and other.Joint == e.Joint:
+        if other.Active and motion_doc.kind_of(other) in ("DCMotor", "Stepper") and other.Joint == e.Joint \
+                and motion_doc.row_of(joint.kind, other.Along) == row:
             return abs(ratio(other, row))
     raise MotionError(f"{e.Label} sits on the motor of {joint.label}, which has none with a gear. Add the motor first, or put "
                       "the sensor on the joint.")

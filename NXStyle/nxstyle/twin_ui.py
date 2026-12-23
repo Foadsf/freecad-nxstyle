@@ -28,7 +28,7 @@ class LivePanel:
         self.sim, self.reading, self.document = sim, reading, document
         self.link, self.process, self.folder = link, process, folder
         self.values, self.fields, self.error, self.is_open = {}, {}, "", True
-        self.frames, self.queue = 0, []
+        self.frames, self.queue, self.typed = 0, [], set()
         d = link.description
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle("Machine")
@@ -107,16 +107,16 @@ class LivePanel:
         if s["type"] == "bool":
             w = QtWidgets.QCheckBox()
             w.setChecked(bool(s.get("initial")))
-            w.toggled.connect(lambda on: self._write(name, bool(on)))
+            w.toggled.connect(lambda on: self._type(name, bool(on)))
         elif s["type"] == "string":
             w = QtWidgets.QLineEdit(s.get("initial") or "")
-            w.editingFinished.connect(lambda: self._write(name, w.text()))
+            w.editingFinished.connect(lambda: self._type(name, w.text()))
         else:
             whole = s["type"] == "int"
             w = spin(s.get("initial") or 0.0, 0 if whole else 4, s.get("min", -1e9), s.get("max", 1e9))
             w.setSuffix(f" {s['unit']}" if s.get("unit") else "")
             w.setKeyboardTracking(False)
-            w.valueChanged.connect(lambda value: self._write(name, int(value) if whole else float(value)))
+            w.valueChanged.connect(lambda value: self._type(name, int(value) if whole else float(value)))
         w.setObjectName(f"input {name}")
         w.setToolTip(s.get("description", ""))
         self.fields[name] = w
@@ -136,13 +136,19 @@ class LivePanel:
     def _write(self, name, value):
         self._send({"op": "exchange", "set": {name: value}, "get": []})
 
+    def _type(self, name, value):
+        self.typed.add(name)
+        self._write(name, value)
+
     def _on(self):
         """The drives get power when ``enable`` changes to true, so it is switched off first. What the fields show is
-        sent along: another client may have written since."""
+        sent along: another client may have written since. In a machine that another program has started, only what was
+        typed here: the other fields do not know its targets, and the machine would move to where they stand."""
+        fields = {n: w for n, w in self.fields.items() if self.process or n in self.typed}
         self._write("enable", False)
         self._send({"op": "exchange", "get": [], "set": {
             **{n: w.isChecked() if isinstance(w, QtWidgets.QCheckBox) else w.text() if isinstance(w, QtWidgets.QLineEdit)
-               else int(w.value()) if w.decimals() == 0 else w.value() for n, w in self.fields.items()}, "enable": True}})
+               else int(w.value()) if w.decimals() == 0 else w.value() for n, w in fields.items()}, "enable": True}})
 
     def _control(self, action):
         self._send({"op": "control", "action": action})
