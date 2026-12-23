@@ -69,6 +69,24 @@ def dof_status(sk):
     }
 
 
+def constraint_key(sk, index):
+    """What tells a dimension apart from the others: the host's constraints have no id, and their indices
+    move when an earlier one is deleted. A reference dimension's value follows the geometry, so it is left out."""
+    c = sk.Constraints[index]
+    value = round(float(c.Value), 9) if core.is_dimension(c.Type) and sk.getDriving(index) else None
+    return (c.Type, c.First, c.FirstPos, c.Second, c.SecondPos, c.Third, c.ThirdPos, c.Name, value)
+
+
+def find_constraint(sk, index, key):
+    """Where the constraint with this key is now (index first), or None when it is gone or changed, or when
+    it cannot be told from another."""
+    count = len(sk.Constraints)
+    if index < count and constraint_key(sk, index) == key:
+        return index
+    found = [i for i in range(count) if constraint_key(sk, i) == key]
+    return found[0] if len(found) == 1 else None
+
+
 def delete_relation(sk, index):
     doc = sk.Document
     doc.openTransaction("Delete Relation")
@@ -391,10 +409,20 @@ def measured_value(sk, spec):
     raise ValueError(f"cannot measure dimension spec {spec!r}")
 
 
+def _counterclockwise(sk, spec):
+    """An angle between two lines is measured from the first to the second, counterclockwise: taken in the
+    other order, the host turns the geometry to suit the (unsigned) measured value."""
+    if spec[0] != "Angle" or len(spec) != 3:
+        return spec
+    a, b = (sk.Geometry[geo].EndPoint - sk.Geometry[geo].StartPoint for geo in spec[1:])
+    return spec if a.x * b.y - a.y * b.x >= 0 else (spec[0], spec[2], spec[1])
+
+
 def create_dimension(sk, spec, values=None, scale_first=True):
     """Rapid Dimension: add the dimension at its measured value, then apply the
     dialog values (scale-to-first included) — one undo step in total."""
     values = dict(values or {})
+    spec = _counterclockwise(sk, spec)
     current = measured_value(sk, spec)
     doc = sk.Document
     report = {"scaled": None, "reason": ""}
@@ -424,24 +452,51 @@ def external_count(sk):
     return max(0, len(sk.ExternalGeo) - 2)
 
 
-def project_curve(sk, obj_name, sub, defining=False, intersection=False):
-    """Project an edge into the sketch: reference by default (NX), defining on
-    request. Returns the external GeoId (-3, -4, …)."""
+def _in_one_step(sk, name, make):
+    """make() as one undo step, or none of it."""
     doc = sk.Document
-    before = external_count(sk)
-    doc.openTransaction("Project Curve")
+    doc.openTransaction(name)
     try:
-        sk.addExternal(obj_name, sub, bool(defining), bool(intersection))
+        made = make()
         doc.commitTransaction()
     except Exception:
         doc.abortTransaction()
+        doc.recompute()
+        sk.solve()
         raise
     doc.recompute()
+    sk.solve()
+    return made
+
+
+def _project(sk, obj_name, sub, defining, intersection):
+    before = external_count(sk)
+    sk.addExternal(obj_name, sub, bool(defining), bool(intersection))
+    sk.Document.recompute()
     sk.solve()
     if external_count(sk) <= before:
         raise ValueError(f"the host did not project {sub} of {obj_name} "
                          "(it may already be projected)")
     return -3 - before
+
+
+def project_curve(sk, obj_name, sub, defining=False, intersection=False):
+    """Project an edge into the sketch: reference by default (NX), defining on
+    request. Returns the external GeoId (-3, -4, …)."""
+    return _in_one_step(sk, "Project Curve",
+                        lambda: _project(sk, obj_name, sub, defining, intersection))
+
+
+def project_curves(sk, picks, defining=False, intersection=False, region_copy=False):
+    """Project [(object name, sub)] as one step: one that fails leaves none. Returns their GeoIds."""
+    def make():
+        made = []
+        for obj_name, sub in picks:
+            made.append(_project(sk, obj_name, sub, defining, intersection))
+            if region_copy:
+                _region_copy(sk, made[-1])
+        return made
+    return _in_one_step(sk, "Project Curve", make)
 
 
 def external_defining_map(sk):
@@ -487,27 +542,22 @@ def region_boundary_copy(sk, external_geo):
     to it). Returns the new GeoId. The copy follows the projection through its
     relations; if the source edge is renamed by a modelling change (toponaming)
     the projection itself is what breaks first, as on the host generally."""
+    return _in_one_step(sk, "Region Boundary", lambda: _region_copy(sk, external_geo))
+
+
+def _region_copy(sk, external_geo):
     ext = sk.ExternalGeo[-external_geo - 1]
-    doc = sk.Document
-    doc.openTransaction("Region Boundary")
-    try:
-        geo = sk.addGeometry(ext.copy(), False)
-        # the copy of external geometry carries its construction facade on
-        # 1.1.4 (measured): force defining so it joins the profile Shape
-        sk.setConstruction(geo, False)
-        if ext.TypeId in ("Part::GeomLineSegment", "Part::GeomArcOfCircle",
-                          "Part::GeomArcOfEllipse"):
-            sk.addConstraint(Sketcher.Constraint("Coincident", geo, 1, external_geo, 1))
-            sk.addConstraint(Sketcher.Constraint("Coincident", geo, 2, external_geo, 2))
-        elif ext.TypeId == "Part::GeomCircle":
-            sk.addConstraint(Sketcher.Constraint("Coincident", geo, 3, external_geo, 3))
-            sk.addConstraint(Sketcher.Constraint("Equal", geo, external_geo))
-        doc.commitTransaction()
-    except Exception:
-        doc.abortTransaction()
-        raise
-    doc.recompute()
-    sk.solve()
+    geo = sk.addGeometry(ext.copy(), False)
+    # the copy of external geometry carries its construction facade on
+    # 1.1.4 (measured): force defining so it joins the profile Shape
+    sk.setConstruction(geo, False)
+    if ext.TypeId in ("Part::GeomLineSegment", "Part::GeomArcOfCircle",
+                      "Part::GeomArcOfEllipse"):
+        sk.addConstraint(Sketcher.Constraint("Coincident", geo, 1, external_geo, 1))
+        sk.addConstraint(Sketcher.Constraint("Coincident", geo, 2, external_geo, 2))
+    elif ext.TypeId == "Part::GeomCircle":
+        sk.addConstraint(Sketcher.Constraint("Coincident", geo, 3, external_geo, 3))
+        sk.addConstraint(Sketcher.Constraint("Equal", geo, external_geo))
     return geo
 
 
