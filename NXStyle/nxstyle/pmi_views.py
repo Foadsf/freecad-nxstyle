@@ -142,6 +142,18 @@ def project_to_plane(point, plane_point, direction, up):
     return tuple(plane_point[i] + right[i] * _dot(rel, right) + u[i] * _dot(rel, u) for i in range(3))
 
 
+def ray_to_plane(point, ray, plane_point, direction, up):
+    """Where the camera ray through point, running along ray, meets the view plane through plane_point, or
+    None when the plane is seen (nearly) edge-on, within 3 degrees."""
+    back = frame(direction, up)[2]
+    along = _dot(_unit(ray), back)
+    if abs(along) < 0.05:
+        return None
+    t = _dot(tuple(plane_point[i] - point[i] for i in range(3)), back) / along
+    unit = _unit(ray)
+    return tuple(point[i] + t * unit[i] for i in range(3))
+
+
 def offset_for_click(anchor, clicked, direction, up):
     """Label offset (from anchor) that puts the label at the clicked point, in the view plane
     through the anchor: NX places PMI where the user clicks, in the plane of its model view."""

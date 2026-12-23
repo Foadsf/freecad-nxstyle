@@ -724,8 +724,10 @@ def auxiliary_view(parent, edge_sub, at=None):
     direction_paper = edge_paper_direction(parent, int(edge_sub[4:]))
     if direction_paper is None:
         raise ValueError("that edge has no direction in the view (an arc or circle?)")
+    ends = edge_endpoints(parent, int(edge_sub[4:]))        # about the view's centre, paper y up
+    middle = tuple((ends[0][i] + ends[1][i]) / 2.0 for i in (0, 1))
     got = core.auxiliary_direction(tuple(parent.Direction), tuple(parent.XDirection),
-                                   direction_paper)
+                                   direction_paper, middle)
     if got is None:
         raise ValueError("that edge has no direction in the view")
     direction, xdirection = got

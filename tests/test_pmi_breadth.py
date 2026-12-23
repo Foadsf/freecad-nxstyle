@@ -187,6 +187,19 @@ class Placement(unittest.TestCase):
         offset = pmi_views.offset_for_click((10.0, 5.0, 10.0), (30.0, 99.0, 25.0), *front)
         self.assertEqual(offset, (20.0, 0.0, 15.0))   # the click's Y is projected away
 
+    def test_click_from_another_view_follows_the_camera_ray(self):
+        front = pmi_views.STANDARD["Front"]
+        ray = (-1.0, 1.0, -1.0)                       # seen obliquely; the label plane is y = 5
+        for depth in (0.0, 40.0):                     # wherever on the ray the view puts its point
+            clicked = tuple(p + depth * r for p, r in zip((30.0, 5.0, 25.0), ray))
+            hit = pmi_views.ray_to_plane(clicked, ray, (10.0, 5.0, 10.0), *front)
+            for got, want in zip(hit, (30.0, 5.0, 25.0)):
+                self.assertAlmostEqual(got, want)
+
+    def test_a_label_plane_seen_edge_on_has_no_hit(self):
+        front = pmi_views.STANDARD["Front"]           # plane XZ, seen from the top
+        self.assertIsNone(pmi_views.ray_to_plane((30.0, 70.0, 25.0), (0.0, 0.0, -1.0), (10.0, 5.0, 10.0), *front))
+
     def test_drag_moves_by_cursor_travel_in_the_plane(self):
         front = pmi_views.STANDARD["Front"]
         offset = pmi_views.drag_offset((20.0, 0.0, 15.0), (30.0, 0.0, 25.0), (35.0, 50.0, 20.0), *front)

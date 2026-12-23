@@ -28,12 +28,30 @@ _observer = {"balloon": None}
 
 
 # ------------------------------------------------------------------ dialog base
+class _Scroll(QtWidgets.QScrollArea):
+    """A frameless scroll area that asks for its whole content and can be made smaller than it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QtWidgets.QFrame.NoFrame)
+
+    def sizeHint(self):
+        return self.widget().sizeHint() if self.widget() is not None else super().sizeHint()
+
+
 class _Dialog(QtWidgets.QDialog):
     def __init__(self, title, parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setObjectName("nx" + "".join(c for c in title if c.isalnum()))
-        self._lay = QtWidgets.QVBoxLayout(self)
+        self._outer = QtWidgets.QVBoxLayout(self)
+        body = QtWidgets.QWidget()
+        self._lay = QtWidgets.QVBoxLayout(body)
+        self._lay.setContentsMargins(0, 0, 0, 0)
+        self._scroll = _Scroll(self)
+        self._scroll.setWidget(body)
+        self._outer.addWidget(self._scroll, 1)          # sections scroll; problems and buttons stay
         self.problem = QtWidgets.QLabel(self)
         self.problem.setObjectName("nxDraftingProblem")
         self.problem.setWordWrap(True)
@@ -43,6 +61,13 @@ class _Dialog(QtWidgets.QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         self.setMinimumWidth(360)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        screen = self.screen()
+        if screen is not None:                           # never taller than the screen has room for
+            room = screen.availableGeometry().height() - 60
+            self.resize(self.width(), min(self.sizeHint().height(), room))
 
     def add_section(self, title, collapsed=False):
         section = BlockSection(title, self, collapsed=collapsed)
@@ -56,8 +81,8 @@ class _Dialog(QtWidgets.QDialog):
             label.setWordWrap(True)
             label.setStyleSheet(f"color: {theme.TOKENS['muted']};")
             self._lay.addWidget(label)
-        self._lay.addWidget(self.problem)
-        self._lay.addWidget(self.buttons)
+        self._outer.addWidget(self.problem)
+        self._outer.addWidget(self.buttons)
 
     def set_problems(self, problems):
         self.problem.setText("\n".join(problems))
@@ -511,9 +536,10 @@ class DimensionCommand(_Command):
         if view is None:
             _warn("Select a drawing view and the vertices or edges to dimension.")
             return
-        snap = self.method not in ("radial", "diameter")
-        picks = host.resolve_picks(view, subs, snap_centres=snap)
-        method = self.method or core.infer_method(picks) or "linear"
+        # inferred from what was picked: one circle is a diameter, and only two snap to two centres
+        method = self.method or core.infer_method(host.resolve_picks(view, subs, snap_centres=False)) \
+            or core.infer_method(host.resolve_picks(view, subs, snap_centres=True)) or "linear"
+        picks = host.resolve_picks(view, subs, snap_centres=method not in ("radial", "diameter"))
         params = {**core.dimension_defaults(prefs), "method": method}
         picks_text = ", ".join(f"{p['raw']} → {p['sub']}" if p["raw"] != p["sub"]
                                else p["sub"] for p in picks) or "Nothing selected"
@@ -521,8 +547,7 @@ class DimensionCommand(_Command):
         if not _run_dialog(dialog):
             return
         values = dialog.values()
-        if values["method"] in ("radial", "diameter") and snap:
-            picks = host.resolve_picks(view, subs, snap_centres=False)
+        picks = host.resolve_picks(view, subs, snap_centres=values["method"] not in ("radial", "diameter"))
         try:
             made = _transact(page.Document, f"{core.METHOD_LABELS[values['method']]} Dimension",
                              lambda: host.create_dimension(page, view, values, picks, prefs))

@@ -161,7 +161,9 @@ def parse_format_spec(spec):
         return None
     prefix, decimals, suffix = m.group(2), int(m.group(3)), m.group(4)
     reference = bool(m.group(1) and m.group(5))
-    if reference and suffix.endswith(")"):
+    if not reference:               # a bracket of the prefix's or suffix's own, as in " (TYP)"
+        prefix, suffix = (m.group(1) or "") + prefix, suffix + (m.group(5) or "")
+    elif suffix.endswith(")"):
         suffix = suffix[:-1]
     return prefix, decimals, suffix, reference
 
@@ -469,7 +471,7 @@ def dimension_defaults(prefs):
 
 
 # ------------------------------------------------------- auxiliary / revolved
-def auxiliary_direction(parent_direction, parent_xdirection, edge_paper_dir):
+def auxiliary_direction(parent_direction, parent_xdirection, edge_paper_dir, edge_offset=(0.0, 0.0)):
     """(Direction, XDirection) of an auxiliary view for an inclined edge.
 
     NX's auxiliary view looks normal to the inclined face/edge: the edge
@@ -477,7 +479,9 @@ def auxiliary_direction(parent_direction, parent_xdirection, edge_paper_dir):
     direction is its paper direction turned back through the parent view's
     axes; the auxiliary viewer sits in the parent's paper plane,
     perpendicular to the edge, and the edge direction becomes the new
-    paper x. Returns None for a degenerate (zero) edge direction.
+    paper x. edge_offset is the edge's middle from the view's centre (paper): the viewer stands on that
+    side of the part, whichever way round the edge's two ends come. Returns None for a degenerate (zero)
+    edge direction.
     """
     x, y, d = _dc.paper_axes(tuple(parent_direction), tuple(parent_xdirection))
     ex, ey = edge_paper_dir
@@ -485,10 +489,12 @@ def auxiliary_direction(parent_direction, parent_xdirection, edge_paper_dir):
     if n < 1e-12:
         return None
     ex, ey = ex / n, ey / n
+    if ex < -1e-9 or (abs(ex) <= 1e-9 and ey < 0):
+        ex, ey = -ex, -ey
     edge_model = _dc.add(_dc.scale(x, ex), _dc.scale(y, ey))
     # viewer direction: parent paper direction perpendicular to the edge
     view_dir = _dc.add(_dc.scale(x, -ey), _dc.scale(y, ex))
-    if _dc.dot(view_dir, d) < 0:
+    if edge_offset[1] * ex - edge_offset[0] * ey < -1e-9:       # the edge is on the other side
         view_dir = _dc.scale(view_dir, -1)
     return _dc.unit(view_dir), _dc.unit(edge_model)
 
@@ -512,6 +518,9 @@ def revolved_section(parent_direction, parent_xdirection, axis_paper_dir):
 
 
 # ------------------------------------------------------- hole callouts
+# FreeCAD 1.1's screw-standard cuts, by the kind its Resources/Hole tables give them
+_COUNTERSINK_STANDARDS = ("ISO 10642", "ISO 2009", "ISO 7046")
+_COUNTERBORE_STANDARDS = ("DIN 7984", "ISO 4762", "ISO 12474", "ISO 14583")
 def hole_callout_lines(params, count=1):
     """Callout text lines from hole_core params (diameter/depth/thread).
 
@@ -536,13 +545,25 @@ def hole_callout_lines(params, count=1):
         head += f" ↧{float(p['depth']):.{dec}f}"
     lines = [head]
     form = p.get("form")
+    cut = p.get("cut_type")
+    if form in ("standard", "tapered") and cut not in (None, "", "None"):
+        # a screw-standard cut (or any cut on a tapered hole) is named by its type
+        name = str(cut)
+        if name == "Countersink" or name.startswith(_COUNTERSINK_STANDARDS):
+            lines.append(f"⌵ Ø{float(p.get('cut_diameter') or 0):.{dec}f} x "
+                         f"{float(p.get('countersink_angle') or 0):.0f}°")
+        else:
+            mark = "⌴" if name in ("Counterbore", "Counterdrill") or name.startswith(_COUNTERBORE_STANDARDS) \
+                else name
+            lines.append(f"{mark} Ø{float(p.get('cut_diameter') or 0):.{dec}f} "
+                         f"↧{float(p.get('cut_depth') or 0):.{dec}f}")
     if form == "counterbore" and p.get("cut_diameter"):
         lines.append(f"⌴ Ø{float(p['cut_diameter']):.{dec}f} ↧{float(p.get('cut_depth') or 0):.{dec}f}")
     elif form == "countersink" and p.get("cut_diameter"):
         lines.append(f"⌵ Ø{float(p['cut_diameter']):.{dec}f} x {float(p.get('countersink_angle') or 0):.0f}°")
     elif form == "counterdrill" and p.get("cut_diameter"):
         lines.append(f"⌴ Ø{float(p['cut_diameter']):.{dec}f} ↧{float(p.get('cut_depth') or 0):.{dec}f}")
-    elif form == "tapered" and p.get("tapered_angle"):
+    if form == "tapered" and p.get("tapered_angle"):
         lines.append(f"Taper {float(p['tapered_angle']):.1f}°")
     return lines
 
