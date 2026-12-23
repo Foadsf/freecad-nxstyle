@@ -149,7 +149,7 @@ def test_angle_keeps_the_lines_where_they_are():
 def test_project_curve_is_all_or_nothing():
     doc = App.newDocument("Project")
     doc.UndoMode = 1
-    box = doc.addObject("Part::Box", "Box")
+    doc.addObject("Part::Box", "Box")
     sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
     doc.recompute()
     picks = [("Box", "Edge1", "edge 1"), ("Box", "Edge99", "no such edge")]
