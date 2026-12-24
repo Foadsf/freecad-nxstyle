@@ -600,3 +600,12 @@ def sketch_element_label(geometry_type, index, construction=False, element=""):
     if element.startswith("Vertex"):
         return f"Point of {name} {index + 1}"
     return f"{name} {index + 1}" + (" (construction)" if construction else "")
+
+
+def owner_selected(row, selected):
+    """Is what holds the row's element selected as a whole, and the element itself not? FreeCAD answers a click on
+    a face of a selected feature with the body around it. selected: [(doc, top, sub)], a whole object's sub empty
+    or ending in a dot."""
+    here = [plain(sub) for doc, top, sub in selected if (doc, top) == (row["doc"], row["top"])]
+    sub = plain(row["sub"])
+    return sub not in here and any(sub.startswith(s) for s in here if not s or s.endswith("."))

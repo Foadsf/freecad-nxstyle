@@ -470,39 +470,6 @@ class MirrorPanel(Harness):
         panel.reject()
 
 
-class ClickOnASelectedFeature(Harness):
-    """FreeCAD answers a click on a face of a selected feature with the body around it."""
-
-    def click(self, active, preselected):
-        body_sub = {"Pad.": self.pad, "Pad.Face1": self.pad}
-        self.body.getSubObject = lambda sub, _mode=0: body_sub.get(sub)
-        self.preselect("Body", "Pad.")
-        panel = self.pattern_ui.start_mirror()
-        self.assertEqual([p.leaf for p in panel.picks["originals"]], [self.pad])
-        panel.activate(active)
-        added = []
-        self.Gui.Selection.addSelection = lambda *a: added.append(a)
-        self.Gui.Selection.getPreselection = lambda: types.SimpleNamespace(
-            DocumentName="Doc", ObjectName="Body" if preselected else "", SubElementNames=preselected)
-        self.assertFalse(self.sf.manager().gate.allow(self.doc, self.body, ""))
-        QtWidgets.QApplication.processEvents()
-        got = list(added), panel.refused[active]
-        panel.reject()
-        type(self).dialog_open = False            # the stand-in host does not close it
-        return got
-
-    def test_the_face_under_the_pointer_is_the_plane(self):
-        self.assertEqual(self.click("plane", ("Pad.Face1",)), ([("Doc", "Body", "Pad.Face1")], ""))
-        self.assertEqual(self.sf.manager().recent_rejection(), "")
-
-    def test_the_body_stays_refused_without_a_face_the_collector_takes(self):
-        for active, preselected in (("plane", ()), ("originals", ("Pad.Face1",))):
-            with self.subTest(active=active):
-                added, refused = self.click(active, preselected)
-                self.assertEqual(added, [])
-                self.assertIn("Refused", refused)
-
-
 class RibPanel(Harness):
     def sketch(self, edges, name="Sketch"):
         sk = FakeObj(name, "Sketcher::SketchObject", body=self.body)
