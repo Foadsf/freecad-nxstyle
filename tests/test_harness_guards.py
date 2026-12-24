@@ -161,10 +161,10 @@ class CatalogueCounts(unittest.TestCase):
         for entry in table.elts:
             ctx = entry.args[3].value if len(entry.args) >= 4 else "doc"
             contexts.append(ctx)
-        self.assertEqual(len(contexts), 75)
-        self.assertEqual(contexts.count("doc"), 51)
+        self.assertEqual(len(contexts), 76)
+        self.assertEqual(contexts.count("doc"), 52)
         self.assertEqual(contexts.count("sketch"), 14)
-        self.assertEqual(contexts.count("global"), 10)      # 65 NXtips bindings + 10 access keys
+        self.assertEqual(contexts.count("global"), 10)      # 65 NXtips bindings + Alt+F8 + 10 access keys
 
     def test_icon_catalogue_count(self):
         # 91 through tranche 8; tranche 9 extended coverage to Assembly/Drafting/PMI/
@@ -175,8 +175,8 @@ class CatalogueCounts(unittest.TestCase):
     def test_smoke_asserts_the_exact_counts(self):
         # source check (FreeCAD-only path)
         smoke = source("NXStyle", "nxstyle", "smoke.py")
-        self.assertIn("len(nxtips) == 65", smoke)
-        self.assertIn("tested == 52", smoke)                 # 51 doc bindings + Space
+        self.assertIn("len(nxtips) == 66", smoke)
+        self.assertIn("tested == 53", smoke)                 # 52 doc bindings + Space
         self.assertIn("tested == 14", smoke)                 # sketch bindings
         icons = source("NXStyle", "nxstyle", "smoke_icons.py")
         self.assertIn("len(actions) == len(catalogue)", icons)
