@@ -163,8 +163,36 @@ def test_project_curve_is_all_or_nothing():
           host.external_count(sketch))
 
 
+def test_the_tutorials_project_curve_step_knows_which_edge_came():
+    """Tutorial E's step on a sketch that already refers to the solid: ExternalGeometry then gains no entry."""
+    from nxstyle import tutorial
+    for name, clicked, want in (("the right edge", "Edge2", tutorial.SAME), ("another edge", "Edge3", tutorial.DIFFERS),
+                                ("nothing", None, tutorial.DIFFERS)):
+        for linked in ((), ("Edge1",)):
+            doc = App.newDocument("Step")
+            box = doc.addObject("Part::Box", "Box")
+            sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
+            doc.recompute()
+            for sub in linked:
+                sketch.addExternal(box.Name, sub)
+            steps = []
+            replay = types.SimpleNamespace(
+                click_ribbon=lambda _n: (None, ""), nav=lambda: types.SimpleNamespace(sketch_tool_active=lambda: True),
+                screen_point=lambda _s, *_p: None, mb2_click=lambda _p: None, step=lambda *a: steps.append(a),
+                mb1_click=lambda _p, s=sketch, c=clicked: c and s.addExternal("Box", c),
+                ext_count=lambda s: tutorial.Replay.ext_count(None, s))
+            geo = tutorial.Replay.project_edge(replay, sketch, box, "Edge2", (0, 0), (1, 1), "Project Curve")
+            doc.recompute()
+            made = host.external_links(sketch)
+            check(steps[0][2] == want and sorted(made) == sorted(("Box", s) for s in (*linked, "Edge2"))
+                  and geo == -3 - len(linked) and host.external_count(sketch) == len(linked) + 1,
+                  f"the tutorial's Project Curve, {name} clicked, {len(linked)} projected before", (steps[0][2:], made, geo))
+            App.closeDocument(doc.Name)
+
+
 def main():
-    for test in (test_ok_after_an_earlier_relation_is_deleted, test_ok_after_the_dimension_is_deleted,
+    for test in (test_the_tutorials_project_curve_step_knows_which_edge_came,
+                 test_ok_after_an_earlier_relation_is_deleted, test_ok_after_the_dimension_is_deleted,
                  test_cancel_after_an_earlier_relation_is_deleted, test_a_second_rapid_dimension_over_an_open_one,
                  test_picking_another_dimension_over_a_just_created_one,
                  test_angle_keeps_the_lines_where_they_are, test_project_curve_is_all_or_nothing):
