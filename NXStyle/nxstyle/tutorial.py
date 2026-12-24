@@ -6372,8 +6372,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                               "n": sum(1 for r in self.rows if r["tutorial"].startswith("plan:")) + 1, "nx": nx,
                               "replay": "-", "outcome": FAIL, "detail": detail})
         self.info["unexpected modal dialogs"] = unexpected
-        self.info["expected modal dialogs"] = self.modals.expected + \
-            [m for m in self.modals.seen if m.endswith(" -> accepted")]
+        self.info["expected modal dialogs"] = self.modals.expected + harness_result.expected_modals(self.modals.seen)
         from . import controller
         self.info["command controller trace"] = controller.CONTROLLER.trace
         self.info["actions repeated"] = self.retries

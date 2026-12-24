@@ -38,6 +38,13 @@ def judge(path, harness="smoke", child=0, **kw):
     return code, err.getvalue()
 
 
+class Modals(unittest.TestCase):
+    def test_a_question_nobody_expected_fails_the_replay_a_freecad_notice_does_not(self):
+        seen = ["Sketcher Constraint Substitution", "Save As", "Delete: sure? -> accepted", "Save As"]
+        self.assertEqual(harness_result.unexpected_modals(seen), ["Save As", "Save As"])
+        self.assertEqual(harness_result.expected_modals(seen), [seen[0], seen[2]])
+
+
 class Contract(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
