@@ -319,6 +319,14 @@ class Guard(Harness):
         self.app.processEvents()
         self.assertEqual(self.accepted, [True])
 
+    def test_mb2_ends_a_rapid_dimension_that_waits_for_its_pick(self):
+        self.dialog().close()
+        press, release = QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease
+        for button, waits in ((QtCore.Qt.RightButton, True), (QtCore.Qt.MiddleButton, False)):
+            self.guard.arm_rapid(self.sketch)
+            self.mouse(self.view, press, button, 10)
+            self.mouse(self.view, release, button, 10)
+            self.assertEqual(self.guard.rapid_sketch is not None, waits, button)
     def test_project_watch_converts_every_pick_until_the_tool_ends(self):
         flags = []
         host = types.ModuleType(PKG + ".sketch_parity_host")
