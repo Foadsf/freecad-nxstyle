@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Motion :: FreeCAD NX-Style</title>
+    <link rel="canonical" href="https://foadsf.github.io/freecad-nxstyle/nxstyle/motion.html">
+    <link rel="prev" href="sheet-metal.html">
+    <link rel="next" href="robotics.html">
+    <meta name="description" content="An assembly as a mechanism of rigid bodies: drivers, loads, friction and gravity, solved by JModelica, played on the parts, plotted and exported.">
+    <meta name="generator" content="Antora 3.2.0">
+    <link rel="stylesheet" href="../_/css/site.css">
+<link rel="stylesheet" href="../_/css/nxstyle.css">
+<meta name="theme-color" content="#122f3a">
+<link rel="icon" href="../_/img/logo.svg" type="image/svg+xml">
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item nx-brand" aria-label="FreeCAD NX-Style home" href="../index.html">
+        <img class="site-logo" src="../_/img/logo.svg" alt="" width="30" height="30">
+        <span class="nx-title">FreeCAD NX-Style</span>
+        <span class="nx-title-short" aria-hidden="true">NX-Style</span>
+      </a>
+      <div class="navbar-item search hide-for-print">
+        <div id="search-field" class="field">
+          <input id="search-input" type="text" placeholder="Search the docs" aria-label="Search the documentation">
+        </div>
+      </div>
+      <button class="navbar-burger" aria-controls="topbar-nav" aria-expanded="false" aria-label="Toggle main menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="../nxstyle/installation.html">Install</a>
+        <a class="navbar-item" href="../nxstyle/quick-start.html">Quick start</a>
+        <a class="navbar-item" href="../nxstyle/tutorials/index.html">Tutorials</a>
+        <a class="navbar-item" href="../nxstyle/whats-new.html">What's new</a>
+        <a class="navbar-item nx-github" href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="nxstyle" data-version="">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <button class="nav-menu-toggle" aria-label="Toggle expand/collapse all" style="display: none"></button>
+    <h3 class="title"><a href="index.html">FreeCAD NX-Style</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="index.html">Overview</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="whats-new.html">What&#8217;s new</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Getting started</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="installation.html">Installation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="quick-start.html">Your first part in five minutes</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Using FreeCAD NX-Style</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="user-interface.html">The user interface</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="mouse.html">Mouse and view control</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="selection.html">Selecting</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="keyboard-shortcuts.html">Keyboard shortcuts</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sketching.html">Sketching</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="modeling.html">Modeling</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="assemblies.html">Assemblies</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="drafting.html">Drafting and GD&amp;T</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sheet-metal.html">Sheet Metal</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="1">
+    <a class="nav-link" href="motion.html">Motion</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="robotics.html">Robotics</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-accuracy.html">Accuracy and clearance of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-optimization.html">Space and optimization of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="laser-cut.html">Laser Cut (LCInterlocking)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pmi.html">PMI and technical product documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="parametric-step.html">Parametric STEP (ISO 10303-55, -108, -111)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tolerance-analysis.html">Tolerance analysis</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="inspection.html">Inspection: measured parts and gauges</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pin-location.html">Pin location</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="clearance.html">Assembly clearance and volume claims</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="dfm.html">Molded part validation (DFM)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="algorithmic-modeling.html">Algorithmic Modeling (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="data-management.html">Data management (Strata)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxt.html">FreeCAD-Nxt (trial)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="release-package.html">Release packages</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxopen.html">Journals (NX Open for Python)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="settings.html">Settings</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Tutorials</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/index.html">About the tutorials</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/a.html">A: The Adjuster</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/b.html">B: Cylinder and cone</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/c.html">C: The Rod-Guide</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/d.html">D: The Pulley and its drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/e.html">E: The Saddle Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/f.html">F: The Dryer Housing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/g.html">G: The Shaft Support assembly</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/h.html">H: A GD&amp;T plate drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/i.html">I: The Gasket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/j.html">J: Parametric constraints</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/k.html">K: A part driven by expressions</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/l.html">L: The Locator</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/m.html">M: The U-Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/n.html">N: The U-Bracket drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/o.html">O: Grasshopper basics (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/p.html">P: Waffle canopy (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/q.html">Q: Faceted planter (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/r.html">R: Tube and attractor frames (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/s.html">S: Tolerance stack-up of a pin</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/t.html">T: A guide bush to ISO GPS (PMI)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/u.html">U: Volume claims and clearance</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/v.html">V: Release and engineering change</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/w.html">W: The actuator bracket in sheet metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/x.html">X: Locating a laser module with two pins</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/y.html">Y: PMI in model views</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/z.html">Z: MBD exchange through STEP AP242</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aa.html">AA: Composite position, evaluated from CMM data</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ab.html">AB: Measurement capability</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ac.html">AC: Title block and revision block from the release</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ad.html">AD: A laser-cut tray with tabs and slots</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ae.html">AE: One Extrude, every way</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/af.html">AF: Arbor Press Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ag.html">AG: Impeller Lower Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ah.html">AH: Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aj.html">AJ: Circular Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ak.html">AK: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/al.html">AL: Design intent through STEP</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/am.html">AM: Receiving STEP: AP, BOM, Part 112 sketch</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/an.html">AN: Arbor Press Plate</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ao.html">AO: Impeller Lower Casing, Extrude and Revolve</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ap.html">AP: Impeller Shaft</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aq.html">AQ: Hexagonal Screw</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ar.html">AR: Hexagonal Nut</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/as.html">AS: Arbor Press L-Bar</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/at.html">AT: Arbor Press Rack</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/au.html">AU: Impeller, the solid</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/av.html">AV: Rocker Arm</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aw.html">AW: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ax.html">AX: Impeller Upper Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ay.html">AY: Die Cavity</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/az.html">AZ: Arbor Press Rack Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ba.html">BA: PMI on the Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bb.html">BB: Hex Bolt Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bc.html">BC: Release to manufacturing (Carbon)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bd.html">BD: Driving a linkage (Motion)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/be.html">BE: Teaching a robot arm (Robotics)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bf.html">BF: Accuracy of a linkage (Tolerances)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bg.html">BG: The lightest linkage (Optimization)</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Reference</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nx-to-freecad.html">NX commands and their FreeCAD equivalents</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="differences.html">Differences from NX</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="known-issues.html">FreeCAD limits and known issues</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="troubleshooting.html">Troubleshooting and FAQ</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">For contributors</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="testing.html">Self-test and tutorial replay</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="development.html">How NX-Style works</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="writing-docs.html">Writing this documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="about.html">Licence and trademarks</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">FreeCAD NX-Style</span>
+    <span class="version"></span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <div class="title"><a href="index.html">FreeCAD NX-Style</a></div>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="index.html">FreeCAD NX-Style</a></li>
+    <li>Using FreeCAD NX-Style</li>
+    <li><a href="motion.html">Motion</a></li>
+  </ul>
+</nav>
+<div class="edit-this-page"><a href="https://github.com/Foadsf/freecad-nxstyle/edit/main/docs/modules/ROOT/pages/motion.adoc">Edit this Page</a></div>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">Motion</h1>
+<div id="preamble">
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Application › Motion</strong> treats the active assembly as a mechanism: rigid bodies with mass, connected by the assembly&#8217;s joints.
+It has the role of NX Motion. The solver behind it is <a href="https://github.com/JModelica/JModelica">JModelica</a>, a compiler for the Modelica language: NX-Style writes the assembly as a Modelica model, and JModelica makes a simulation program (an FMU) of it. The result is played on the parts and plotted.
+<a href="tutorials/bd.html" class="xref page">Tutorial BD</a> goes through all of it on a linkage.</p>
+</div>
+<div class="paragraph">
+<p>Three more tabs work on the same mechanism: <a href="robotics.html" class="xref page">Robotics</a> for arms, <a href="motion-accuracy.html" class="xref page">Tolerances</a> for accuracy and clearance, and <a href="motion-optimization.html" class="xref page">Optimization</a> for the space a motion needs and for finding dimensions.</p>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="_images/motion-animation.png" alt="A four-bar linkage in the Animation dialog">
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="install"><a class="anchor" href="#install"></a>Installing JModelica</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>JModelica is not part of NX-Style and is never downloaded without asking. Install it once, in the application with <strong>Install JModelica</strong>, or in a terminal:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">python launch_nx.py --install-jmodelica</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Both download one pinned release, 2.15.0-rc1 (191 MB on Windows, 55 to 60 MB on Linux and macOS), compare its SHA-256 with the one written in NX-Style, and unpack it into a folder of its own:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 75%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">System</th>
+<th class="tableblock halign-left valign-top">Folder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Windows</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>%LOCALAPPDATA%\Programs\jmodelica-2.15.0-rc1</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Linux</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>~/.local/share/jmodelica-2.15.0-rc1</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">macOS</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>~/Library/Application Support/jmodelica-2.15.0-rc1</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Delete the folder to remove it. For a computer without internet, download the release&#8217;s archive elsewhere and give it: <strong>Install from File</strong>, or <code>--install-jmodelica ARCHIVE</code>. Its SHA-256 is checked just the same.</p>
+</div>
+<div class="paragraph">
+<p>On Windows the release brings its own C compiler. Linux needs <code>gcc</code>, <code>g++</code> and <code>make</code> (Debian, Ubuntu: <code>sudo apt install build-essential</code>), macOS Apple&#8217;s command line tools (<code>xcode-select --install</code>); NX-Style says so when they are missing. Java and Python need no installation.</p>
+</div>
+<div class="paragraph">
+<p>A JModelica of your own is used when <code>"jmodelica_home"</code> in <code>nxstyle.json</code>, or the environment variable <code>NXSTYLE_JMODELICA</code> or <code>JMODELICA_HOME</code>, names its folder. If there is no JModelica in a folder you name, NX-Style says so and does not use another one. Otherwise it looks for its own installation, OctaLab&#8217;s, and a <code>jmodelica</code> command on the PATH, in that order. The launcher prints which one it found.</p>
+</div>
+<div class="paragraph">
+<p><strong>Mechanism Check</strong> and <strong>Export Modelica Model</strong> work without JModelica.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_what_is_read_from_the_assembly"><a class="anchor" href="#_what_is_read_from_the_assembly"></a>What is read from the assembly</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Links.</strong> Parts joined by <strong>Fixed</strong> joints are one rigid body, and so is a rigid sub-assembly. Whatever is grounded is the ground. The parts of a flexible sub-assembly and the elements of a link array count one by one, but as one part when the array does not show them in the tree.</p>
+</li>
+<li>
+<p><strong>Mass, centre of mass and inertia</strong> come from each part&#8217;s visible solids and the density of the material assigned to it. A part without a material is refused by its name; no density is assumed. FreeCAD gives every new part a material called <em>Default</em> with a density of 1 kg/m³, which counts as no material. A surface or a mesh has no volume, so it is refused by its name too; sketches, datums and hidden objects do not count.</p>
+</li>
+<li>
+<p><strong>Joints</strong> are where the assembly has them now. The assembly must be solved: a joint open by more than 0.01 mm or 0.006° is refused.</p>
+</li>
+<li>
+<p><strong>Limits</strong> of revolute, slider and cylindrical joints become end stops. Where a part is does not tell how often it has turned, so NX-Style takes the angle from -180 to 180 degrees, or adds the fewest whole turns that bring it within the limits. <strong>Mechanism Check</strong> shows the angle it took.</p>
+</li>
+</ul>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 50%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Button</th>
+<th class="tableblock halign-left valign-top">FreeCAD joint</th>
+<th class="tableblock halign-left valign-top">Leaves free</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Revolute</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Revolute</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Turning about Z</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Slider</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Slider</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sliding along Z</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Cylindrical</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cylindrical</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Turning about and sliding along Z</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Spherical</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Ball</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">All turning</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Planar</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Distance between two planar faces</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sliding in the plane and turning about its normal</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Parallel</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Parallel</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sliding in all directions and turning about Z</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Fixed</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fixed</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Nothing</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p><strong>Mechanism Check</strong> lists all of it in the Information window: each link&#8217;s mass with its source, each joint with its position and limits, the degrees of freedom, closed loops, and redundant constraints.</p>
+</div>
+<div class="paragraph">
+<p>A planar linkage in three dimensions has redundant constraints: four parallel pins hold a four-bar linkage in its plane three times more than needed. Its motion is still well defined, so NX-Style leaves the surplus out of the equations and checks after solving that the joints it left out stayed closed.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="setup"><a class="anchor" href="#setup"></a>Setting up a motion</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Solution</strong> starts a simulation of the active assembly: the time to simulate, the number of steps at which results are stored, gravity (m/s², in the assembly&#8217;s axes) and the integration&#8217;s relative tolerance. It appears in the Part Navigator with everything you add to it. A document can hold several; the commands use the one that is selected, or else the last.</p>
+</div>
+<div class="paragraph">
+<p>The other commands add to it. Select a joint or a part first and the dialog starts with it. Double-click an entry to edit it; set its <strong>Active</strong> property to false to leave it out.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 75%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Command</th>
+<th class="tableblock halign-left valign-top">Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Driver</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Moves a joint in a prescribed way; the result gives the torque or force it takes. <strong>Constant</strong>: initial displacement, velocity, acceleration. <strong>Harmonic</strong>: amplitude, frequency, phase. <strong>Step</strong>: a smooth step from one position to another, with no velocity or acceleration at its ends. <strong>Function</strong>: a formula of time.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Joint Properties</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The joint&#8217;s initial velocity, a constant friction torque or force, and viscous friction.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Force</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A force on a part at a point. The point moves with the part; the direction stays in space, or turns with the part.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Torque</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A torque on a part, or in a joint (in a slider, a force).</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Spring and Damper</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">In a joint, or along the line between points of two parts.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Link</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A density, or mass, centre of mass and inertia, in place of what the part&#8217;s solids and material give.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Along a joint, displacements are in degrees or mm and count from the position the assembly is drawn in; a spring&#8217;s <strong>Relaxed position</strong> is in the joint&#8217;s own measure, the one FreeCAD shows for its limits. <strong>Pick</strong> takes a point or a direction from the selected vertex, edge or face.</p>
+</div>
+<div class="paragraph">
+<p>Formulas may use <code>time</code> (or <code>t</code>, <code>x</code>), <code>pi</code>, <code>+ - * / ^</code>, <code>sin</code>, <code>cos</code>, <code>tan</code>, their inverses, <code>exp</code>, <code>log</code>, <code>sqrt</code>, <code>abs</code>, <code>min</code>, <code>max</code>, <code>step(time, t0, value0, t1, value1)</code>, <code>step5</code> (the same without jumps in acceleration) and <code>shf(time, t0, amplitude, w, phase, offset)</code>. An example is <code>30*sin(2*pi*time)</code>.</p>
+</div>
+<div class="paragraph">
+<p>A mechanism with fewer drivers than degrees of freedom moves under its loads. More drivers than it has freedom are refused with the name of the joint.</p>
+</div>
+<div class="paragraph">
+<p>For a robot arm, the <a href="robotics.html" class="xref page">Robotics</a> tab drives all joints along moves of its tool.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="results"><a class="anchor" href="#results"></a>Solving and results</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Solve</strong> compiles the model and simulates it in the background. When it ends, the Information window lists each driver&#8217;s largest torque and power, each joint&#8217;s largest reaction and each load, and the <strong>Animation</strong> dialog opens.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Animation</strong> moves the parts with a slider or <strong>Play</strong>, at any speed. <strong>Close</strong> puts every part back where it was drawn. With <strong>Leave the parts here when closing</strong> they stay, to measure or to run a clearance check in that position; <strong>Restore Design Position</strong> brings them back, also after the document was saved and opened again.</p>
+</li>
+<li>
+<p><strong>Graph</strong> plots what you tick: displacement, velocity and acceleration of each joint and of each link&#8217;s centre of mass, reactions, driver torques, loads, and kinetic and potential energy. Each unit gets its own axes.</p>
+</li>
+<li>
+<p><strong>Export Results</strong> writes all of it to a CSV file, a column for each quantity with its unit.</p>
+</li>
+</ul>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="_images/motion-graph.png" alt="Driver torque and rocker angle over time">
+</div>
+</div>
+<div class="paragraph">
+<p>The reaction forces and torques of a joint are those that its first part puts on its second, along the axes of the joint&#8217;s first coordinate system.
+Where a mechanism has redundant constraints, equilibrium does not say how the joints share some of the reactions: it depends on how stiff the parts and bearings are. NX-Style names those reactions and does not show numbers for them.</p>
+</div>
+<div class="paragraph">
+<p>After solving, NX-Style checks at every step that all joints, those included that are not in the equations, stayed closed within 0.01 % of the mechanism&#8217;s size, and refuses the result otherwise.</p>
+</div>
+<div class="paragraph">
+<p>Results are kept until FreeCAD is closed. Once the assembly or the Solution changes, <strong>Animation</strong>, <strong>Graph</strong> and <strong>Export Results</strong> ask for a new <strong>Solve</strong>. That takes seconds when only the time, steps, tolerance, masses, stiffness, damping or friction changed, since the compiled model is reused with the new numbers.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_the_modelica_model"><a class="anchor" href="#_the_modelica_model"></a>The Modelica model</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Export Modelica Model</strong> writes a <code>.mo</code> file to read and to edit. It uses the MultiBody library of the Modelica Standard Library 3.2, names links and joints after your parts, is in SI units and assembly coordinates:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-modelica hljs" data-lang="modelica">  Modelica.Mechanics.MultiBody.Joints.Revolute A(n = {0, -1, 0}, ...) "A: Ground to Crank";
+  Modelica.Mechanics.MultiBody.Parts.Body Crank(m = 0.08934130858806752, r_CM = {...}, ...) "Crank; 7900 kg/m3";
+  ...
+  connect(A.frame_b, Crank.frame_a);</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>To solve your edited copy in place of the generated model, give the file as <strong>Edited model</strong> in the Solution&#8217;s dialog. Its links and joints must keep their names, because the results are read by them.</p>
+</div>
+<div class="paragraph">
+<p><strong>Export FMU</strong> compiles that model and writes an FMI 2.0 co-simulation FMU with its solver inside, for this operating system, that other simulation programs can run. Compiling takes 10 to 40 seconds, during which FreeCAD stays usable; <strong>Cancel</strong> ends the compiler. A model that was compiled before is taken from a cache (<code>cache/fmu</code> beside the NX profiles, the last 60 models).</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_examples"><a class="anchor" href="#_examples"></a>Examples</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Four-Bar Linkage</strong> opens a crank-rocker linkage whose four lengths are in a spreadsheet. <strong>Robot Arm</strong> opens a six-axis arm with joint limits. Both are ordinary assemblies made of FreeCAD&#8217;s own parts and joints.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_switching_it_off"><a class="anchor" href="#_switching_it_off"></a>Switching it off</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>python launch_nx.py --no-motion</code>, or <code>"motion": "none"</code> in <code>nxstyle.json</code>, starts without the application.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="limits"><a class="anchor" href="#limits"></a>Limits</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>Parts are rigid.</p>
+</li>
+<li>
+<p>There is no contact between parts, only end stops at a joint&#8217;s limits. A stop is a stiff spring with a damper, and gives by a fraction of a degree or of a millimetre.</p>
+</li>
+<li>
+<p>Friction in a joint is a torque or force you give. It does not grow with the load on the joint, and near standstill the joint creeps instead of sticking.</p>
+</li>
+<li>
+<p>There are no flexible bodies, cams, gears or belts.</p>
+</li>
+<li>
+<p>Gears, Belt, Rack and Pinion, Screw, Angle and Perpendicular joints, and a Distance joint that is not between two planar faces, are not converted. The assembly is then refused with the joint&#8217;s name; suppress the joint to go on without it.</p>
+</li>
+<li>
+<p>A joint inside a rigid sub-assembly does not move. Make the sub-assembly flexible for that.</p>
+</li>
+<li>
+<p>The Modelica compiler knows the Modelica Standard Library 3.2.2, not version 4.</p>
+</li>
+<li>
+<p>JModelica 2.15.0-rc1 writes C code that does not compile for large loops of equations, and for models that change their state variables while they run. NX-Style gets round both with compiler options (<a href="https://github.com/JModelica/JModelica/pull/90">pull request 90</a> corrects JModelica).</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="licences"><a class="anchor" href="#licences"></a>Licences</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>JModelica&#8217;s own code is under the GPL-3.0 or, at your choice, the CPL-1.0; the libraries and tools it includes have licences of their own. NX-Style, under LGPL-2.1-or-later, contains none of it. It starts the compiler as a separate program, hands it a text file and gets an FMU back.
+That is why JModelica is fetched on request, by the user, from its own project, and is left out of NX-Style&#8217;s release archives: an archive that included it would have to meet the terms of all those licences, and would grow by 191 MB on Windows.</p>
+</div>
+<div class="paragraph">
+<p>An FMU contains JModelica&#8217;s run-time library. If you pass an FMU on to others, read the licences in the JModelica folder first.</p>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="sheet-metal.html">Sheet Metal</a></span>
+  <span class="next"><a href="robotics.html">Robotics</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <p>FreeCAD NX-Style is free software under the
+    <a href="https://github.com/Foadsf/freecad-nxstyle/blob/main/LICENSE">LGPL-2.1-or-later</a>, like FreeCAD.
+    Source on <a href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>.</p>
+  <p>Siemens, NX and Teamcenter are trademarks of Siemens. This project is not affiliated with or endorsed by Siemens
+    and uses no Siemens software, icons or documentation text.</p>
+</footer>
+<script id="site-script" src="../_/js/site.js" data-ui-root-path="../_"></script>
+<script async src="../_/js/vendor/highlight.js"></script>
+<script src="../_/js/vendor/lunr.js"></script>
+<script src="../_/js/search-ui.js" id="search-ui-script" data-site-root-path=".." data-snippet-length="100" data-stylesheet="../_/css/search.css"></script>
+<script async src="../search-index.js"></script>
+  </body>
+</html>

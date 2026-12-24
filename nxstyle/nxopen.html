@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Journals (NX Open for Python) :: FreeCAD NX-Style</title>
+    <link rel="canonical" href="https://foadsf.github.io/freecad-nxstyle/nxstyle/nxopen.html">
+    <link rel="prev" href="release-package.html">
+    <link rel="next" href="settings.html">
+    <meta name="description" content="Play Python journals written for Siemens NX in FreeCAD NX-Style, record your own features as a journal, and what of the NXOpen API is there.">
+    <meta name="generator" content="Antora 3.2.0">
+    <link rel="stylesheet" href="../_/css/site.css">
+<link rel="stylesheet" href="../_/css/nxstyle.css">
+<meta name="theme-color" content="#122f3a">
+<link rel="icon" href="../_/img/logo.svg" type="image/svg+xml">
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item nx-brand" aria-label="FreeCAD NX-Style home" href="../index.html">
+        <img class="site-logo" src="../_/img/logo.svg" alt="" width="30" height="30">
+        <span class="nx-title">FreeCAD NX-Style</span>
+        <span class="nx-title-short" aria-hidden="true">NX-Style</span>
+      </a>
+      <div class="navbar-item search hide-for-print">
+        <div id="search-field" class="field">
+          <input id="search-input" type="text" placeholder="Search the docs" aria-label="Search the documentation">
+        </div>
+      </div>
+      <button class="navbar-burger" aria-controls="topbar-nav" aria-expanded="false" aria-label="Toggle main menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="../nxstyle/installation.html">Install</a>
+        <a class="navbar-item" href="../nxstyle/quick-start.html">Quick start</a>
+        <a class="navbar-item" href="../nxstyle/tutorials/index.html">Tutorials</a>
+        <a class="navbar-item" href="../nxstyle/whats-new.html">What's new</a>
+        <a class="navbar-item nx-github" href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="nxstyle" data-version="">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <button class="nav-menu-toggle" aria-label="Toggle expand/collapse all" style="display: none"></button>
+    <h3 class="title"><a href="index.html">FreeCAD NX-Style</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="index.html">Overview</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="whats-new.html">What&#8217;s new</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Getting started</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="installation.html">Installation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="quick-start.html">Your first part in five minutes</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Using FreeCAD NX-Style</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="user-interface.html">The user interface</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="mouse.html">Mouse and view control</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="selection.html">Selecting</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="keyboard-shortcuts.html">Keyboard shortcuts</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sketching.html">Sketching</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="modeling.html">Modeling</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="assemblies.html">Assemblies</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="drafting.html">Drafting and GD&amp;T</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sheet-metal.html">Sheet Metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion.html">Motion</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="robotics.html">Robotics</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-accuracy.html">Accuracy and clearance of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-optimization.html">Space and optimization of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="laser-cut.html">Laser Cut (LCInterlocking)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pmi.html">PMI and technical product documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="parametric-step.html">Parametric STEP (ISO 10303-55, -108, -111)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tolerance-analysis.html">Tolerance analysis</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="inspection.html">Inspection: measured parts and gauges</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pin-location.html">Pin location</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="clearance.html">Assembly clearance and volume claims</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="dfm.html">Molded part validation (DFM)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="algorithmic-modeling.html">Algorithmic Modeling (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="data-management.html">Data management (Strata)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxt.html">FreeCAD-Nxt (trial)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="release-package.html">Release packages</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="1">
+    <a class="nav-link" href="nxopen.html">Journals (NX Open for Python)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="settings.html">Settings</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Tutorials</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/index.html">About the tutorials</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/a.html">A: The Adjuster</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/b.html">B: Cylinder and cone</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/c.html">C: The Rod-Guide</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/d.html">D: The Pulley and its drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/e.html">E: The Saddle Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/f.html">F: The Dryer Housing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/g.html">G: The Shaft Support assembly</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/h.html">H: A GD&amp;T plate drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/i.html">I: The Gasket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/j.html">J: Parametric constraints</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/k.html">K: A part driven by expressions</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/l.html">L: The Locator</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/m.html">M: The U-Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/n.html">N: The U-Bracket drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/o.html">O: Grasshopper basics (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/p.html">P: Waffle canopy (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/q.html">Q: Faceted planter (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/r.html">R: Tube and attractor frames (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/s.html">S: Tolerance stack-up of a pin</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/t.html">T: A guide bush to ISO GPS (PMI)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/u.html">U: Volume claims and clearance</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/v.html">V: Release and engineering change</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/w.html">W: The actuator bracket in sheet metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/x.html">X: Locating a laser module with two pins</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/y.html">Y: PMI in model views</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/z.html">Z: MBD exchange through STEP AP242</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aa.html">AA: Composite position, evaluated from CMM data</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ab.html">AB: Measurement capability</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ac.html">AC: Title block and revision block from the release</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ad.html">AD: A laser-cut tray with tabs and slots</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ae.html">AE: One Extrude, every way</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/af.html">AF: Arbor Press Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ag.html">AG: Impeller Lower Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ah.html">AH: Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aj.html">AJ: Circular Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ak.html">AK: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/al.html">AL: Design intent through STEP</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/am.html">AM: Receiving STEP: AP, BOM, Part 112 sketch</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/an.html">AN: Arbor Press Plate</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ao.html">AO: Impeller Lower Casing, Extrude and Revolve</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ap.html">AP: Impeller Shaft</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aq.html">AQ: Hexagonal Screw</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ar.html">AR: Hexagonal Nut</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/as.html">AS: Arbor Press L-Bar</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/at.html">AT: Arbor Press Rack</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/au.html">AU: Impeller, the solid</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/av.html">AV: Rocker Arm</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aw.html">AW: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ax.html">AX: Impeller Upper Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ay.html">AY: Die Cavity</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/az.html">AZ: Arbor Press Rack Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ba.html">BA: PMI on the Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bb.html">BB: Hex Bolt Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bc.html">BC: Release to manufacturing (Carbon)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bd.html">BD: Driving a linkage (Motion)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/be.html">BE: Teaching a robot arm (Robotics)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bf.html">BF: Accuracy of a linkage (Tolerances)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bg.html">BG: The lightest linkage (Optimization)</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Reference</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nx-to-freecad.html">NX commands and their FreeCAD equivalents</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="differences.html">Differences from NX</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="known-issues.html">FreeCAD limits and known issues</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="troubleshooting.html">Troubleshooting and FAQ</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">For contributors</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="testing.html">Self-test and tutorial replay</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="development.html">How NX-Style works</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="writing-docs.html">Writing this documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="about.html">Licence and trademarks</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">FreeCAD NX-Style</span>
+    <span class="version"></span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <div class="title"><a href="index.html">FreeCAD NX-Style</a></div>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="index.html">FreeCAD NX-Style</a></li>
+    <li>Using FreeCAD NX-Style</li>
+    <li><a href="nxopen.html">Journals (NX Open for Python)</a></li>
+  </ul>
+</nav>
+<div class="edit-this-page"><a href="https://github.com/Foadsf/freecad-nxstyle/edit/main/docs/modules/ROOT/pages/nxopen.adoc">Edit this Page</a></div>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">Journals (NX Open for Python)</h1>
+<div id="preamble">
+<div class="sectionbody">
+<div class="paragraph">
+<p>NX automates itself through NX Open; a program for it is a <em>journal</em>.
+NX-Style brings the Python side of that interface to FreeCAD: <code>import NXOpen</code> works, and a journal&#8217;s builders make native FreeCAD features.
+A <code>BlockFeatureBuilder</code> leaves a PartDesign box in a Body, a <code>SketchInPlaceBuilder</code> a FreeCAD sketch with its constraints, an NX expression a cell of NX-Style&#8217;s expression table.
+What a journal made can be edited, saved and drawn like anything else in the part.</p>
+</div>
+<div class="paragraph">
+<p>It is written from the API&#8217;s public names and behaviour.
+It contains nothing from Siemens, and none of it has been run against a real NX: the checks compare results with exact volumes and with what NX&#8217;s documentation and published journals show.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_play_a_journal"><a class="anchor" href="#_play_a_journal"></a>Play a journal</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">How</th>
+<th class="tableblock halign-left valign-top">What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Tools › Journal › Play Journal</strong>, <span class="keyseq"><kbd>Alt</kbd>+<kbd>F8</kbd></span> or <span class="keyseq"><kbd>Ctrl</kbd>+<kbd>U</kbd></span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Choose a <code>.py</code> file; it runs on the open part. What it writes to the listing window opens in the Information window.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>python launch_nx.py --journal FILE&#8201;&#8212;&#8201;ARG1 ARG2</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Runs without a window, as NX&#8217;s <code>run_journal</code> does. The arguments arrive in <code>sys.argv</code>. The exit code is 0 when the journal ran to its end, 1 when it stopped, 2 when there is no such file.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>When a journal stops, the message names its line and what was missing:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>bracket.py: stopped at line 31. NotSupported: FeatureCollection.CreateThroughCurvesBuilder is not available in NX-Style's NXOpen</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Features made before that line stay in the part. A journal&#8217;s undo marks work, and <span class="keyseq"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span> takes back its steps.</p>
+</div>
+<div class="paragraph">
+<p>A journal has the same rights as a FreeCAD macro: it can read and write your files. Play only journals you trust.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_an_example"><a class="anchor" href="#_an_example"></a>An example</h2>
+<div class="sectionbody">
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-python hljs" data-lang="python">import math
+import os
+import tempfile
+
+import NXOpen
+import NXOpen.Features
+import NXOpen.GeometricUtilities
+
+session = NXOpen.Session.GetSession()
+
+# File &gt; New: the part is written as plate.FCStd
+new = session.Parts.FileNew()
+new.TemplateFileName = "model-plain-1-mm-template.prt"
+new.Units = NXOpen.Part.Units.Millimeters
+new.NewFileName = os.path.join(tempfile.mkdtemp(), "plate.prt")
+new.MakeDisplayedPart = True
+new.Commit()
+new.Destroy()
+part = session.Parts.Work
+
+part.Expressions.CreateExpression("Number", "width=80")
+
+block = part.Features.CreateBlockFeatureBuilder(NXOpen.Features.Feature.Null)
+block.SetOriginAndLengths(NXOpen.Point3d(0.0, 0.0, 0.0), "width", "width/2", "12")
+plate = block.CommitFeature().GetBodies()[0]
+block.Destroy()
+
+bore = part.Features.CreateCylinderBuilder(NXOpen.Features.Feature.Null)
+bore.Diameter.RightHandSide = "width/8"
+bore.Height.RightHandSide = "12"
+bore.Axis = part.Axes.CreateAxis(
+    part.Points.CreatePoint(NXOpen.Point3d(20.0, 20.0, 0.0)),
+    part.Directions.CreateDirection(NXOpen.Point3d(20.0, 20.0, 0.0), NXOpen.Vector3d(0.0, 0.0, 1.0),
+                                    NXOpen.SmartObject.UpdateOption.WithinModeling),
+    NXOpen.SmartObject.UpdateOption.WithinModeling)
+bore.BooleanOption.Type = NXOpen.GeometricUtilities.BooleanOperation.BooleanType.Subtract
+bore.BooleanOption.SetTargetBodies([plate])
+bore.CommitFeature()
+bore.Destroy()
+
+window = session.ListingWindow
+window.Open()
+for body in part.Bodies:
+    faces = body.GetFaces()
+    window.WriteLine(f"{part.Leaf}: {len(faces)} faces")</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The part then has a body of 7 faces, and changing <code>width</code> in <strong>Tools › Expressions</strong> changes the plate and the bore.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_record_a_journal"><a class="anchor" href="#_record_a_journal"></a>Record a journal</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Tools › Journal › Record Journal</strong> asks for a file; model as usual, with any command; <strong>Stop Recording</strong> writes the journal.
+It holds the features made in between, whichever command made them, as NXOpen builders with their expressions.</p>
+</div>
+<div class="paragraph">
+<p>Written: block, cylinder, cone, sphere, sketches with their constraints, extrude, revolve, hole, edge blend, chamfer, shell, Booleans between bodies, linear and circular patterns, mirror, and datum planes.
+A feature that has no counterpart is named in a <code>NOT RECORDED</code> comment and in the message at Stop.
+Edits to features that existed before the recording, view changes and drawings are not recorded.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+NX records every click; this records the resulting features. The journal is shorter, and has no steps you took back.
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_what_is_there"><a class="anchor" href="#_what_is_there"></a>What is there</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 75%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Area</th>
+<th class="tableblock halign-left valign-top">Implemented</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Session and parts</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Session</code>, <code>Parts</code> (new, open, save, save as, close, work and display part), undo marks, <code>UpdateManager</code>, listing window, message box</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Expressions</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Create, edit, rename and delete; millimetres and degrees; formulas with NX&#8217;s functions; the <code>p0</code>, <code>p1</code> … a feature owns</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Curves and sketches</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Lines, arcs, circles, ellipses, splines, points; sketches in place; geometric and dimensional constraints</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Features</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block, cylinder, cone, sphere, extrude, revolve, sweep along guide, tube, hole (hole and hole package), edge blend, chamfer, shell, draft, Boolean, linear and circular pattern, mirror feature and body, datum planes and coordinate systems</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Selection rules</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Curves, features, edges, tangent and connected chains, face boundaries, bodies, faces</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Topology</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Bodies, faces and edges with their types, neighbours, geometry and journal identifiers</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Analysis</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Measure distance, angle, length, face and body; mass properties; materials</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Assemblies</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Components added, moved, named, suppressed and removed (an App::Link each); no positioning constraints</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Drawings</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sheets, base, projected and standard views, moving, scale, update; PDF (in the window only: FreeCAD cannot draw a page without one)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exchange</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">STEP AP203, AP214 and AP242, IGES and STL out; STEP and IGES in</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Layers, WCS, attributes, colours</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Layers and categories, work coordinate system, object attributes, names, colour, blank and unblank</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>NXOpen.UF</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The commonly used calls of <code>Assem</code>, <code>Csys</code>, <code>Curve</code>, <code>Disp</code>, <code>Layer</code>, <code>Modl</code>, <code>ModlGeneral</code>, <code>Obj</code>, <code>Part</code>, <code>Tag</code>, <code>Ui</code>, <code>Undo</code>, <code>Vec3</code>, <code>View</code> and <code>Weight</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>NX Open is very large: this is 2,780 of the 121,078 members in the published type stubs for NX 12 (2.3 %).
+The part used by modeling journals is far better covered.
+In 71 published Python 3 journals, 77 % of the API uses whose type can be told by reading the code are implemented, and 55 of the journals use only implemented names.
+<code>tools/nxopen_coverage.py</code> counts this by reading the journals, without running them, and does the same for a folder of your own journals before you try them.
+Twelve of the published journals were also run once: five ran to their end. Of the rest, two contain identifiers that name no edge, one needs a part prepared for it, and four stopped at gaps that have been closed since, without running those journals again.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="missing"><a class="anchor" href="#missing"></a>What is not there</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>CAE, CAM, Motion, Sheet Metal, Routing, Tooling, Teamcenter (PDM) and Block Styler dialogs. <code>import NXOpen.CAM</code> works, so that a journal that only imports it runs; using it raises <code>NotSupported</code>.</p>
+</li>
+<li>
+<p>Drawing dimensions, notes, section and detail views, tables.</p>
+</li>
+<li>
+<p>Assembly positioning constraints; use the Assembly workbench&#8217;s joints.</p>
+</li>
+<li>
+<p>Sketches on a path, and importing or exporting expression files.</p>
+</li>
+<li>
+<p>Freeform surfaces (through curves, swept with several guides, studio surfaces), threads, ribs, text.</p>
+</li>
+<li>
+<p>Parts in inches are refused rather than converted silently.</p>
+</li>
+<li>
+<p>Journals in Visual Basic, C#, C++ or Java, and Python 2 journals.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><code>NotSupported</code> is an <code>NXOpen.NXException</code>, so a journal can catch it; <code>hasattr</code> tells beforehand.
+Display and load preferences are accepted and do nothing; the end of the output says which.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_differences_to_know"><a class="anchor" href="#_differences_to_know"></a>Differences to know</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><code>.prt</code> names are written as <code>.FCStd</code>: <code>plate.prt</code> in a journal is <code>plate.FCStd</code> on disk, and <code>FullPath</code> returns the real name.</p>
+</li>
+<li>
+<p>An existing NX <code>.prt</code> file can be opened if the separate converter <em>nxprt2fcstd</em> is installed (set <code>NXPRT2FCSTD</code> to its folder): the solid comes in, without its features. It is not part of NX-Style, because it needs a schema file that belongs to Siemens. Otherwise export STEP from NX.</p>
+</li>
+<li>
+<p>Journal identifiers such as <code>EXTRUDE(2)</code> count as NX&#8217;s do within a part made here. <code>EDGE * 1 * 2 …</code> and <code>FACE 1 {…}</code> identifiers are matched by the position they contain, so a journal recorded in NX finds its edges when the geometry is the same.</p>
+</li>
+<li>
+<p>A body is a PartDesign Body: Create starts one, Unite and Subtract continue the target&#8217;s.</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="release-package.html">Release packages</a></span>
+  <span class="next"><a href="settings.html">Settings</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <p>FreeCAD NX-Style is free software under the
+    <a href="https://github.com/Foadsf/freecad-nxstyle/blob/main/LICENSE">LGPL-2.1-or-later</a>, like FreeCAD.
+    Source on <a href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>.</p>
+  <p>Siemens, NX and Teamcenter are trademarks of Siemens. This project is not affiliated with or endorsed by Siemens
+    and uses no Siemens software, icons or documentation text.</p>
+</footer>
+<script id="site-script" src="../_/js/site.js" data-ui-root-path="../_"></script>
+<script async src="../_/js/vendor/highlight.js"></script>
+<script src="../_/js/vendor/lunr.js"></script>
+<script src="../_/js/search-ui.js" id="search-ui-script" data-site-root-path=".." data-snippet-length="100" data-stylesheet="../_/css/search.css"></script>
+<script async src="../search-index.js"></script>
+  </body>
+</html>
