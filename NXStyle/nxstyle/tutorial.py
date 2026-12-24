@@ -1947,29 +1947,12 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
             if all(abs(p.x - 3.0 * IN) < 1e-6 and abs(p.z) < 1e-6 for p in (a, b)) and abs(a.y - b.y) > 1:
                 edge = f"Edge{i}"
-        # Project Curve: start the tool, MB1 on the edge, MB2
-        b, _ = self.click_ribbon("Project Curve")
-        QtWidgets.QApplication.processEvents()
-        tool = self.nav().sketch_tool_active()
-        before = len(sk.ExternalGeometry)
-        self.mb1_click(self.screen_point(sk, *self.g2s(sk, 3.0, 0.6, 0)))
-        self.mb2_click(self.screen_point(sk, *self.g2s(sk, 4.5, 2.0, 0)))
-        new = [sub for (_, subs) in sk.ExternalGeometry[before:] for sub in subs]
-        picked = new == [edge]
-        if not picked:
-            for i in reversed(range(before, len(sk.ExternalGeometry))):
-                sk.delExternal(i)
-            if edge:
-                sk.addExternal(base.Name, edge)
-        self.step("Project Curve: the bottom right edge, OK", "ribbon 'Project Curve' + MB1 on the edge + MB2",
-                  SAME if tool and picked else (DIFFERS if edge else FAIL),
-                  f"picked {edge} in the graphics window" if picked else
-                  f"MB1 projected {new or 'nothing'} instead of {edge}; {edge} added through the API")
+        ext = self.project_edge(sk, base, edge, self.g2s(sk, 3.0, 0.6, 0), self.g2s(sk, 4.5, 2.0, 0),
+                                "Project Curve: the bottom right edge, OK")
         c = self.g2s(sk, 3.0, 0, 0)
         r = self.g2s(sk, 3.0, 1.25, 0)
         _, tool, n, ended = self.draw_clicks("O", [c, r])
         self.add_geometry(sk, [Part.Circle(App.Vector(*c, 0), App.Vector(0, 0, 1), 1.25 * IN)])
-        ext = -3   # the first projected curve
         sk.addConstraint(Sketcher.Constraint("Symmetric", ext, 1, ext, 2, 0, 3))   # centre = edge midpoint
         sk.addConstraint(Sketcher.Constraint("PointOnObject", ext, 1, 0))          # through the corner
         App.ActiveDocument.recompute()
@@ -1980,7 +1963,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         toggled = False
         if n_profile > 1:
             Gui.Selection.clearSelection()
-            Gui.Selection.addSelection(App.ActiveDocument.Name, sk.Name, "ExternalEdge1")
+            Gui.Selection.addSelection(App.ActiveDocument.Name, sk.Name, f"ExternalEdge{-2 - ext}")
             b, _ = self.click_ribbon("Convert To/From Reference")
             if b is None:
                 Gui.runCommand("Sketcher_ToggleConstruction")
@@ -5080,6 +5063,30 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def ext_count(self, sk):
         return len(sk.ExternalGeo) - 2          # the first two are the sketch axes
+
+    def project_edge(self, sk, obj, edge, at, done, label):
+        """Project Curve on one edge: start the tool, MB1 at the sketch point `at`, MB2 at `done`; the edge that was
+        projected must be `edge` of `obj`, else it is added through the API and the step says so. Returns its GeoId."""
+        from .sketch_parity_host import external_links
+        n0, before = self.ext_count(sk), external_links(sk)
+        self.click_ribbon("Project Curve")
+        QtWidgets.QApplication.processEvents()
+        tool = self.nav().sketch_tool_active()
+        self.mb1_click(self.screen_point(sk, *at))
+        self.mb2_click(self.screen_point(sk, *done))
+        new = [link for link in external_links(sk) if link not in before]
+        picked = edge is not None and new == [(obj.Name, edge)]
+        if not picked:
+            for _ in range(self.ext_count(sk) - n0):
+                sk.delExternal(n0)
+            if edge:
+                sk.addExternal(obj.Name, edge)
+        self.step(label, "ribbon 'Project Curve' + MB1 on the edge + MB2",
+                  SAME if tool and picked else (DIFFERS if edge else FAIL),
+                  f"picked {edge} in the graphics window" if picked else
+                  f"MB1 projected {', '.join('.'.join(link) for link in new) or 'nothing'} instead of {edge}; "
+                  f"{edge} added through the API")
+        return -3 - n0
 
     def project_edges(self, sk, picks, edges, label):
         """Project Curve: start the tool, MB1 on each edge (global mm points on them), MB2.
