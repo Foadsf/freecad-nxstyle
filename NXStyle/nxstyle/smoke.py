@@ -218,6 +218,7 @@ class Smoke:
         yield self.s_move, 300
         yield self.s_show_key, 300
         yield self.s_macros, 300
+        yield self.s_journal, 300
         yield self.s_view_cube, 300
         yield self.s_imported_prefs, 300
         yield self.s_nav_settings, 300
@@ -2968,6 +2969,11 @@ class Smoke:
         it; removed again, its button goes (smoke_user_setup.py)."""
         from . import smoke_user_setup
         smoke_user_setup.run_macros(self)
+
+    def s_journal(self):
+        """Tools › Journal: an NXOpen journal played, recorded and played back (smoke_journal.py)."""
+        from . import smoke_journal
+        smoke_journal.run(self)
 
     def s_motion(self):
         """The Motion application (smoke_motion.py)."""
