@@ -90,11 +90,23 @@ def smoke_only_problems(only, available):
     return [name for name in only if name not in available]
 
 
+# FreeCAD's own notices: a window with an OK that only says what a command has just done. FreeCAD shows this one
+# when a constraint takes the place of a weaker one (a tangency at a line's end replaces the end lying on the circle).
+FREECAD_NOTICES = ("Sketcher Constraint Substitution",)
+
+
+def expected_modals(seen):
+    """The recorded modal dialogs that do not fail a replay: accepted by the step that expected them, or a notice."""
+    return [s for s in seen if str(s).endswith(" -> accepted") or str(s) in FREECAD_NOTICES]
+
+
 def unexpected_modals(seen):
     """The modal dialogs a tutorial replay met that no step expected: ModalWatcher records an expected
     dialog it accepted with a ' -> accepted' suffix, and a step that uses a dialog as evidence takes it
-    out of the list (ModalWatcher.consume); everything left was auto-rejected unasked."""
-    return [s for s in seen if not str(s).endswith(" -> accepted")]
+    out of the list (ModalWatcher.consume). FreeCAD's notices ask nothing. Everything else was
+    auto-rejected unasked."""
+    expected = expected_modals(seen)
+    return [s for s in seen if s not in expected]
 
 
 def typed_readback_problem(got, value, tol, text, field):
