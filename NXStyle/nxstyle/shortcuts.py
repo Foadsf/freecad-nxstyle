@@ -46,8 +46,9 @@ TABLE = [
           message="Non-master parts are a Teamcenter/NX concept with no FreeCAD equivalent. "
                   "Use File > Save a Copy, or link the part into a new document (Std_LinkMake)."),
     Entry("Plot", "Ctrl+P", "Std_Print", nx_id="UG_FILE_PLOT"),
-    Entry("Execute NXOpen", "Ctrl+U", "Std_DlgMacroExecute", nx_id="UG_FILE_RUN_UFUN",
-          note="runs a FreeCAD Python macro"),
+    Entry("Execute NXOpen", "Ctrl+U", "NXStyle_PlayJournal", nx_id="UG_FILE_RUN_UFUN",
+          note="plays a Python journal for NXOpen, or a FreeCAD Python macro"),
+    Entry("Play Journal", "Alt+F8", "NXStyle_PlayJournal", alias=True, nx_id="UG_JOURNAL_PLAY"),
     Entry("Execute GRIP", "Ctrl+G", "Std_DlgMacroExecute", alias=True, nx_id="UG_FILE_RUN_GRIP",
           note="GRIP does not exist in FreeCAD; opens the macro (Python) runner"),
     Entry("Execute Debug GRIP", "Ctrl+Shift+G", "Std_MacroStartDebug", nx_id="UG_FILE_RUN_GRIP_DEBUG",
