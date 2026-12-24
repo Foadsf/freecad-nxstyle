@@ -17,6 +17,8 @@ command-then-select, as NX does; a usable preselection is taken into the collect
 Original layout and wording only; no Siemens assets, icons or text are copied.
 """
 
+import time
+
 import FreeCAD as App
 import FreeCADGui as Gui
 
@@ -27,6 +29,9 @@ from .qt import QtCore, QtWidgets, dialog_button, esc_cancels
 HISTORY = []                     # one dict per ended command (read by the self-test/replay)
 _remembered = {}                 # command name -> values NX keeps for the next open
 _current = {"panel": None}
+# The preview follows once the values have been still this long, as in FreeCAD's own dialogs. A count or a pitch half
+# typed can be a very different part: 19 overlapping pockets took 10 s and 0.8 GB, the wanted pattern 0.4 s.
+SETTLE_S = 0.5
 
 
 def current():
@@ -155,6 +160,7 @@ class FeaturePanel:
         self.timer = None
         self.esc = None
         self.state = None
+        self.waiting = (None, 0.0)       # (values not previewed yet, since when)
         self.committed = []
         self.visibility = {}
         self.busy = False
@@ -176,7 +182,7 @@ class FeaturePanel:
         self.preview = QtWidgets.QCheckBox("Preview")
         self.preview.setObjectName("nxPreview")
         self.preview.setChecked(True)
-        self.preview.toggled.connect(lambda _on: self._changed())
+        self.preview.toggled.connect(lambda _on: self._chosen())
         settings.add_widget(self.preview)
         dlg.finish(note=self.not_offered_note())
         if self.edit:
@@ -347,7 +353,7 @@ class FeaturePanel:
             self.busy = False
         if spec.maximum is not None and len(self.picks[key]) >= spec.maximum:
             self._advance()
-        self._changed()
+        self._chosen()
 
     def removeSelection(self, doc, obj, sub):
         if self.busy or not self.open:
@@ -360,7 +366,7 @@ class FeaturePanel:
                                if not (p.doc == doc and p.top == obj and p.sub == plain)]
             changed = changed or len(self.picks[key]) != before
         if changed:
-            self._changed()
+            self._chosen()
 
     def clearSelection(self, doc):
         pass        # a cleared selection is no deselection (FreeCAD clears on a plain click)
@@ -395,6 +401,11 @@ class FeaturePanel:
 
     def _changed(self):
         self._refresh_blocks()
+        self._poll()
+
+    def _chosen(self):
+        """A pick or a choice that is complete at once, unlike a number being typed: previewed right away."""
+        self._changed()
         self._poll(force=True)
 
     # ------------------------------------------------------------ build / preview
@@ -456,8 +467,16 @@ class FeaturePanel:
                     {k: [p.key for p in v] for k, v in self.picks.items()}))
         if key == self.state and not force:
             return
-        self.state = key
         problems = self._problems(params)
+        if not force:
+            now = time.monotonic()
+            if key != self.waiting[0]:
+                self.waiting = key, now
+            if now - self.waiting[1] < SETTLE_S:
+                self.error = "; ".join(problems) if problems else None
+                self._show()
+                return
+        self.state = key
         self.error = "; ".join(problems) if problems else None
         self.skipped = []
         self.warnings = []
