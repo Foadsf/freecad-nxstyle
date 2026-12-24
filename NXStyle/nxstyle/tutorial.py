@@ -3629,22 +3629,40 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         names = self.vertices_at(view, [App.Vector(x, y, 0)])
         return names[0] if names else None
 
-    def basic_dimension(self, kind, subs, want, at=None):
-        """Select two vertices, Horizontal / Vertical Dimension, then make it basic (boxed).
-        at: (x or None, y or None) to drag the dimension to, relative to the view centre."""
-        before = {d.Name for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(self._h_front, subs)
-        b, where = self.click_ribbon(kind)
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
+    def drawing_dimension(self, page, view, kind, subs, presentation="driving", upper=None, decimals=2, prefix=""):
+        """Select in the view, the NX-named dimension button, then the Dimension dialog: presentation, a symmetric
+        tolerance (upper), decimals, prefix, OK. Returns (dimension or None, tab)."""
+        from .smoke_modal import button
+        before = {d.Name for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
+        self.select_view_subs(view, subs)
+
+        def answer(w):
+            if w.objectName() != "nxDimension":
+                return False
+            w.presentation.setCurrentIndex(w.presentation.findData(presentation))
+            if upper is not None:
+                w.tolerance_type.setCurrentIndex(w.tolerance_type.findData("symmetric"))
+                w.upper.setValue(upper)
+            w.decimals.setValue(decimals)
+            w.prefix.setText(prefix)
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer
+        try:
+            _b, where = self.click_ribbon(kind)
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
         App.ActiveDocument.recompute()
-        new = [d for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        if not new:
+        new = [d for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
+        return (new[-1] if new else None), where
+
+    def basic_dimension(self, kind, subs, want, at=None):
+        """Select two vertices, Horizontal / Vertical Dimension, Presentation = Basic (boxed) in the dialog.
+        at: (x or None, y or None) to drag the dimension to, relative to the view centre."""
+        d, where = self.drawing_dimension(self._page, self._h_front, kind, subs, presentation="basic", decimals=1)
+        if d is None:
             return None, where, None
-        d = new[-1]
-        d.TheoreticalExact = True
-        d.FormatSpec = "%.1w"
         if at is not None:      # where a drafter drags the dimension: outside the view, clear of the datums
             if at[0] is not None:
                 d.X = at[0]
@@ -3676,38 +3694,25 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             d, where, got = self.basic_dimension(kind, subs, want, at)
             ok = d is not None and got is not None and abs(abs(got) - want) < 1e-3 and d.TheoreticalExact
             rows.append(ok)
-            self.step(f"Basic dimension {want:g} ({label})", f"two vertices + ribbon '{where} > {kind}', then basic",
-                      DIFFERS if ok else FAIL, f"measured {got}; NX: Basic is a Tolerance type in the dimension "
-                      "dialog, TechDraw: the Theoretical Exact property draws the box")
+            self.step(f"Basic dimension {want:g} ({label})", f"two vertices + ribbon '{where} > {kind}', Dimension = "
+                      "Basic, OK", DIFFERS if ok else FAIL, f"measured {got}; NX: Basic is a Tolerance type in the "
+                      "dimension dialog; here it is under Presentation")
         self.wait = 600
 
     def h_hole_note(self):
         holes = self.hole_edges(self._h_front)
         top_right = max(holes, key=lambda h: h[1].Curve.Center.x + h[1].Curve.Center.y)
-        before = {d.Name for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(self._h_front, [f"Edge{top_right[0]}"])
-        b, where = self.click_ribbon("Diameter")
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
-        App.ActiveDocument.recompute()
-        new = [d for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        d = new[-1] if new else None
         lo, hi = self.H_HOLE
+        d, where = self.drawing_dimension(self._page, self._h_front, "Diameter", [f"Edge{top_right[0]}"],
+                                          upper=(hi - lo) / 2, decimals=3, prefix="4X ")
         if d is not None:
-            d.FormatSpec = "4X ⌀%.3w"            # the format replaces TechDraw's own ⌀ prefix
-            d.EqualTolerance = False
-            d.OverTolerance = (hi - lo) / 2
-            d.UnderTolerance = -(hi - lo) / 2
-            d.FormatSpecOverTolerance = "%+.3w"
-            d.FormatSpecUnderTolerance = "%+.3w"
             d.X, d.Y = 70.0, 72.0          # up and right of the hole: its frame then clears the view outline
             App.ActiveDocument.recompute()
         got = d.getRawValue() if d is not None and hasattr(d, "getRawValue") else None
         ok = d is not None and got is not None and abs(got - (lo + hi) / 2) < 1e-3
         self._h_note = d
         self.step("Hole note: 4X Ø12.954-13.716 (.510-.540 in)", f"hole edge + ribbon '{where} > Diameter'; "
-                  "4X and ±0.381 in the dimension's properties", DIFFERS if ok else FAIL,
+                  "Tolerance = Symmetric 0.381, Decimals 3, Prefix 4X, OK", DIFFERS if ok else FAIL,
                   f"diameter {got}; FreeCAD shows Ø13.335 ±0.381 (NX can also show the limits 13.716/12.954)")
         self.wait = 600
 
@@ -6060,15 +6065,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return out
 
     def n_dim(self, view, kind, subs):
-        before = {d.Name for d in self._n_page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(view, subs)
-        b, where = self.click_ribbon(kind)
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
-        App.ActiveDocument.recompute()
-        new = [d for d in self._n_page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        return (new[-1] if new else None), where
+        return self.drawing_dimension(self._n_page, view, kind, subs)
 
     def n_feature_params(self):
         self.step("Command Finder > Feature Parameters: the model's dimensions on the views", "-", MISSING,
