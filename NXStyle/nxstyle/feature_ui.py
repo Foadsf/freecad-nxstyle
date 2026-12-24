@@ -306,8 +306,33 @@ class FeaturePanel:
     def _gate_refused(self, pick, reason):
         """The gate stopped a pick before it reached addSelection: the dialog still says why."""
         if self.open and self.active is not None:
+            meant = self._under_pointer(pick)
+            if meant is not None:
+                sf.manager().forget_rejection()
+                QtCore.QTimer.singleShot(0, lambda: self.open and Gui.Selection.addSelection(*meant))
+                return
             self.refused[self.active] = f"Refused {pick.label}: {reason}"
             self._refresh_blocks()
+
+    def _under_pointer(self, refused):
+        """What was clicked, when FreeCAD handed over its owner instead. FreeCAD answers a click on a face of a
+        feature that is selected already with the whole body around it, so a feature could not be mirrored
+        through its own face. (doc, object, sub) of the element under the pointer if the active collector takes
+        it, else None."""
+        try:
+            pre = Gui.Selection.getPreselection()
+            sub = pre.SubElementNames[0]
+        except Exception:
+            return None
+        plain = selection_core.plain(sub)
+        if (pre.DocumentName, pre.ObjectName) != (refused.doc, refused.top) or plain == refused.sub \
+                or not plain.startswith(refused.sub):
+            return None
+        if not any((p.doc, p.top) == (refused.doc, refused.top) and not p.element and p.sub
+                   and plain.startswith(p.sub) for picks in self.picks.values() for p in picks):
+            return None                     # nothing that holds it is selected: the owner itself was picked
+        pick = resolve_pick(pre.DocumentName, pre.ObjectName, sub)
+        return (pre.DocumentName, pre.ObjectName, sub) if pick is not None and self.verdict(pick)[0] else None
 
     def verdict(self, pick):
         """The selection gate while the panel is open: the active collector's verdict."""
