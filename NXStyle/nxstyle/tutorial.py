@@ -6175,6 +6175,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         if not self.steps:
             self.finish()
             return
+        if self.building():
+            QtCore.QTimer.singleShot(200, self.next)
+            return
         fn = self.steps.pop(0)
         self.wait = 400
         self.progress(fn.__name__)
@@ -6194,6 +6197,14 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 self.dropped.append(self.steps.pop(0).__name__)
         self.ran.append(fn.__name__)
         QtCore.QTimer.singleShot(self.wait, self.next)
+
+    def building(self):
+        """Is FreeCAD in the middle of a recompute, or a command still building its feature? Both run the event loop, so
+        a step can start inside them, and would then wait for a dialog that opens only once the step has returned."""
+        from . import controller
+        session = getattr(controller.CONTROLLER, "session", None)
+        return getattr(session, "stage", None) == "build" or any(
+            getattr(d, "Recomputing", False) for d in App.listDocuments().values())
 
     def clean_slate(self):
         """Before a new tutorial: no dialog or edit mode left over from a previous one that stopped early."""
