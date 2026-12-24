@@ -1822,8 +1822,8 @@ class PlacementSession:
             return point
         return App.Vector(*hit)
 
-    # FreeCAD calls these with the scene's SoEventCallback node; the event is inside it. What places the label is
-    # marked as handled, so the same click selects nothing and turns nothing.
+    # FreeCAD calls these with the scene's SoEventCallback node; the event is inside it. Nothing is marked as handled:
+    # after a handled press FreeCAD does not pass the release on (measured, 1.1.4), and the placement would never end.
     def _mouse(self, node):
         from pivy import coin
         event = node.getEvent()
@@ -1831,15 +1831,12 @@ class PlacementSession:
             return
         if event.getState() == coin.SoButtonEvent.DOWN:
             self.press(self._point(event))
-            node.setHandled()
         elif self.dragging:
             self.release(self._point(event))
-            node.setHandled()
 
     def _motion(self, node):
         if self.dragging:
             self.move(self._point(node.getEvent()))
-            node.setHandled()
 
     def _key(self, node):
         from pivy import coin
@@ -1847,7 +1844,6 @@ class PlacementSession:
         if event.getKey() == coin.SoKeyboardEvent.ESCAPE and \
                 event.getState() == coin.SoButtonEvent.DOWN:
             self.cancel()
-            node.setHandled()
 
 
 placement = {"session": None}

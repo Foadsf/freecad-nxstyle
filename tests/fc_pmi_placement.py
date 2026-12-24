@@ -138,11 +138,12 @@ def mouse_places_the_label():
         # install() works only with FreeCAD's window; the callbacks are the ones it registers
         with mock.patch.object(pmi_ui.App, "GuiUp", 1):
             installed = session.install()
+        # not marked as handled: FreeCAD would keep the release to itself after a handled press
         taken = [view.button(300, 200, True)]
         taken.append(view.send(view.coin.SoLocation2Event(), 420, 330))
         taken.append(view.button(500, 380, False))
         x, y = view.pixel(label.Anchor + label.LabelOffset)
-        check(installed and taken == [True] * 3 and session.done and abs(x - 500) < 0.6 and abs(y - 380) < 0.6,
+        check(installed and taken == [False] * 3 and session.done and abs(x - 500) < 0.6 and abs(y - 380) < 0.6,
               f"{view.kind}: press, drag and release put the label under the pointer",
               f"installed {installed}, taken {taken}, label at {x:.1f}, {y:.1f} (pointer 500, 380), "
               f"moved {(label.LabelOffset - before).Length:.1f} mm")
@@ -152,7 +153,7 @@ def mouse_places_the_label():
             session.install()
         view.button(200, 200, True)
         esc = view.key(view.coin.SoKeyboardEvent.ESCAPE)
-        check(esc and session.done and (label.LabelOffset - placed).Length < 1e-9,
+        check(session.done and (label.LabelOffset - placed).Length < 1e-9,
               f"{view.kind}: Esc while dragging puts the label back", f"taken {esc}, {placed} -> {label.LabelOffset}")
         App.closeDocument(doc.Name)
 
