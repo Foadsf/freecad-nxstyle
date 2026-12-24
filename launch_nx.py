@@ -1747,15 +1747,41 @@ def _kill_tree(proc) -> None:
 def headless_check_command(install: Install, modules: tuple[Path, ...]) -> list[str] | None:
     """freecadcmd with NX-Style and modules on -M, running CHECK_SCRIPT; None when this FreeCAD has no
     freecadcmd to run."""
-    if install.exe.suffix.lower() == ".appimage":
-        base = [str(install.exe), "freecadcmd"]     # an AppImage runs its bundled tool named first
-    else:
-        console = _console_exe(install.exe)
-        if console is None:
-            return None
-        base = [str(console)]
+    base = console_command(install)
+    if base is None:
+        return None
     extra = [arg for m in modules for arg in ("-M", str(m))]
     return [*base, "-M", str(MODULE_DIR), *extra, str(CHECK_SCRIPT)]
+
+
+def console_command(install: Install) -> list[str] | None:
+    """How to run this FreeCAD's freecadcmd; None when it has none."""
+    if install.exe.suffix.lower() == ".appimage":
+        return [str(install.exe), "freecadcmd"]     # an AppImage runs its bundled tool named first
+    console = _console_exe(install.exe)
+    return None if console is None else [str(console)]
+
+
+JOURNAL_SCRIPT = MODULE_DIR / "nxstyle" / "nxopen" / "run_journal.py"
+
+
+def run_journal(install: Install, journal: Path, arguments: list[str], env: dict[str, str],
+                profile: Path | None = None) -> int:
+    """Play a journal written for NX (NXOpen, Python) without a window: NX's run_journal. The journal's folder is
+    not changed into, so relative names mean what they mean in this shell. Exits with 0, or 1 when it stopped."""
+    base = console_command(install)
+    if base is None:
+        print(f"no freecadcmd found for {install.exe}", file=sys.stderr)
+        return 2
+    own = profile or Path(tempfile.mkdtemp(prefix="nxstyle-journal-"))
+    try:
+        full = build_env(prepare_profile(own), {**env, "NXSTYLE_JOURNAL": str(journal.resolve()),
+                                                "NXSTYLE_JOURNAL_ARGS": json.dumps(arguments),
+                                                "PYTHONIOENCODING": "utf-8"})
+        return subprocess.run([*base, "-M", str(MODULE_DIR), str(JOURNAL_SCRIPT)], env=full).returncode
+    finally:
+        if profile is None:
+            shutil.rmtree(own, ignore_errors=True)
 
 
 def headless_check(install: Install, args) -> int:
@@ -1854,6 +1880,10 @@ def main(argv: list[str] | None = None) -> int:
                          "Bounded like --smoke-test: a throwaway profile unless --profile, a hidden desktop on Windows "
                          f"unless --visible, --max-memory-gb, --timeout (default {RUN_DEFAULT_S} s), one run at a "
                          "time. What the script prints is shown afterwards; parameters go in with --env")
+    ap.add_argument("--journal", type=Path, metavar="FILE",
+                    help="play a Python journal written for NX (NXOpen) without a window, like NX's run_journal, and "
+                         "exit with 0, or 1 when it stopped. The journal's own arguments follow --: "
+                         "--journal plate.py -- 100 50")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
                     help="set an environment variable for FreeCAD (repeatable), e.g. a --run script's parameters")
     ap.add_argument("--lock-wait", type=int, default=0, metavar="SECONDS",
@@ -1951,6 +1981,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"--lock-wait must be 0 or more seconds, not {args.lock_wait}")
     if sum(bool(x) for x in (args.smoke_test, args.tutorial, args.run)) > 1:
         ap.error("--smoke-test, --tutorial and --run each start their own run: give one of them")
+    if args.journal is not None and not args.journal.is_file():
+        ap.error(f"--journal: no such file: {args.journal}")
     if args.run is not None and not args.run.is_file():
         ap.error(f"--run: no such script: {args.run}")
     # A typo must not silently shrink the replay: every named tutorial has to exist
@@ -2003,6 +2035,8 @@ def main(argv: list[str] | None = None) -> int:
     if not MODULE_DIR.is_dir():
         print(f"NX-Style's module folder {MODULE_DIR} is missing; the bundle is incomplete", file=sys.stderr)
         return 2
+    if args.journal:
+        return run_journal(install, args.journal, [*map(str, args.files), *passthrough], user_env, args.profile)
 
     extra = dict(user_env)
     harness = "smoke" if args.smoke_test else "tutorial" if args.tutorial else "run" if args.run else None

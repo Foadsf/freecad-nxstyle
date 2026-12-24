@@ -222,6 +222,9 @@ python launch_nx.py part.FCStd
 | `--run SCRIPT`
 | Runs your Python script in FreeCAD with NX-Style and the add-ons it bundles, bounded like a test run, and exits with the script's exit code. See xref:testing.adoc#run[].
 
+| `--journal FILE`
+| Plays an NXOpen journal without a window and exits with 0 when it ran to its end; what follows `--` goes to the journal. See xref:nxopen.adoc[].
+
 | `--env NAME=VALUE`
 | Sets an environment variable for FreeCAD; repeat it for several. A `--run` script reads its parameters this way.
 
