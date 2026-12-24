@@ -1,0 +1,139 @@
+= Journals (NX Open for Python)
+:description: Play Python journals written for Siemens NX in FreeCAD NX-Style, record your own features as a journal, and what of the NXOpen API is there.
+
+NX automates itself through NX Open; a program for it is a _journal_.
+NX-Style brings the Python side of that interface to FreeCAD: `import NXOpen` works, and a journal's builders make native FreeCAD features.
+A `BlockFeatureBuilder` leaves a PartDesign box in a Body, a `SketchInPlaceBuilder` a FreeCAD sketch with its constraints, an NX expression a cell of NX-Style's expression table.
+What a journal made can be edited, saved and drawn like anything else in the part.
+
+It is written from the API's public names and behaviour.
+It contains nothing from Siemens, and none of it has been run against a real NX: the checks compare results with exact volumes and with what NX's documentation and published journals show.
+
+== Play a journal
+
+[cols="1,2",options="header"]
+|===
+| How | What happens
+| *Tools › Journal › Play Journal*, kbd:[Alt+F8] or kbd:[Ctrl+U] | Choose a `.py` file; it runs on the open part. What it writes to the listing window opens in the Information window.
+| `python launch_nx.py --journal FILE -- ARG1 ARG2` | Runs without a window, as NX's `run_journal` does. The arguments arrive in `sys.argv`. The exit code is 0 when the journal ran to its end, 1 when it stopped, 2 when there is no such file.
+|===
+
+When a journal stops, the message names its line and what was missing:
+
+----
+bracket.py: stopped at line 31. NotSupported: FeatureCollection.CreateThroughCurvesBuilder is not available in NX-Style's NXOpen
+----
+
+Features made before that line stay in the part. A journal's undo marks work, and kbd:[Ctrl+Z] takes back its steps.
+
+A journal has the same rights as a FreeCAD macro: it can read and write your files. Play only journals you trust.
+
+== An example
+
+[source,python]
+----
+import math
+import os
+import tempfile
+
+import NXOpen
+import NXOpen.Features
+import NXOpen.GeometricUtilities
+
+session = NXOpen.Session.GetSession()
+
+# File > New: the part is written as plate.FCStd
+new = session.Parts.FileNew()
+new.TemplateFileName = "model-plain-1-mm-template.prt"
+new.Units = NXOpen.Part.Units.Millimeters
+new.NewFileName = os.path.join(tempfile.mkdtemp(), "plate.prt")
+new.MakeDisplayedPart = True
+new.Commit()
+new.Destroy()
+part = session.Parts.Work
+
+part.Expressions.CreateExpression("Number", "width=80")
+
+block = part.Features.CreateBlockFeatureBuilder(NXOpen.Features.Feature.Null)
+block.SetOriginAndLengths(NXOpen.Point3d(0.0, 0.0, 0.0), "width", "width/2", "12")
+plate = block.CommitFeature().GetBodies()[0]
+block.Destroy()
+
+bore = part.Features.CreateCylinderBuilder(NXOpen.Features.Feature.Null)
+bore.Diameter.RightHandSide = "width/8"
+bore.Height.RightHandSide = "12"
+bore.Axis = part.Axes.CreateAxis(
+    part.Points.CreatePoint(NXOpen.Point3d(20.0, 20.0, 0.0)),
+    part.Directions.CreateDirection(NXOpen.Point3d(20.0, 20.0, 0.0), NXOpen.Vector3d(0.0, 0.0, 1.0),
+                                    NXOpen.SmartObject.UpdateOption.WithinModeling),
+    NXOpen.SmartObject.UpdateOption.WithinModeling)
+bore.BooleanOption.Type = NXOpen.GeometricUtilities.BooleanOperation.BooleanType.Subtract
+bore.BooleanOption.SetTargetBodies([plate])
+bore.CommitFeature()
+bore.Destroy()
+
+window = session.ListingWindow
+window.Open()
+for body in part.Bodies:
+    faces = body.GetFaces()
+    window.WriteLine(f"{part.Leaf}: {len(faces)} faces")
+----
+
+The part then has a body of 7 faces, and changing `width` in *Tools › Expressions* changes the plate and the bore.
+
+== Record a journal
+
+*Tools › Journal › Record Journal* asks for a file; model as usual, with any command; *Stop Recording* writes the journal.
+It holds the features made in between, whichever command made them, as NXOpen builders with their expressions.
+
+Written: block, cylinder, cone, sphere, sketches with their constraints, extrude, revolve, hole, edge blend, chamfer, shell, Booleans between bodies, linear and circular patterns, mirror, and datum planes.
+A feature that has no counterpart is named in a `NOT RECORDED` comment and in the message at Stop.
+Edits to features that existed before the recording, view changes and drawings are not recorded.
+
+NOTE: NX records every click; this records the resulting features. The journal is shorter, and has no steps you took back.
+
+== What is there
+
+[cols="1,3",options="header"]
+|===
+| Area | Implemented
+| Session and parts | `Session`, `Parts` (new, open, save, save as, close, work and display part), undo marks, `UpdateManager`, listing window, message box
+| Expressions | Create, edit, rename and delete; millimetres and degrees; formulas with NX's functions; the `p0`, `p1` … a feature owns
+| Curves and sketches | Lines, arcs, circles, ellipses, splines, points; sketches in place; geometric and dimensional constraints
+| Features | Block, cylinder, cone, sphere, extrude, revolve, sweep along guide, tube, hole (hole and hole package), edge blend, chamfer, shell, draft, Boolean, linear and circular pattern, mirror feature and body, datum planes and coordinate systems
+| Selection rules | Curves, features, edges, tangent and connected chains, face boundaries, bodies, faces
+| Topology | Bodies, faces and edges with their types, neighbours, geometry and journal identifiers
+| Analysis | Measure distance, angle, length, face and body; mass properties; materials
+| Assemblies | Components added, moved, named, suppressed and removed (an App::Link each); no positioning constraints
+| Drawings | Sheets, base, projected and standard views, moving, scale, update; PDF (in the window only: FreeCAD cannot draw a page without one)
+| Exchange | STEP AP203, AP214 and AP242, IGES and STL out; STEP and IGES in
+| Layers, WCS, attributes, colours | Layers and categories, work coordinate system, object attributes, names, colour, blank and unblank
+| `NXOpen.UF` | The commonly used calls of `Assem`, `Csys`, `Curve`, `Disp`, `Layer`, `Modl`, `ModlGeneral`, `Obj`, `Part`, `Tag`, `Ui`, `Undo`, `Vec3`, `View` and `Weight`
+|===
+
+NX Open is very large: this is 2,780 of the 121,078 members in the published type stubs for NX 12 (2.3 %).
+The part used by modeling journals is far better covered.
+In 71 published Python 3 journals, 77 % of the API uses whose type can be told by reading the code are implemented, and 55 of the journals use only implemented names.
+`tools/nxopen_coverage.py` counts this by reading the journals, without running them, and does the same for a folder of your own journals before you try them.
+Twelve of the published journals were also run once: five ran to their end. Of the rest, two contain identifiers that name no edge, one needs a part prepared for it, and four stopped at gaps that have been closed since, without running those journals again.
+
+[#missing]
+== What is not there
+
+* CAE, CAM, Motion, Sheet Metal, Routing, Tooling, Teamcenter (PDM) and Block Styler dialogs. `import NXOpen.CAM` works, so that a journal that only imports it runs; using it raises `NotSupported`.
+* Drawing dimensions, notes, section and detail views, tables.
+* Assembly positioning constraints; use the Assembly workbench's joints.
+* Sketches on a path, and importing or exporting expression files.
+* Freeform surfaces (through curves, swept with several guides, studio surfaces), threads, ribs, text.
+* Parts in inches are refused rather than converted silently.
+* Journals in Visual Basic, C#, C++ or Java, and Python 2 journals.
+
+`NotSupported` is an `NXOpen.NXException`, so a journal can catch it; `hasattr` tells beforehand.
+Display and load preferences are accepted and do nothing; the end of the output says which.
+
+== Differences to know
+
+* `.prt` names are written as `.FCStd`: `plate.prt` in a journal is `plate.FCStd` on disk, and `FullPath` returns the real name.
+* An existing NX `.prt` file can be opened if the separate converter _nxprt2fcstd_ is installed (set `NXPRT2FCSTD` to its folder): the solid comes in, without its features. It is not part of NX-Style, because it needs a schema file that belongs to Siemens. Otherwise export STEP from NX.
+* Journal identifiers such as `EXTRUDE(2)` count as NX's do within a part made here. `EDGE * 1 * 2 …` and `FACE 1 {…}` identifiers are matched by the position they contain, so a journal recorded in NX finds its edges when the geometry is the same.
+* A body is a PartDesign Body: Create starts one, Unite and Subtract continue the target's.

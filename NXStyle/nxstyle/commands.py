@@ -1082,6 +1082,8 @@ def register(apps):
     table.update(claims.COMMANDS)
     table.update(clearance.COMMANDS)
     table.update(sheetmetal_ui.COMMANDS)
+    from . import journal_ui
+    table.update(journal_ui.COMMANDS)
     table["NXStyle_FeatureControlFrame"] = gdt_ui.FeatureControlFrame()
     table["NXStyle_DatumFeatureSymbol"] = gdt_ui.DatumFeatureSymbol()
     table["NXStyle_ToleranceStackup"] = stackup_ui.ToleranceStackup()
