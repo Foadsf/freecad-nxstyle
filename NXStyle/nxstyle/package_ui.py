@@ -241,7 +241,9 @@ def export_analysis(doc, folder):
     return n
 
 
-FORMAT_LIMITS = ("has no AP242 semantic form", "OCCT has no form variance")
+# ap242.write's and export_step_pmi's words for what the format cannot hold (fc_package_limits.py keeps them in step)
+FORMAT_LIMITS = ("AP242 semantic form in OCCT", "AP242 form in OCCT", "OCCT has no form variance",
+                 "assembly structure and joints are not written")
 
 
 def losses_of(src, info, meta=None):
