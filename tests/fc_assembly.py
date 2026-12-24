@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "NXStyle"))
 
 import FreeCAD as App  # noqa: E402
+import Part  # noqa: E402
 
 from nxstyle import assembly_core as core  # noqa: E402
 from nxstyle import assembly_host as host  # noqa: E402
@@ -46,7 +47,63 @@ def close(a, b, tol=1e-6):
     return abs(a - b) <= tol
 
 
+def picks_in_either_order():
+    """Fit and Center with the faces picked in any order: the free part moves, the fixed one stays, one undo step."""
+    def build():
+        doc = App.newDocument("Order")
+        doc.UndoMode = 1
+        asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
+        asm.newObject("Assembly::JointGroup", "Joints")
+        plate = doc.addObject("Part::Feature", "PlateSrc")
+        plate.Shape = Part.makeBox(40, 40, 5).cut(Part.makeCylinder(4, 5, App.Vector(28, 12, 0)))
+        pin = doc.addObject("Part::Cylinder", "PinSrc")
+        pin.Radius, pin.Height = 4, 20
+        block = doc.addObject("Part::Box", "BlockSrc")
+        doc.recompute()
+        links = []
+        for name, src, at in (("Plate", plate, (0, 0, 0)), ("Pin", pin, (60, 10, 3)), ("Block", block, (3, 15, 30))):
+            comp = doc.addObject("App::Link", name)
+            comp.LinkedObject = src
+            comp.Placement.Base = App.Vector(*at)
+            asm.addObject(comp)
+            links.append(comp)
+        doc.recompute()
+        host.fix_component(doc, asm, links[0])
+        return doc, asm, links
+
+    def face(comp, wanted):
+        return next(f"Face{i}" for i, f in enumerate(comp.LinkedObject.Shape.Faces, 1) if wanted(f))
+
+    def round_face(comp):
+        return face(comp, lambda f: isinstance(f.Surface, Part.Cylinder))
+
+    def side(comp, x):
+        return face(comp, lambda f: isinstance(f.Surface, Part.Plane) and close(f.CenterOfMass.x, x))
+    for pin_first in (True, False):
+        doc, asm, (plate, pin, _block) = build()
+        steps = len(doc.UndoNames)
+        picks = [(pin, round_face(pin)), (plate, round_face(plate))]
+        made, notes = host.apply_fit(doc, asm, *(sum(picks if pin_first else picks[::-1], ())))
+        at = pin.Placement.Base
+        check(len(made) == 1 and close(at.x, 28, 1e-5) and close(at.y, 12, 1e-5) and plate.Placement.isIdentity()
+              and len(doc.UndoNames) == steps + 1,
+              f"Fit with the {'pin' if pin_first else 'hole'} picked first moves the pin, not the fixed plate",
+              (at, plate.Placement, notes, doc.UndoNames))
+        App.closeDocument(doc.Name)
+    for near in (0, 10):
+        for first, second in ((0, 40), (40, 0)):
+            doc, asm, (plate, _pin, block) = build()
+            steps = len(doc.UndoNames)
+            joint, notes = host.apply_center(doc, asm, block, side(block, near), plate, side(plate, first),
+                                             plate, side(plate, second))
+            check(joint is not None and close(block.Placement.Base.x, 15, 1e-5) and len(doc.UndoNames) == steps + 1,
+                  f"Center: block face at {near}, plate sides picked {first} then {second}",
+                  (block.Placement.Base, notes, doc.UndoNames))
+            App.closeDocument(doc.Name)
+
+
 def main():
+    picks_in_either_order()
     doc = App.newDocument("FcAssembly")
     asm = doc.addObject("Assembly::AssemblyObject", "Assembly")
     asm.newObject("Assembly::JointGroup", "Joints")
