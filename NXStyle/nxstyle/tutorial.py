@@ -1349,7 +1349,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         hole = self.newest("PartDesign::Hole")
         open_ = bool(Gui.Control.activeDialog()) and hole is not None
         dia = self.set_quantity("diameter", 0.25 * IN)
-        depth = self.set_combo("depthtype", "through")
+        depth = self.set_combo("nxLimitKind", "through")
         self.info["C hole dialog widgets"] = self.task_widgets()
         self.mb2_click()
         want = self._c_base - math.pi * 0.125 ** 2 * 0.75 * IN ** 3
