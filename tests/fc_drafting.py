@@ -132,8 +132,20 @@ def main():
                                  "prefix": "2X "},
                                 picks, prefs)
     check(close(host.dimension_value(dia), 20.0), "diameter measures 20", dia.getText())
-    check(dia.FormatSpec == "2X %.3w", "prefix and decimals stored in FormatSpec",
-          dia.FormatSpec)
+    check(dia.FormatSpec == "2X ⌀%.3w", "prefix, diameter sign and decimals stored in FormatSpec",
+          ascii(dia.FormatSpec))
+    check(dia.getText().startswith("2X ⌀20"), "the drawing shows the diameter sign", ascii(dia.getText()))
+    radial = host.create_dimension(page, top, {"method": "radial"}, picks, prefs)
+    check(radial.getText().startswith("R10"), "a radial dimension shows its R", ascii(radial.getText()))
+    doc.removeObject(radial.Name)
+    plain = doc.addObject("TechDraw::DrawViewDimension", "Plain")
+    page.addView(plain)
+    plain.Type = "Diameter"
+    plain.References2D = [(top, (edge,))]
+    doc.recompute()
+    host.edit_dimension(plain, host.params_from_dimension(plain), prefs)
+    check(plain.getText().count("⌀") == 1, "editing FreeCAD's own dimension keeps one sign", ascii(plain.getText()))
+    doc.removeObject(plain.Name)
     check(close(float(dia.OverTolerance.Value), 0.1)
           and close(float(dia.UnderTolerance.Value), -0.05)
           and not dia.EqualTolerance,

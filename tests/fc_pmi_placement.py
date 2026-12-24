@@ -58,7 +58,7 @@ class SceneView:
     def __init__(self, perspective):
         from pivy import coin
         self.coin, self.kind = coin, "Perspective" if perspective else "Orthographic"
-        self.root = coin.SoSeparator()
+        self.root = coin.SoType.fromName("SoFCUnifiedSelection").createInstance()     # as in FreeCAD's own view
         self.root.ref()
         self.camera = coin.SoPerspectiveCamera() if perspective else coin.SoOrthographicCamera()
         self.camera.position.setValue(120, -150, 110)
@@ -82,6 +82,12 @@ class SceneView:
 
     def removeEventCallbackPivy(self, kind, callback):
         self.callbacks = [c for c in self.callbacks if c[1] is not callback]
+
+    def getSceneGraph(self):
+        return self.root
+
+    def selects(self):
+        return bool(self.root.getField("selectionEnabled").getValue())
 
     def getCameraType(self):
         return self.kind
@@ -138,28 +144,43 @@ def mouse_places_the_label():
         # install() works only with FreeCAD's window; the callbacks are the ones it registers
         with mock.patch.object(pmi_ui.App, "GuiUp", 1):
             installed = session.install()
-        # not marked as handled: FreeCAD would keep the release to itself after a handled press
+        selecting = [view.selects()]
         taken = [view.button(300, 200, True)]
         taken.append(view.send(view.coin.SoLocation2Event(), 420, 330))
         taken.append(view.button(500, 380, False))
+        selecting.append(view.selects())
         x, y = view.pixel(label.Anchor + label.LabelOffset)
         check(installed and taken == [False] * 3 and session.done and abs(x - 500) < 0.6 and abs(y - 380) < 0.6,
               f"{view.kind}: press, drag and release put the label under the pointer",
               f"installed {installed}, taken {taken}, label at {x:.1f}, {y:.1f} (pointer 500, 380), "
               f"moved {(label.LabelOffset - before).Length:.1f} mm")
+        # over anything it can select, the label included, FreeCAD's selection would keep the release to itself
+        check(selecting == [False, True], f"{view.kind}: the selection waits for the placement", selecting)
         placed = App.Vector(label.LabelOffset)
         session = pmi_ui.PlacementSession(label, view)
         with mock.patch.object(pmi_ui.App, "GuiUp", 1):
             session.install()
         view.button(200, 200, True)
         esc = view.key(view.coin.SoKeyboardEvent.ESCAPE)
-        check(session.done and (label.LabelOffset - placed).Length < 1e-9,
+        check(session.done and view.selects() and (label.LabelOffset - placed).Length < 1e-9,
               f"{view.kind}: Esc while dragging puts the label back", f"taken {esc}, {placed} -> {label.LabelOffset}")
+        session = pmi_ui.PlacementSession(label, view)
+        with mock.patch.object(pmi_ui.App, "GuiUp", 1):
+            session.install()
+        view.send(view.coin.SoLocation2Event(), 250, 250)
+        waiting = not session.done
+        with mock.patch.object(pmi_ui.Gui, "Control", mock.Mock(activeDialog=lambda: True)):
+            view.send(view.coin.SoLocation2Event(), 260, 250)
+        check(waiting and session.done and view.selects() and (label.LabelOffset - placed).Length < 1e-9,
+              f"{view.kind}: a dialog opened before the click gets the click", (waiting, session.done, view.selects()))
         App.closeDocument(doc.Name)
 
 
 def main():
-    mouse_places_the_label()
+    import FreeCADGui
+    FreeCADGui.setupWithoutGUI()                    # registers the node types of FreeCAD's 3D view
+    with mock.patch.object(FreeCADGui, "Control", mock.Mock(activeDialog=lambda: False), create=True):
+        mouse_places_the_label()
     for dragging in (False, True):
         state = "dragging" if dragging else "before the click"
         doc = App.newDocument("Place")
