@@ -84,12 +84,14 @@ class FakeObj:
 class FakeFeature(FakeObj):
     SURFACES = {
         "PartDesign::LinearPattern": (
-            ["Originals", "Direction", "Reversed", "Length", "Offset", "Occurrences", "Mode"],
-            {"Mode": ["Overall length", "Offset"]}),
+            ["Originals", "Direction", "Reversed", "Length", "Offset", "Occurrences", "Mode",
+             "Direction2", "Reversed2", "Length2", "Offset2", "Occurrences2", "Mode2"],
+            {"Mode": ["Overall length", "Offset"], "Mode2": ["Extent", "Spacing"]}),
         "PartDesign::PolarPattern": (
             ["Originals", "Axis", "Reversed", "Angle", "Offset", "Occurrences", "Mode"],
             {"Mode": ["Overall angle", "Offset angle"]}),
-        "PartDesign::Mirrored": (["Originals", "MirrorPlane"], {}),
+        "PartDesign::Mirrored": (["Originals", "MirrorPlane", "TransformMode"],
+                                 {"TransformMode": ["Features", "Whole shape"]}),
         "Part::Mirroring": (["Source", "Normal", "Base"], {}),
         "PartDesign::Pad": (["Type", "Length", "Midplane", "Reversed", "TaperAngle",
                              "Profile"], {"Type": ["Length", "UpToLast", "UpToFace"]}),
@@ -116,7 +118,7 @@ class FakeBody(FakeObj):
         super().__init__("Body", "PartDesign::Body")
         self.Document, self.Tip, self.made = doc, None, []
         axes = []
-        for role, type_id in (("X_Axis", "App::Line"), ("Z_Axis", "App::Line"),
+        for role, type_id in (("X_Axis", "App::Line"), ("Y_Axis", "App::Line"), ("Z_Axis", "App::Line"),
                               ("XY_Plane", "App::Plane")):
             feat = FakeObj(role, type_id, body=self)
             feat.Role, feat.Document = role, doc
@@ -255,6 +257,44 @@ class PatternPanel(Harness):
         self.assertEqual(f.Direction[0].Name, "X_Axis")   # no pick: Body origin default
         self.assertIn(("closeTransaction", False), self.runs)
 
+    def test_use_direction_2_makes_a_grid_and_edit_keeps_it(self):
+        self.preselect("Pad")
+        panel = self.pattern_ui.start_pattern()
+        self.assertTrue(panel.count2.isHidden() and panel.blocks["direction2"].isHidden())
+        panel.count.setValue(5)
+        panel.second.setChecked(True)
+        self.assertFalse(panel.count2.isHidden() or panel.blocks["direction2"].isHidden())
+        panel.count2.setValue(10)
+        panel.spacing_mode2.setCurrentIndex(panel.spacing_mode2.findData("pitch"))
+        panel.pitch2.set_value_mm(6.0)
+        panel.reversed2.setChecked(True)
+        panel._poll(force=True)
+        self.assertIsNone(panel.error)
+        self.assertTrue(panel.accept())
+        f = self.body.made[-1]
+        self.assertEqual((f.Direction[0].Name, f.Direction2[0].Name), ("X_Axis", "Y_Axis"))
+        self.assertEqual((f.Occurrences, f.Occurrences2, f.Length2, f.Reversed2), (5, 10, 54.0, True))
+        type(self).dialog_open = False                # the stand-in host does not close it on OK
+        panel = self.pattern_ui.start_pattern(feature=f)
+        v = panel.values()
+        self.assertEqual((v["second"], v["count2"], v["length2"], v["reversed2"]), (True, 10, 54.0, True))
+        self.assertEqual(len(panel.picks["direction2"]), 1)
+        panel.second.setChecked(False)
+        panel._poll(force=True)
+        self.assertTrue(panel.accept())
+        self.assertEqual((f.Direction2, f.Occurrences2), (None, 1))
+
+    def test_direction_2_along_direction_1_is_refused(self):
+        self.preselect("Pad")
+        panel = self.pattern_ui.start_pattern()
+        panel.second.setChecked(True)
+        panel.activate("direction2")
+        panel.addSelection("Doc", "X_Axis", "")
+        panel._poll(force=True)
+        self.assertIn("same line as Direction 1", panel.error or "")
+        self.assertFalse(panel.accept())
+        panel.reject()
+
     def test_layout_switch_rebuilds_preview_type_in_same_transaction(self):
         self.preselect("Pad")
         panel = self.pattern_ui.start_pattern()
@@ -349,6 +389,28 @@ class MirrorPanel(Harness):
         self.assertEqual(f.TypeId, "Part::Mirroring")
         self.assertIs(f.Source, self.body)
         self.assertEqual((f.Normal.x, f.Normal.y, f.Normal.z), (0.0, 0.0, 1.0))
+
+    def test_body_in_place_mirrors_the_whole_body_and_edit_keeps_it(self):
+        self.preselect("Pad")
+        panel = self.pattern_ui.start_mirror(mode="united")
+        panel.activate("plane")
+        panel.addSelection("Doc", "Pad", "Face1")
+        panel._poll(force=True)
+        self.assertIsNone(panel.error)
+        self.assertTrue(panel.accept())
+        f = self.body.made[-1]
+        self.assertEqual((f.TypeId, f.TransformMode, f.Originals), ("PartDesign::Mirrored", "Whole shape", []))
+        type(self).dialog_open = False                # the stand-in host does not close it on OK
+        panel = self.pattern_ui.start_mirror(feature=f)
+        self.assertEqual((panel.values()["mode"], panel.error), ("united", None))
+        self.assertEqual([p.leaf for p in panel.picks["originals"]], [self.body])
+        self.assertTrue(panel.accept())
+        self.assertEqual((f.TransformMode, f.Originals), ("Whole shape", []))
+
+    def test_mirror_feature_leaves_the_whole_shape_mode(self):
+        f = FakeFeature("MirrorFeature", "PartDesign::Mirrored", body=self.body)
+        self.pattern_core.apply_mirror(f, {"mode": "feature"}, originals=[self.pad])
+        self.assertEqual((f.TransformMode, f.Originals), ("Features", [self.pad]))
 
     def test_mirror_body_edit_with_empty_plane_collector(self):
         f = FakeFeature("MirrorBody", "Part::Mirroring")
