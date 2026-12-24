@@ -5225,10 +5225,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "MB2; midpoint and corner as constraints", SAME if tool and n >= 1 and ended else FAIL,
                   f"DoF {sk.DoF}; the book: no dimension needed, the circle is defined by the midpoint and the "
                   "corner. NX snaps while drawing, FreeCAD records the same as constraints")
-        before, after = self.to_reference(sk, first, 1)
-        self.step("(FreeCAD) the projected edge to reference", "ribbon 'Convert To/From Reference'",
-                  DIFFERS if after == 1 else FAIL, f"profile edges {before} -> {after}. FreeCAD 1.1 projects "
-                  "a picked edge as defining geometry, which would leave an open wire; NX makes regions")
+        if len(sk.Shape.Edges) != 1:                 # Project Curve gives reference geometry, as in NX
+            before, after = self.to_reference(sk, first, 1)
+            self.step("(FreeCAD) the projected edge to reference", "ribbon 'Convert To/From Reference'",
+                      DIFFERS if after == 1 else FAIL, f"profile edges {before} -> {after}. FreeCAD 1.1 projects "
+                      "a picked edge as defining geometry, which would leave an open wire; NX makes regions")
         self.wait = 300
 
     def l_boss_finish(self):
@@ -5384,9 +5385,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "R key + 2 MB1 clicks + MB2; on the projected edges; values applied",
                   SAME if tool and n >= 4 and ended else FAIL,
                   f"15 from the front edge, 20 wide, full height; DoF {sk.DoF}")
-        before, after = self.to_reference(sk, first, 2)
-        self.step("(FreeCAD) the projected edges to reference", "ribbon 'Convert To/From Reference'",
-                  DIFFERS if after == 4 else FAIL, f"profile edges {before} -> {after}")
+        if len(sk.Shape.Edges) != 4:
+            before, after = self.to_reference(sk, first, 2)
+            self.step("(FreeCAD) the projected edges to reference", "ribbon 'Convert To/From Reference'",
+                      DIFFERS if after == 4 else FAIL, f"profile edges {before} -> {after}")
         self.wait = 300
 
     def l_slot_finish(self):
