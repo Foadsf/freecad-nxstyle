@@ -3093,7 +3093,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def touch_align(self, picks):
         """Touch/Align: the two faces picked first, then the NX-named button and OK in its dialog."""
-        from .smoke_modal import answering, button
+        from .smoke_modal import button
         joints = lambda: [o for g in self.assembly().Group if g.TypeId == "Assembly::JointGroup"      # noqa: E731
                           for o in g.Group]
         before = {o.Name for o in joints()}
@@ -3102,16 +3102,24 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         for link, sub, p in picks:
             Gui.Selection.addSelection(App.ActiveDocument.Name, asm.Name, f"{link.Name}.{sub}", p.x, p.y, p.z)
             QtWidgets.QApplication.processEvents()
-        clicked = {}
+        listed = []
 
-        def ok(dialog):
-            button(dialog, QtWidgets.QDialogButtonBox.Ok).click()
-            return dialog.picks_list.count()
-        seen = answering(self, lambda: clicked.update(zip("bw", self.click_ribbon("Touch/Align"))), ok)
+        def answer(w):
+            if w.objectName() != "nxTouchAlign":
+                return False
+            listed.append(w.picks_list.count())
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer            # the replay's own watcher closes any dialog it is not told about
+        try:
+            _b, where = self.click_ribbon("Touch/Align")
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
         App.ActiveDocument.recompute()
         new = [o for o in joints() if o.Name not in before]
-        self.progress(f"touch_align: {seen}, joints {[o.Name for o in new]}")
-        return (new[-1] if new else None), clicked.get("w", "")
+        self.progress(f"touch_align: picks listed {listed}, joints {[o.Name for o in new]}")
+        return (new[-1] if new else None), where
 
     def solve(self):
         asm = self.assembly()
