@@ -1711,6 +1711,8 @@ class PlacementSession:
         self.dragging = False
         self.done = False
         self._callbacks = []
+        self._dialog = False
+        self._paused = None                 # the scene whose selection waits for the placement
 
     def _alive(self):
         """False once the label is deleted or its document closed (any attribute then raises)."""
@@ -1787,8 +1789,11 @@ class PlacementSession:
                 (coin.SoKeyboardEvent.getClassTypeId(), self._key)]
             for kind, cb in self._callbacks:
                 self.view.addEventCallbackPivy(kind, cb)
+            self._pause_selection()
+            self._dialog = bool(Gui.Control.activeDialog())
             return True
         except Exception as e:
+            self._uninstall()
             App.Console.PrintWarning(f"NXStyle PMI: click placement unavailable ({e}); "
                                      "the label keeps its column row\n")
             return False
@@ -1801,6 +1806,18 @@ class PlacementSession:
                 except Exception:
                     pass
         self._callbacks = []
+        scene, self._paused = self._paused, None
+        if scene is not None:
+            scene.getField("selectionEnabled").setValue(True)
+
+    def _pause_selection(self):
+        """FreeCAD's selection node keeps MB1's release to itself over anything it can select, and the label always is
+        under the pointer: the placement would never end (measured, 1.1.4). So it selects nothing meanwhile."""
+        scene = self.view.getSceneGraph()
+        field = scene.getField("selectionEnabled")
+        if field is not None and field.getValue():
+            field.setValue(False)
+            self._paused = scene              # the node, not its field: it stays alive when the view closes
 
     def _point(self, event):
         """The clicked point in the label's model-view plane, along the camera ray. getPoint alone is a
@@ -1822,8 +1839,7 @@ class PlacementSession:
             return point
         return App.Vector(*hit)
 
-    # FreeCAD calls these with the scene's SoEventCallback node; the event is inside it. Nothing is marked as handled:
-    # after a handled press FreeCAD does not pass the release on (measured, 1.1.4), and the placement would never end.
+    # FreeCAD calls these with the scene's SoEventCallback node; the event is inside it.
     def _mouse(self, node):
         from pivy import coin
         event = node.getEvent()
@@ -1837,6 +1853,11 @@ class PlacementSession:
     def _motion(self, node):
         if self.dragging:
             self.move(self._point(node.getEvent()))
+            return
+        dialog = bool(Gui.Control.activeDialog())
+        if dialog and not self._dialog:         # another command wants the next click: the label keeps its row
+            self.cancel()
+        self._dialog = dialog
 
     def _key(self, node):
         from pivy import coin
