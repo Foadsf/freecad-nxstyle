@@ -281,10 +281,10 @@ class MstPlateTutorials:
         hole = self.newest("PartDesign::Hole")
         opened = bool(Gui.Control.activeDialog()) and hole is not None
         self.info["AN hole dialog widgets"] = self.task_widgets()
-        dia = self.set_quantity("Diameter", AN_HOLE_D)
-        depth_type = self.set_combo("DepthType", "Dimension")
-        depth = self.set_quantity("Depth", AN_HOLE_DEPTH)
-        tip = self.set_quantity("DrillPointAngle", AN_TIP)
+        dia = self.set_quantity("nxHoleDiameter", AN_HOLE_D)
+        depth_type = self.set_combo("nxLimitKind", "Dimension")
+        depth = self.set_quantity("nxLimitValue", AN_HOLE_DEPTH)
+        tip = self.set_quantity("nxTipAngle", AN_TIP)
         self.mb2_click()
         App.ActiveDocument.recompute()
         state = {p: str(getattr(hole, p, None)) for p in ("Diameter", "DepthType", "Depth", "DrillPoint",
@@ -1420,7 +1420,7 @@ class MstFastenerTutorials:
     def ar_chamfer_dialog(self):
         self.wait_dialog("ar_chamfer_dialog")
         self.info["AR chamfer widgets"] = self.task_widgets()
-        size = self.set_quantity("chamferSize", AR_CHAMFER) or self.set_quantity("Size", AR_CHAMFER)
+        size = self.set_quantity("nxChamferDistance", AR_CHAMFER)
         self.mb2_click()
         App.ActiveDocument.recompute()
         self.check_volume("Chamfer: the two inner edges, Distance 0.0436, OK",
@@ -3845,9 +3845,9 @@ class MstRockerArmTutorials:
     def av_hole_dialog(self, diameter, cut, cut_values, label, stage):
         self.wait_dialog("av_hole_dialog")
         self.info.setdefault("AV hole widgets", []).append(self.task_widgets())
-        dia = self.set_quantity("Diameter", diameter * IN)
-        depth = self.set_combo("DepthType", "Through all")
-        kind = self.set_combo("HoleCutType", cut)
+        kind = self.set_combo("nxHoleForm", cut)
+        dia = self.set_quantity("nxHoleDiameter", diameter * IN)
+        depth = self.set_combo("nxLimitKind", "Through All")
         cut_fields = []
         for name, v in cut_values:
             cut_fields.append(f"'{self.set_quantity(name, v)}' = {v:g}")
@@ -3869,8 +3869,8 @@ class MstRockerArmTutorials:
         self.wait = 1800
 
     def av_pivot_dialog(self):
-        self.av_hole_dialog(AV_PIVOT_HOLE, "Countersink", (("HoleCutDiameter", AV_CSINK[0] * IN),
-                                                          ("HoleCutCountersinkAngle", AV_CSINK[1])),
+        self.av_hole_dialog(AV_PIVOT_HOLE, "Countersink", (("nxCutDiameter", AV_CSINK[0] * IN),
+                                                          ("nxCountersinkAngle", AV_CSINK[1])),
                             "Hole Ø0.38 through, countersink 0.75 x 82°", "pivot hole")
 
     def av_top_hole(self):
@@ -3886,8 +3886,8 @@ class MstRockerArmTutorials:
         self.wait = 1800
 
     def av_top_hole_dialog(self):
-        self.av_hole_dialog(AV_TOP_HOLE, "Counterbore", (("HoleCutDiameter", AV_CBORE[0] * IN),
-                                                        ("HoleCutDepth", AV_CBORE[1] * IN)),
+        self.av_hole_dialog(AV_TOP_HOLE, "Counterbore", (("nxCutDiameter", AV_CBORE[0] * IN),
+                                                        ("nxCutDepth", AV_CBORE[1] * IN)),
                             "Hole Ø0.44 through, counterbore Ø0.75 x 0.25", "final")
 
     def av_check(self):
