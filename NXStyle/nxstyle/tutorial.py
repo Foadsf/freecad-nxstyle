@@ -621,14 +621,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def a_dimensions(self):
         ended = not self.nav().sketch_tool_active()
         self.step("MB2 ends Profile", "MB2 click", SAME if ended else FAIL, f"tool ended = {ended}")
-        self.key("D")
-        QtWidgets.QApplication.processEvents()
-        dim_tool = self.nav().sketch_tool_active()
-        self.mb2_click(self.screen_point(self._sk, 1.25 * IN, 1.25 * IN))
-        self.step("Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs", "D key, values applied",
-                  DIFFERS if dim_tool else FAIL,
-                  "D starts FreeCAD's Dimension tool. FreeCAD does not show NX's dynamic dimensions on click, "
-                  "and there is no 'scale the whole sketch to the first dimension?' prompt")
+        dialog, value = self.rapid_dimension_pick(self.screen_point(self._sk, 2.5 * IN, 0.375 * IN))
+        self.step("Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs", "D key + MB1 on the right edge; Cancel; "
+                  "values applied", DIFFERS if dialog else FAIL,
+                  f"D, then the line: the Dimension dialog opens with its length ({value}). The value is typed in that "
+                  "dialog, not on the dimension, and its option scales a fresh sketch to the first dimension")
         L = [((0, 0), (2.5 * IN, 0)), ((2.5 * IN, 0), (2.5 * IN, 0.75 * IN)),
              ((2.5 * IN, 0.75 * IN), (0.75 * IN, 0.75 * IN)), ((0.75 * IN, 0.75 * IN), (0.75 * IN, 2.5 * IN)),
              ((0.75 * IN, 2.5 * IN), (0, 2.5 * IN)), ((0, 2.5 * IN), (0, 0))]
@@ -640,6 +637,26 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.info["A sketch dof"] = self._sk.solve()
         self.wait = 300
 
+    def rapid_dimension_pick(self, p):
+        """D with nothing selected, MB1 on a curve at p: (did the Dimension dialog open?, the value it shows). Cancel
+        takes the new dimension away again."""
+        from . import sketch_parity_ui as ui
+        Gui.Selection.clearSelection()
+        self.key("D")
+        QtWidgets.QApplication.processEvents()
+        self.mb1_click(p)
+
+        def dialog():
+            d = ui._open.get("dialog")
+            return d if d is not None and d.isVisible() and hasattr(d, "nx_dimension") else None
+        self.wait_for("Rapid Dimension's dialog", lambda: dialog() is not None)
+        d = dialog()
+        if d is None:
+            self.mb2_click(p)
+            return False, "no dialog"
+        value = d.widget.values().get("value")
+        d.reject()
+        return True, f"{value:.1f} mm" if isinstance(value, (int, float)) else str(value)
     def a_finish(self):
         self.key("Ctrl+Q")
         self.wait = 1800
@@ -904,6 +921,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1200
 
     def b_extrude(self):
+        self.wait_for("the new part's Body", lambda: self.body() is not None, 30000)
         new = set(App.listDocuments()) - self._docs_before
         self.step("File > New (Ctrl+N), Model template, mm", "Ctrl+N",
                   SAME if new and self.body() else FAIL, f"new document {sorted(new)}")
@@ -1807,8 +1825,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 self.info.setdefault("fillet errors", []).append(str(e))
         return None
 
-    def wait_dialog(self, what, timeout_ms=4000):
-        """Wait for FreeCAD's task dialog the way a user waits for it to appear; log if it never does."""
+    def wait_dialog(self, what, timeout_ms=30000):
+        """Wait for FreeCAD's task dialog the way a user waits for it to appear; log if it never does. On a busy
+        machine it has taken 18 s; giving up after 4 s made every later step fail."""
         t0 = time.monotonic()
         while not Gui.Control.activeDialog() and (time.monotonic() - t0) * 1000 < timeout_ms:
             qtest().qWait(100)
@@ -5064,6 +5083,15 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def ext_count(self, sk):
         return len(sk.ExternalGeo) - 2          # the first two are the sketch axes
 
+    def end_project_curve(self):
+        """MB2 is OK in the Project Curve dialog: wait until it has closed; one that stays open is cancelled."""
+        from . import sketch_parity_ui as ui
+        dialog = ui._open.get("dialog")
+        if dialog is not None and dialog.isVisible():
+            QtWidgets.QApplication.processEvents()
+            if not self.wait_for("Project Curve closed", lambda: not dialog.isVisible()):
+                dialog.reject()
+
     def project_edge(self, sk, obj, edge, at, done, label):
         """Project Curve on one edge: start the tool, MB1 at the sketch point `at`, MB2 at `done`; the edge that was
         projected must be `edge` of `obj`, else it is added through the API and the step says so. Returns its GeoId."""
@@ -5074,6 +5102,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         tool = self.nav().sketch_tool_active()
         self.mb1_click(self.screen_point(sk, *at))
         self.mb2_click(self.screen_point(sk, *done))
+        self.end_project_curve()
         new = [link for link in external_links(sk) if link not in before]
         picked = edge is not None and new == [(obj.Name, edge)]
         if not picked:
@@ -5099,6 +5128,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             self.mb1_click(self.screen_point(sk, *self.g2s_mm(sk, *p)))
         far = self.g2s_mm(sk, *picks[0])
         self.mb2_click(self.screen_point(sk, far[0] + 40, far[1] + 40))
+        self.end_project_curve()
         made = self.ext_count(sk) - n0
         if made != len(edges):
             for _ in range(self.ext_count(sk) - n0):
