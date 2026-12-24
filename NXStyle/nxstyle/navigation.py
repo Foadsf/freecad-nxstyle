@@ -458,7 +458,8 @@ class NxMouse(QtCore.QObject):
             self.replay(QtCore.QEvent.MouseButtonPress, Qt.LeftButton, self.lmb_pos)
 
     def _lmb_click(self):
-        """A short MB1 click: select through a refused nearest hit, else let FreeCAD select."""
+        """A short MB1 click: select through a refused nearest hit, or a face of the feature a command has already
+        collected; else let FreeCAD select."""
         from . import selection_core, selection_filter as sf
         self.lmb_timer.stop()
         self.lmb_pending = False
@@ -467,6 +468,12 @@ class NxMouse(QtCore.QObject):
         if m.installed and not sf.foreign_dialog():
             rows = sf.rows_at(self.view, self.coin_xy(self.lmb_pos))
             through = selection_core.select_through(rows)
+            direct = sf.direct_row(rows)
+            if direct is not None:
+                self._lmb_swallowed_at = time.monotonic()
+                sf.select_row(direct)
+                self.last_pick = ("direct", direct["label"])
+                return True
         if through is not None:
             self._lmb_swallowed_at = time.monotonic()
             sf.select_row(through)
