@@ -447,6 +447,12 @@ def create_dimension(sk, spec, values=None, scale_first=True):
 
 
 # ------------------------------------------------------------------ Project Curve
+def external_links(sk):
+    """[(object name, sub)] of the projected curves. ExternalGeometry holds one entry per source object, whatever
+    the number of its curves, so neither its length nor its tail tells which curve was added."""
+    return [(obj.Name, sub) for obj, subs in sk.ExternalGeometry for sub in subs]
+
+
 def external_count(sk):
     """How many external curves the sketch holds (ExternalGeo starts with the axes)."""
     return max(0, len(sk.ExternalGeo) - 2)
