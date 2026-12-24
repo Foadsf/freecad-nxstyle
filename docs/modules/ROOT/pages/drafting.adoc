@@ -79,7 +79,7 @@ Each command is one undo step.
 
 * An arc or circle pick snaps to its centre for point methods, as in NX; no cosmetic vertex is needed.
   The centre dimension attaches to the view's centre geometry and follows model edits.
-  Radial and Diameter take the arc itself.
+  Radial and Diameter take the arc itself, and write R or ⌀ before the value (after a prefix such as 4X).
 * Rapid Dimension infers the method from the picks: one circle is a diameter, two points linear, two edges (or three points) angular.
 * Tolerance types are None, Symmetric (±), Bilateral (+/−, rendered stacked) and Limit.
   Limit stores the host tolerances and the limit values; the host renders bilateral tolerances, not a stacked max-over-min limit display.

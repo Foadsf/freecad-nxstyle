@@ -138,14 +138,23 @@ def validate(params):
     return problems
 
 
-def format_spec(params):
-    """The host FormatSpec for a parameter set: prefix, value, suffix.
+# the sign a radial or diameter dimension shows before its value (ASME Y14.5, ISO 129-1)
+METHOD_SYMBOL = {"radial": "R", "diameter": "⌀"}
 
-    A reference dimension is parenthesised (NX/ASME presentation); the
+
+def format_spec(params):
+    """The host FormatSpec for a parameter set: prefix, sign, value, suffix.
+
+    A FormatSpec replaces the text TechDraw would write, its R or ⌀ included,
+    so the sign is written here; a prefix that already ends with it is left
+    alone. A reference dimension is parenthesised (NX/ASME presentation); the
     parentheses wrap the whole text, prefix included.
     """
     p = merged(params)
-    body = f"{p['prefix']}%.{int(p['decimals'])}w{p['suffix']}"
+    sign = METHOD_SYMBOL.get(p["method"], "")
+    if p["prefix"].rstrip().endswith(sign):
+        sign = ""
+    body = f"{p['prefix']}{sign}%.{int(p['decimals'])}w{p['suffix']}"
     if p["presentation"] == "reference":
         body = f"({body})"
     return body

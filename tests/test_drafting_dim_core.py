@@ -25,6 +25,12 @@ class DimensionParams(unittest.TestCase):
         self.assertEqual(core.format_spec({"presentation": "reference", "prefix": "REF "}),
                          "(REF %.2w)")
 
+    def test_format_spec_keeps_the_radius_and_diameter_signs(self):
+        self.assertEqual(core.format_spec({"method": "diameter", "prefix": "2X "}), "2X ⌀%.2w")
+        self.assertEqual(core.format_spec({"method": "radial", "presentation": "reference"}), "(R%.2w)")
+        self.assertEqual(core.format_spec({"method": "diameter", "prefix": "4X ⌀"}), "4X ⌀%.2w")
+        self.assertEqual(core.format_spec({"method": "linear", "prefix": "R"}), "R%.2w")
+
     def test_parse_format_spec_round_trips(self):
         for params in ({"prefix": "4X ", "decimals": 3, "suffix": " TYP"},
                        {"presentation": "reference", "decimals": 0},
