@@ -279,6 +279,13 @@ class CommandBoxRows(Harness):
             self.assertFalse(box.boolean.model().item(box.boolean.findData(key)).isEnabled())
         self.assertTrue(box.boolean.model().item(box.boolean.findData("unite")).isEnabled())
 
+    def test_edit_locks_a_boolean_that_cannot_change(self):
+        for mode, body_type in (("new_body", "solid"), ("intersect", "solid"), ("new_body", "sheet")):
+            with self.subTest(mode=mode, body_type=body_type):
+                box, _ctl, _s = self.box(edit=True, mode=mode, body_type=body_type)
+                self.assertFalse(box.boolean.isEnabled())
+                self.assertIn("first solid", box.boolean.toolTip())
+
 
 class Builds(Harness):
     def test_intersect_builds_tool_and_common_wrapper(self):
