@@ -26,12 +26,14 @@ class FakeFeature:
 
     SURFACES = {
         "PartDesign::LinearPattern": (
-            ["Originals", "Direction", "Reversed", "Length", "Offset", "Occurrences", "Mode"],
-            {"Mode": ["Overall length", "Offset"]}),
+            ["Originals", "Direction", "Reversed", "Length", "Offset", "Occurrences", "Mode",
+             "Direction2", "Reversed2", "Length2", "Offset2", "Occurrences2", "Mode2"],
+            {"Mode": ["Overall length", "Offset"], "Mode2": ["Extent", "Spacing"]}),
         "PartDesign::PolarPattern": (
             ["Originals", "Axis", "Reversed", "Angle", "Offset", "Occurrences", "Mode"],
             {"Mode": ["Overall angle", "Offset angle"]}),
-        "PartDesign::Mirrored": (["Originals", "MirrorPlane"], {}),
+        "PartDesign::Mirrored": (["Originals", "MirrorPlane", "TransformMode"],
+                                 {"TransformMode": ["Features", "Whole shape"]}),
         "Part::Mirroring": (["Source", "Normal", "Base"], {}),
     }
 
@@ -107,6 +109,35 @@ class PatternMapping(unittest.TestCase):
         self.assertEqual(pc.apply_pattern(g, {"layout": "circular", "count": 4,
                                               "angle_mode": "pitch", "angle_pitch": 45}), [])
         self.assertEqual((g.Mode, g.Offset), ("Offset angle", 45.0))
+
+    def test_second_direction_is_written_as_an_overall_length(self):
+        f, y = FakeFeature("PartDesign::LinearPattern"), object()
+        grid = {"count": 3, "length": 40, "second": True, "count2": 4, "spacing_mode2": "pitch", "pitch2": 20,
+                "reversed2": True}
+        self.assertEqual(pc.validate(grid), [])
+        self.assertEqual(pc.apply_pattern(f, grid, direction2_link=(y, [""])), [])
+        # Mode2 "Spacing" builds the wrong count in FreeCAD 1.1.4, so 3 steps of 20 are 60 overall
+        self.assertEqual((f.Direction2, f.Occurrences2, f.Mode2, f.Length2, f.Reversed2),
+                         ((y, [""]), 4, "Extent", 60.0, True))
+        back = pc.params_from_feature(f)
+        self.assertEqual((back["second"], back["count2"], back["length2"], back["pitch2"], back["reversed2"]),
+                         (True, 4, 60.0, 20.0, True))
+        pc.apply_pattern(f, dict(grid, second=False))
+        self.assertEqual((f.Direction2, f.Occurrences2), (None, 1))
+        self.assertFalse(pc.params_from_feature(f)["second"])
+
+    def test_second_direction_is_checked_only_when_used(self):
+        self.assertEqual(pc.validate({"count2": 1, "length2": 0}), [])
+        self.assertEqual(pc.validate({"layout": "circular", "second": True, "count2": 1}), [])
+        self.assertTrue(any("Direction 2 Count" in p for p in pc.validate({"second": True, "count2": 1})))
+        self.assertTrue(any("Direction 2 Overall" in p for p in pc.validate({"second": True, "length2": 0})))
+
+    def test_host_with_one_direction_says_so_only_when_two_are_asked_for(self):
+        old = ("Direction2", "Reversed2", "Length2", "Offset2", "Occurrences2", "Mode2")
+        f = FakeFeature("PartDesign::LinearPattern", omit=old)
+        self.assertEqual(pc.apply_pattern(f, {"count": 3, "length": 40}), [])
+        skipped = pc.apply_pattern(f, {"count": 3, "length": 40, "second": True}, direction2_link=(object(), [""]))
+        self.assertIn("Direction2", [name for name, _why in skipped])
 
     def test_host_without_mode_converts_pitch_to_overall_exactly(self):
         f = FakeFeature("PartDesign::LinearPattern", omit=("Mode", "Offset"))
