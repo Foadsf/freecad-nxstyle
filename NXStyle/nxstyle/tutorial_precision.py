@@ -1951,20 +1951,15 @@ class PrecisionTutorials:
     def y_activate(self, name):
         """Double-click a model view in the Part Navigator (the same handler the tree calls)."""
         from . import pmi_ui, pmi_views
-        from .tutorial import qtest
-        import time
         v = self.y_views()[name]
-        v.ViewObject.doubleClicked()
-        last, t0 = None, time.monotonic()
-        while time.monotonic() - t0 < 3:                  # the view turns animated: wait until it rests
-            qtest().qWait(100)
-            q = tuple(round(c, 9) for c in self.view().getCameraOrientation().Q)
-            if q == last:
-                break
-            last = q
-        rot = self.view().getCameraOrientation()
-        d = rot.multVec(App.Vector(0, 0, -1))
         want = App.Vector(*pmi_views._unit(pmi_views.STANDARD[name][0]))
+
+        def looks_along():
+            return self.view().getCameraOrientation().multVec(App.Vector(0, 0, -1))
+        v.ViewObject.doubleClicked()
+        # the view turns animated, and on a busy machine it does not start at once: wait until it is there
+        self.wait_for(f"y: the camera at {name}", lambda: (looks_along() - want).Length < 1e-6, 5000)
+        d = looks_along()
         ok = pmi_ui.work_view(App.ActiveDocument) is v and (d - want).Length < 1e-6
         if not ok:
             self.progress(f"y_activate {name}: work {getattr(pmi_ui.work_view(App.ActiveDocument), 'Label', None)}, "
