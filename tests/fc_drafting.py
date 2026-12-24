@@ -322,6 +322,18 @@ def main():
               (ys, rverts))
         check(close(float(rev.SectionOrigin.x), 40.0),
               "section origin is on the hole axis x=40", rev.SectionOrigin)
+        # near the right and the bottom edge of an A3 sheet the new view goes to the other side of its parent
+        from nxstyle.smoke_drafting import template
+        sheet = make_page(doc, "A3")
+        sheet.Template.Template = template("A3_Landscape_blank.svg")
+        corner = make_view(sheet, [cut], (0, -1, 0), (1, 0, 0), x=350, y=60, name="Corner")
+        corner.HardHidden = True
+        doc.recompute()
+        below, right = host.revolved_view(corner, wall), host.auxiliary_view(corner, wall)
+        at = [round(float(v)) for v in (below.X, below.Y, right.X, right.Y)]
+        check(at == [350, 170, 240, 60], "a new view stays on the sheet", (host.sheet_size(sheet), at))
+        check(host.beside(90, 110.0, 420) == 200 and host.beside(90, 110.0, 0) == 200
+              and 0 < host.beside(100, 110.0, 200) < 200, "beside: the usual side, an unknown and a small sheet")
 
     # ------------------------------------------------ preferences / sheet override
     host.set_sheet_prefs(page, {"standard": "ASME", "projection": "Third angle",
