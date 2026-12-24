@@ -214,6 +214,20 @@ def sheet_xy(view):
     return x, y
 
 
+def beside(at, step, size):
+    """The coordinate step away from at, or on its other side, or at least on the sheet (size 0: unknown)."""
+    if not size or 0 < at + step < size:
+        return at + step
+    if 0 < at - step < size:
+        return at - step
+    return min(max(at + step, 0.15 * size), 0.85 * size)
+
+
+def sheet_size(page):
+    size = getattr(page, "Template", None)
+    return tuple(float(getattr(size, name, 0) or 0) for name in ("Width", "Height"))
+
+
 def view_scale(view):
     try:
         return float(view.getScale())
@@ -742,7 +756,7 @@ def auxiliary_view(parent, edge_sub, at=None):
     view.XDirection = App.Vector(*xdirection)
     _copy_view_style(parent, view)
     px, py = sheet_xy(parent)
-    view.X, view.Y = at if at is not None else (px + 110.0, py)
+    view.X, view.Y = at if at is not None else (beside(px, 110.0, sheet_size(page)[0]), py)
     view.Label = "Auxiliary View"
     tag(view, auxiliary_of=parent.Name, auxiliary_edge=edge_sub)
     doc.recompute()
@@ -838,7 +852,7 @@ def revolved_view(parent, axis_sub, at=None):
             pass
     _copy_view_style(parent, view)
     px, py = sheet_xy(parent)
-    view.X, view.Y = at if at is not None else (px, py - 110.0)
+    view.X, view.Y = at if at is not None else (px, beside(py, -110.0, sheet_size(page)[1]))
     view.Label = "Revolved Section View"
     tag(view, revolved_of=parent.Name, revolved_axis=axis_sub)
     doc.recompute()
