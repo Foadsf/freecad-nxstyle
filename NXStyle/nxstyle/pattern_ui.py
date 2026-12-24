@@ -92,7 +92,7 @@ class PatternPanel(_TypeSwitchPanel):
     CORE = core.PATTERN
     FEATURE_NAME = "PatternFeature"
     EDITABLE_TYPES = tuple(core.FEATURE_TYPES.values())
-    APPLY_CLEARS = ("originals", "direction", "axis")
+    APPLY_CLEARS = ("originals", "direction", "direction2", "axis")
 
     def __init__(self, feature=None, initial=None, context=None, layout=None):
         self._preset_layout = layout
@@ -105,6 +105,9 @@ class PatternPanel(_TypeSwitchPanel):
             CollectorSpec("direction", "Specify Direction", ("edge", "datum"),
                           minimum=0, maximum=1,
                           hint="A straight edge or datum line; empty uses the Body X axis"),
+            CollectorSpec("direction2", "Specify Direction 2", ("edge", "datum"),
+                          minimum=0, maximum=1,
+                          hint="A straight edge or datum line; empty uses the Body Y axis"),
             CollectorSpec("axis", "Specify Axis", ("edge", "datum"),
                           minimum=0, maximum=1,
                           hint="A straight/circular edge or datum line; empty uses the Body Z axis"),
@@ -125,6 +128,7 @@ class PatternPanel(_TypeSwitchPanel):
         section = dlg.add_section("Selection")
         self.collector_block(section, "originals")
         self.collector_block(section, "direction")
+        self.collector_block(section, "direction2")
         self.collector_block(section, "axis")
 
         section = dlg.add_section("Dimensions")
@@ -153,7 +157,28 @@ class PatternPanel(_TypeSwitchPanel):
         self.reversed.setObjectName("nxPatternReversed")
         self.reversed.toggled.connect(lambda _on: self._changed())
         section.add_widget(self.reversed)
-        for field in (self.length, self.pitch):
+        self.second = QtWidgets.QCheckBox("Use Direction 2")
+        self.second.setObjectName("nxPatternSecond")
+        self.second.toggled.connect(lambda _on: self._changed())
+        section.add_widget(self.second)
+        self.count2 = QtWidgets.QSpinBox()
+        self.count2.setObjectName("nxPatternCount2")
+        self.count2.setAccessibleName("Direction 2 Count")
+        self.count2.setRange(2, 999)
+        self.count2.valueChanged.connect(lambda _v: self._changed())
+        section.add_row("Count 2", self.count2)
+        self.spacing_mode2 = _combo(core.SPACING_MODES, "nxSpacingMode2", "Direction 2 Spacing")
+        self.spacing_mode2.activated.connect(lambda _i: self._changed())
+        section.add_row("Spacing 2", self.spacing_mode2)
+        self.length2 = LengthField("nxPatternLength2", minimum=0.0)
+        section.add_row("Overall Length 2", self.length2)
+        self.pitch2 = LengthField("nxPatternPitch2", minimum=0.0)
+        section.add_row("Pitch 2", self.pitch2)
+        self.reversed2 = QtWidgets.QCheckBox("Reverse Direction 2")
+        self.reversed2.setObjectName("nxPatternReversed2")
+        self.reversed2.toggled.connect(lambda _on: self._changed())
+        section.add_widget(self.reversed2)
+        for field in (self.length, self.pitch, self.length2, self.pitch2):
             field.changed.connect(self._changed)
         for field in (self.angle, self.angle_pitch):
             field.valueChanged.connect(lambda _v: self._changed())
@@ -171,6 +196,12 @@ class PatternPanel(_TypeSwitchPanel):
         self.angle.setValue(params["angle"])
         self.angle_pitch.setValue(params["angle_pitch"])
         self.reversed.setChecked(bool(params["reversed"]))
+        self.second.setChecked(bool(params["second"]))
+        self.count2.setValue(int(params["count2"]))
+        _set_combo(self.spacing_mode2, params["spacing_mode2"])
+        self.length2.set_value_mm(params["length2"])
+        self.pitch2.set_value_mm(params["pitch2"])
+        self.reversed2.setChecked(bool(params["reversed2"]))
         self._sync_reference_pick()
         self._refresh_rows()
 
@@ -185,6 +216,12 @@ class PatternPanel(_TypeSwitchPanel):
             "angle": float(self.angle.value()),
             "angle_pitch": float(self.angle_pitch.value()),
             "reversed": self.reversed.isChecked(),
+            "second": self.second.isChecked(),
+            "count2": int(self.count2.value()),
+            "spacing_mode2": self.spacing_mode2.currentData(),
+            "length2": self.length2.value_mm(),
+            "pitch2": self.pitch2.value_mm(),
+            "reversed2": self.reversed2.isChecked(),
         }
 
     def _sync_reference_pick(self):
@@ -206,6 +243,14 @@ class PatternPanel(_TypeSwitchPanel):
         section.set_row_visible(self.angle, not linear and self.angle_mode.currentData() == "total")
         section.set_row_visible(self.angle_pitch,
                                 not linear and self.angle_mode.currentData() == "pitch")
+        grid = linear and self.second.isChecked()
+        self.second.setVisible(linear)
+        self.blocks["direction2"].setVisible(grid)
+        section.set_row_visible(self.count2, grid)
+        section.set_row_visible(self.spacing_mode2, grid)
+        section.set_row_visible(self.length2, grid and self.spacing_mode2.currentData() == "overall")
+        section.set_row_visible(self.pitch2, grid and self.spacing_mode2.currentData() == "pitch")
+        self.reversed2.setVisible(grid)
 
     def _changed(self):
         self._sync_reference_pick()
@@ -226,34 +271,50 @@ class PatternPanel(_TypeSwitchPanel):
         role = "X_Axis" if params["layout"] == "linear" else "Z_Axis"
         return origin_axis_link(self.body(), role)
 
+    def _second_link(self, params, picks):
+        if params["layout"] != "linear" or not params["second"]:
+            return None
+        return fc.ref_link(picks["direction2"][0]) if picks["direction2"] else origin_axis_link(self.body(), "Y_Axis")
+
+    @staticmethod
+    def _direction_keys(params):
+        if params["layout"] != "linear":
+            return ["axis"]
+        return ["direction", "direction2"] if params["second"] else ["direction"]
+
     def apply_params(self, feature, params, picks):
         link = self._reference_link(params, picks)
         if link is None:
             raise ValueError("no direction/axis reference and the Body has no origin axis: "
                              "pick a straight edge or datum line")
+        link2 = self._second_link(params, picks)
+        if link2 is None and params["layout"] == "linear" and params["second"]:
+            raise ValueError("no second direction and the Body has no origin axis: "
+                             "pick a straight edge or datum line for Direction 2")
         return core.apply_pattern(feature, params,
                                   originals=[p.leaf for p in picks["originals"]],
-                                  direction_link=link)
+                                  direction_link=link, direction2_link=link2)
 
     def extra_problems(self, params, picks):
         problems = []
         bodies = {p.owner for p in picks["originals"] if p.owner}
-        key = "direction" if params["layout"] == "linear" else "axis"
-        for pick in picks[key]:
+        for pick in [p for key in self._direction_keys(params) for p in picks[key]]:
             if getattr(pick.leaf, "TypeId", "").endswith("::Plane"):
                 problems.append(f"{pick.label} is a plane; Pattern takes a direction/axis "
                                 "edge or datum line")
             if pick.owner and bodies and pick.owner not in bodies:
                 problems.append(f"the direction/axis is in {pick.owner}, the features are in "
                                 f"{sorted(bodies)[0]}: Pattern works in one Body")
+        if params["layout"] == "linear" and params["second"]:
+            first, second = self._reference_link(params, picks), self._second_link(params, picks)
+            if first is not None and second is not None and first[0] is second[0] and list(first[1]) == list(second[1]):
+                problems.append("Direction 2 is the same line as Direction 1: pick another one")
         return problems
 
     def result_warnings(self, feature, params, picks):
-        key = "direction" if params["layout"] == "linear" else "axis"
-        if not picks[key]:
-            role = "X axis" if params["layout"] == "linear" else "Z axis"
-            return [f"no direction/axis picked: the Body {role} is used"]
-        return []
+        used = {"direction": "X", "direction2": "Y", "axis": "Z"}
+        return [f"no direction/axis picked{' for Direction 2' if key == 'direction2' else ''}: the Body "
+                f"{used[key]} axis is used" for key in self._direction_keys(params) if not picks[key]]
 
     def params_from_feature(self, feature):
         return core.params_from_feature(feature)
@@ -267,6 +328,9 @@ class PatternPanel(_TypeSwitchPanel):
         link = getattr(feature, "Axis" if key == "axis" else "Direction", None)
         out[key] = [p for p in (make_pick(doc, obj, sub) for obj, sub in fc.link_picks(link))
                     if p is not None]
+        if key == "direction" and core.params_from_feature(feature)["second"]:
+            out["direction2"] = [p for p in (make_pick(doc, obj, sub)
+                                             for obj, sub in fc.link_picks(feature.Direction2)) if p is not None]
         return out
 
 
@@ -321,7 +385,7 @@ class MirrorPanel(_TypeSwitchPanel):
     def collectors(self):
         return [
             CollectorSpec("originals", "Select Feature", ("feature", "body"),
-                          hint="Feature mode: feature(s) in one Body. Body mode: one body/feature"),
+                          hint="Feature mode: feature(s) in one Body. Body modes: one body/feature"),
             CollectorSpec("plane", "Specify Plane", ("face", "datum", "sketch"),
                           minimum=0, maximum=1,
                           hint="A planar face, datum plane or sketch plane"),
@@ -376,8 +440,10 @@ class MirrorPanel(_TypeSwitchPanel):
 
     def _refresh_rows(self):
         body = self._mode() == "body"
-        self.blocks["originals"].button.setText("Select Body" if body else "Select Feature")
+        self.blocks["originals"].button.setText("Select Feature" if self._mode() == "feature" else "Select Body")
         self.mode_note.setText(
+            "Body in Place adds the mirror image of the whole body to the body itself, as one feature."
+            if self._mode() == "united" else
             "Mirror Body creates a mirrored copy outside the Body timeline: it does not fuse "
             "with the source Body or become its tip." if body else
             "Mirror Feature mirrors feature(s) inside their Body timeline.")
@@ -391,7 +457,7 @@ class MirrorPanel(_TypeSwitchPanel):
             if self._mode() == "feature" and pick.kind == "body":
                 return False, ("Mirror Feature takes features; switch Mode to Body to mirror "
                                f"{pick.label} whole")
-            if self._mode() == "body" and self.picks["originals"] \
+            if self._mode() != "feature" and self.picks["originals"] \
                     and not any(p.key == pick.key for p in self.picks["originals"]):
                 return False, "Mirror Body takes one body (or one solid feature) as its source"
         return super()._verdict_for(key, pick)
@@ -415,7 +481,7 @@ class MirrorPanel(_TypeSwitchPanel):
         return super()._ensure_feature(params)
 
     def apply_params(self, feature, params, picks):
-        if params["mode"] == "feature":
+        if params["mode"] != "body":
             return core.apply_mirror(feature, params,
                                      originals=[p.leaf for p in picks["originals"]],
                                      plane_link=fc.ref_link(picks["plane"][0])
@@ -441,7 +507,7 @@ class MirrorPanel(_TypeSwitchPanel):
 
     def extra_problems(self, params, picks):
         problems = []
-        if params["mode"] == "body" and len(picks["originals"]) > 1:
+        if params["mode"] != "feature" and len(picks["originals"]) > 1:
             problems.append("Mirror Body takes one source body/feature")
         for pick in picks["plane"]:
             if getattr(pick.leaf, "TypeId", "").endswith("::Line"):
@@ -472,6 +538,10 @@ class MirrorPanel(_TypeSwitchPanel):
         out = {"originals": [p for p in (make_pick(doc, o, "")
                                          for o in getattr(feature, "Originals", []) or [])
                              if p is not None]}
+        if core.params_from_mirror_feature(feature)["mode"] == "united":
+            body = feature.getParentGeoFeatureGroup()    # the whole body is the source; no feature is listed
+            pick = make_pick(doc, body, "") if body is not None else None
+            out["originals"] = [pick] if pick is not None else []
         out["plane"] = [p for p in (make_pick(doc, obj, sub)
                                     for obj, sub in fc.link_picks(
                                         getattr(feature, "MirrorPlane", None)))
