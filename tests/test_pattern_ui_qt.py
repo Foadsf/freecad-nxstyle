@@ -284,6 +284,27 @@ class PatternPanel(Harness):
         self.assertTrue(panel.accept())
         self.assertEqual((f.Direction2, f.Occurrences2), (None, 1))
 
+    def test_the_preview_waits_until_a_number_is_typed(self):
+        self.preselect("Pad")
+        panel = self.pattern_ui.start_pattern()
+        f = self.body.made[-1]
+        before = f.Occurrences
+        clock = iter([10.0, 10.1, 10.2, 10.3, 10.75])
+        real, self.feature_ui.time = self.feature_ui.time, types.SimpleNamespace(monotonic=lambda: next(clock))
+        try:
+            panel.count.setValue(1 + before)         # 10.0: typed so far
+            panel.count.setValue(19)                 # 10.1: typed on
+            panel._poll()                            # 10.2
+            panel._poll()                            # 10.3
+            self.assertEqual(f.Occurrences, before)
+            panel._poll()                            # 10.75: nothing changed for half a second
+            self.assertEqual(f.Occurrences, 19)
+        finally:
+            self.feature_ui.time = real
+        panel.count.setValue(7)
+        self.assertTrue(panel.accept())              # OK does not wait, and uses what is typed
+        self.assertEqual(f.Occurrences, 7)
+
     def test_direction_2_along_direction_1_is_refused(self):
         self.preselect("Pad")
         panel = self.pattern_ui.start_pattern()
@@ -301,7 +322,7 @@ class PatternPanel(Harness):
         first = panel.feature()
         self.assertEqual(first.TypeId, "PartDesign::LinearPattern")
         panel.layout_combo.setCurrentIndex(panel.layout_combo.findData("circular"))
-        panel._changed()
+        panel.layout_combo.activated.emit(panel.layout_combo.currentIndex())
         second = panel.feature()
         self.assertEqual(second.TypeId, "PartDesign::PolarPattern")
         self.assertIn(first.Name, self.doc.removed)
@@ -433,7 +454,7 @@ class MirrorPanel(Harness):
         first = panel.feature()
         self.assertEqual(first.TypeId, "PartDesign::Mirrored")
         panel.mode_combo.setCurrentIndex(panel.mode_combo.findData("body"))
-        panel._changed()
+        panel.mode_combo.activated.emit(panel.mode_combo.currentIndex())
         second = panel.feature()
         self.assertEqual(second.TypeId, "Part::Mirroring")
         self.assertIn(first.Name, self.doc.removed)

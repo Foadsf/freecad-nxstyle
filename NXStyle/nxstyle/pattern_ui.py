@@ -122,7 +122,7 @@ class PatternPanel(_TypeSwitchPanel):
             self.layout_combo.setEnabled(False)
             self.layout_combo.setToolTip("The layout of an existing pattern is fixed here; "
                                          "delete it and start Pattern Feature again to change it")
-        self.layout_combo.activated.connect(lambda _i: self._changed())
+        self.layout_combo.activated.connect(lambda _i: self._chosen())
         section.add_row("Layout", self.layout_combo)
 
         section = dlg.add_section("Selection")
@@ -400,7 +400,7 @@ class MirrorPanel(_TypeSwitchPanel):
             self.mode_combo.setEnabled(False)
             self.mode_combo.setToolTip("The mode of an existing mirror is fixed here; "
                                        "delete it and start Mirror again to change it")
-        self.mode_combo.activated.connect(lambda _i: self._changed())
+        self.mode_combo.activated.connect(lambda _i: self._chosen())
         section.add_row("Mode", self.mode_combo)
         self.mode_note = QtWidgets.QLabel("", section)
         self.mode_note.setObjectName("nxMirrorModeNote")
