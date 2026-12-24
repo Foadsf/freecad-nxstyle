@@ -2,7 +2,7 @@
 :description: Recent additions: selected sections, Extrude and Revolve command boxes, primitives, precise sketching and parametric STEP exchange.
 
 The recent work focuses on the path from a sketch to an editable part, and on carrying more of that intent through STEP.
-This page highlights the additions through 23 December 2026; the {repo}/commits/main/[commit history] has the full record.
+This page highlights the additions through 24 December 2026; the {repo}/commits/main/[commit history] has the full record.
 
 == Machines that run live
 
@@ -14,6 +14,13 @@ image::machine-running.png[The motorised arm running, with its signals in the di
 
 xref:machines.adoc[Read about motors, sensors and running machines].
 It is a virtual twin, not real time and not hardware in the loop.
+
+== NX journals
+
+Play Python journals written for NX Open with kbd:[Alt+F8], or without a window with `launch_nx.py --journal`.
+Their builders make native FreeCAD features that you can go on editing, and *Record Journal* writes your own features as such a journal.
+
+xref:nxopen.adoc[What is implemented, and what is not].
 
 == Extrude and Revolve from picked curves
 

@@ -13,7 +13,8 @@ One difference from the NX textbooks: NXtips binds **F4 to Touch Mode**, while t
 | Save as New Item Type | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | `Std_SaveCopy` | anywhere | Teamcenter item types do not exist in FreeCAD; saves a copy under a new name |
 | Save as Non-Master Parts | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> | (explains why) | anywhere | Non-master parts are a Teamcenter/NX concept with no FreeCAD equivalent. Use File > Save a Copy, or link the part into a new document (Std_LinkMake). |
 | Plot | <kbd>Ctrl</kbd>+<kbd>P</kbd> | `Std_Print` | anywhere |  |
-| Execute NXOpen | <kbd>Ctrl</kbd>+<kbd>U</kbd> | `Std_DlgMacroExecute` | anywhere | runs a FreeCAD Python macro |
+| Execute NXOpen | <kbd>Ctrl</kbd>+<kbd>U</kbd> | `NXStyle_PlayJournal` | anywhere | plays a Python journal for NXOpen, or a FreeCAD Python macro |
+| Play Journal | <kbd>Alt</kbd>+<kbd>F8</kbd> | `NXStyle_PlayJournal` | anywhere |  |
 | Execute GRIP | <kbd>Ctrl</kbd>+<kbd>G</kbd> | `Std_DlgMacroExecute` | anywhere | GRIP does not exist in FreeCAD; opens the macro (Python) runner |
 | Execute Debug GRIP | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | `Std_MacroStartDebug` | anywhere | debugs the macro open in FreeCAD's macro editor |
 | Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | `Std_Undo` | anywhere |  |

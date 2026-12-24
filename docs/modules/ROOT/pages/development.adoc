@@ -54,6 +54,7 @@ It is a FreeCAD module that rebuilds the main window at start, plus a launcher t
 | `iso.py` | ISO 286 limits and fits, ISO 2768 general tolerances (no FreeCAD).
 | `stackup.py`, `stackup_ui.py` | Tolerance stack-up engine (no FreeCAD) and the Tolerance Stackup object, dialog and loop display.
 | `clearance_core.py`, `clearance.py` | Assembly Clearance: the classification (no FreeCAD), clearance sets, the Clearance Browser, Simple Interference.
+| `nxopen/`, `journal_ui.py` | The NXOpen API for xref:nxopen.adoc[journals] on FreeCAD's document (`NXStyle/NXOpen` is the name journals import, `nxopen/facade.py` what it holds), playing and recording; the Play, Record and Stop commands.
 | `claims.py` | Volume claims and Check Volume Claims.
 | `package.py`, `package_ui.py` | Release packages: manifest, checksums, zip, verify (no FreeCAD); Publish Release Package.
 | `pmi_views.py` | PMI model views: the standard views, their frames and camera orientation, the label layout in a view's plane (no FreeCAD); the view objects and Display in Views are in `pmi_ui.py`.

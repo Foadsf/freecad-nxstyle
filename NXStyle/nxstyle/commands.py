@@ -507,10 +507,11 @@ _info_dialog = None
 
 
 def density_of(obj):
-    """(material name, density in kg/m^3) assigned to obj or its Body, or (None, None)."""
-    for o in [obj] + list(getattr(obj, "InList", [])):
+    """(material name, density in kg/m^3) assigned to obj or its Body, or (None, None). A new part has FreeCAD's
+    placeholder material "Default" (1 kg/m^3), which is none assigned."""
+    for o in [obj] + [p for p in getattr(obj, "InList", []) if p.isDerivedFrom("PartDesign::Body")]:
         mat = getattr(o, "ShapeMaterial", None)
-        if mat is None:
+        if mat is None or getattr(mat, "Name", "") in ("", "Default"):
             continue
         rho = None
         try:
@@ -797,6 +798,8 @@ def register(apps):
     table.update(claims.COMMANDS)
     table.update(clearance.COMMANDS)
     table.update(sheetmetal_ui.COMMANDS)
+    from . import journal_ui
+    table.update(journal_ui.COMMANDS)
     table["NXStyle_FeatureControlFrame"] = gdt_ui.FeatureControlFrame()
     table["NXStyle_DatumFeatureSymbol"] = gdt_ui.DatumFeatureSymbol()
     table["NXStyle_ToleranceStackup"] = stackup_ui.ToleranceStackup()

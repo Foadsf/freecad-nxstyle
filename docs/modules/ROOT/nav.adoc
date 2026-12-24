@@ -32,6 +32,7 @@
 * xref:data-management.adoc[Data management (Strata)]
 * xref:nxt.adoc[FreeCAD-Nxt (trial)]
 * xref:release-package.adoc[Release packages]
+* xref:nxopen.adoc[Journals (NX Open for Python)]
 * xref:settings.adoc[Settings]
 
 .Tutorials
