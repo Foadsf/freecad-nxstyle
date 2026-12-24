@@ -3479,15 +3479,32 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self._page = self.newest("TechDraw::DrawPage")
         self.step("File > Drafting, New Sheet", f"Ctrl+Shift+D + ribbon '{where} > New Sheet'",
                   SAME if self._page is not None else FAIL, "")
-        # The book's drawings follow ASME Y14.5: hole notes read horizontally. TechDraw's default
-        # standard is ISO Oriented (text along the leader); a drafter picks ASME in the preferences.
-        p = App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/Dimensions")
-        before = p.GetInt("StandardAndStyle", 0)
-        p.SetInt("StandardAndStyle", 2)          # 0 ISO Oriented, 1 ISO Referencing, 2 ASME Inlined, 3 ASME Referencing
-        self.step("Drafting Preferences: ASME standard", "Preferences > TechDraw > Dimensions > Standard and Style "
-                  "= ASME Inlined", DIFFERS, f"was {['ISO Oriented', 'ISO Referencing', 'ASME Inlined', 'ASME Referencing'][before] if 0 <= before < 4 else before}; "
-                  "NX sets the drafting standard in Drafting Preferences")
+        # The book's drawings follow ASME Y14.5: hole notes read horizontally (ISO writes along the leader).
+        before, where = self.drafting_standard("ASME")
+        self.step("Drafting Preferences: ASME standard", f"ribbon '{where} > Drafting Preferences', Drafting Standard = "
+                  "ASME, This Sheet Only, OK", SAME if before else FAIL, f"was {before}")
         self.wait = 1200
+
+    def drafting_standard(self, standard):
+        """Drafting Preferences: the standard, This Sheet Only, OK. Returns (the standard before or None, tab)."""
+        from .smoke_modal import button
+        seen = []
+
+        def answer(w):
+            if w.objectName() != "nxDraftingPreferences":
+                return False
+            seen.append(w.standard.currentData())
+            w.standard.setCurrentIndex(w.standard.findData(standard))
+            w.scope_sheet.setChecked(True)
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer
+        try:
+            _b, where = self.click_ribbon("Drafting Preferences")
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
+        return (seen[0] if seen else None), where
 
     def h_view(self):
         Gui.Selection.clearSelection()
@@ -6043,12 +6060,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   f"(origin shown: {shown})")
 
     def n_text(self):
-        p = App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/Dimensions")
-        before = p.GetInt("StandardAndStyle", 0)
-        p.SetInt("StandardAndStyle", 2)
-        self.step("Drafting Preferences: dimension text Horizontal (ANSI)", "Preferences > TechDraw > Dimensions > "
-                  "Standard and Style = ASME Inlined", DIFFERS,
-                  f"was {['ISO Oriented', 'ISO Referencing', 'ASME Inlined', 'ASME Referencing'][before] if 0 <= before < 4 else before}")
+        before, where = self.drafting_standard("ASME")
+        self.step("Drafting Preferences: dimension text Horizontal (ANSI)", f"ribbon '{where} > Drafting Preferences', "
+                  "Drafting Standard = ASME, This Sheet Only, OK", DIFFERS if before else FAIL,
+                  f"was {before}; the standard sets the text's direction, NX also has it as a setting of its own")
 
     def n_vertices_at(self, view, points):
         """Cosmetic vertices at view points (view coordinates, mm); their vertex names."""

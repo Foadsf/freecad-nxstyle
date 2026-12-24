@@ -362,9 +362,19 @@ def _transact(doc, name, work):
     return True, result or []
 
 
+def _solve(doc, asm):
+    doc.recompute()
+    try:
+        asm.solve()
+    except Exception:
+        pass
+    doc.recompute()
+
+
 def create_joint(doc, asm, host_type, ref1, ref2, label=None, distance=None,
-                 angle=None):
-    """Create a host joint between two references ([comp, [sub, sub]])."""
+                 angle=None, settled=None):
+    """Create a host joint between two references ([comp, [sub, sub]]).
+    settled(joint) looks at the solved assembly: when it raises, neither the joint nor any move is kept."""
     JointObject = _joint_object_module()
     group = joint_group(asm)
     if group is None:
@@ -380,12 +390,9 @@ def create_joint(doc, asm, host_type, ref1, ref2, label=None, distance=None,
             joint.Distance = distance
         if angle is not None and host_type == "Angle":
             joint.Angle = angle
-        doc.recompute()
-        try:
-            asm.solve()
-        except Exception:
-            pass
-        doc.recompute()
+        _solve(doc, asm)
+        if settled is not None:
+            settled(joint)
         return [joint.Name]
 
     ok, result = _transact(doc, label or core.nx_name(host_type), work)
@@ -517,9 +524,20 @@ def apply_fit(doc, asm, comp1, sub1, comp2, sub2, seat1=None, seat2=None):
     if not plan["ok"]:
         return [], [plan["reason"]]
     made = []
+    fixed = [(j.ObjectToGround, App.Placement(j.ObjectToGround.Placement)) for j in joints(asm)
+             if is_grounded_joint(j) and j.ObjectToGround is not None]
+
+    def fits(joint):
+        off = joint_residual(doc, asm, joint)[0]
+        if (off is not None and off > 1e-4) or not all(c.Placement.isSame(at, 1e-6) for c, at in fixed):
+            raise ValueError(f"{comp1.Label} and {comp2.Label} did not come onto one axis; no constraint was made")
+    # with the free part named first, FreeCAD's solver may move the fixed part to it (measured, 1.1.4)
+    label = f"Fit (axes) {comp1.Label} - {comp2.Label}"
     joint, problems = create_joint(
-        doc, asm, "Cylindrical", _ref(comp1, sub1), _ref(comp2, sub2),
-        label=f"Fit (axes) {comp1.Label} - {comp2.Label}")
+        doc, asm, "Cylindrical", _ref(comp1, sub1), _ref(comp2, sub2), label=label, settled=fits)
+    if joint is None:
+        joint, problems = create_joint(
+            doc, asm, "Cylindrical", _ref(comp2, sub2), _ref(comp1, sub1), label=label, settled=fits)
     if joint is None:
         return [], problems
     made.append(joint)
@@ -548,19 +566,24 @@ def apply_center(doc, asm, comp, comp_sub, bound1, bound1_sub, bound2, bound2_su
     plan = core.infer_center(face, b1, b2, thickness)
     if not plan["ok"]:
         return None, [plan["reason"]]
+    axis = App.Vector(*b1["normal"])
+    middle = (App.Vector(*b1["center"]).dot(axis) + App.Vector(*b2["center"]).dot(axis)) / 2
+
+    def centred():
+        low, high = _extent(comp, b1["normal"])
+        return abs((low + high) / 2 - middle) <= 1e-4
+
+    def settled(joint):
+        # the sign of the distance follows the plane's own direction, which may point away from the other boundary
+        if not centred():
+            joint.Distance = -plan["distance"]
+            _solve(doc, asm)
+        if not centred():
+            raise ValueError(f"{comp.Label} did not settle midway between the faces; no constraint was made")
     joint, problems = create_joint(
         doc, asm, "Distance", _ref(bound1, bound1_sub), _ref(comp, comp_sub),
-        label=f"Center {comp.Label}", distance=plan["distance"])
-    if joint is None:
-        return None, problems
-    # the solver may settle on the other side of a plane, or not move: keep only a part that is centred
-    axis = App.Vector(*b1["normal"])
-    low, high = _extent(comp, b1["normal"])
-    middle = (App.Vector(*b1["center"]).dot(axis) + App.Vector(*b2["center"]).dot(axis)) / 2
-    if abs((low + high) / 2 - middle) > 1e-4:
-        delete_joint(doc, joint)
-        return None, [f"{comp.Label} did not settle midway between the faces; no constraint was made"]
-    return joint, [plan["note"]]
+        label=f"Center {comp.Label}", distance=plan["distance"], settled=settled)
+    return joint, problems or [plan["note"]]
 
 
 def _extent(comp, normal):
