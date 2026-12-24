@@ -60,6 +60,7 @@ def play(path, args=()):
     sys.path.insert(0, folder)
     session.ListingWindow._lines = []
     notes.take()
+    _any_text(sys.stdout, sys.stderr)
     try:
         exec(code, space.__dict__)                              # noqa: S102 (running it is the point)
     except SystemExit as err:
@@ -80,6 +81,13 @@ def play(path, args=()):
     _restore(session, was_argv, was_path, was_journal, was_modules, folder)
     result.output, result.notes = list(session.ListingWindow._lines), notes.take()
     return result
+
+
+def _any_text(*streams):
+    """print() of a character the console's code page lacks shows it escaped; it must not stop the journal."""
+    for s in streams:
+        if hasattr(s, "reconfigure") and getattr(s, "errors", "") == "strict":
+            s.reconfigure(errors="backslashreplace")
 
 
 def _raw(path):

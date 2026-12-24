@@ -8,6 +8,7 @@ an error worked out by hand. NXOPEN_CASES=extrude,blend runs some of them. Print
 to results.txt, exits non-zero when one fails.
 """
 
+import io
 import math
 import os
 import sys
@@ -439,6 +440,38 @@ def case_sketch():
           pad.Profile[0].TypeId)
     status, freedom = sketch.GetStatus()
     check(isinstance(freedom, int), "GetStatus", (status, freedom))
+
+
+def case_simple_sketch():
+    """Create Sketch as NX 1926 and later record it, on the XZ plane, and curves in a list of ICurve."""
+    part = new_part("simple_sketch")
+    b = part.Sketches.CreateSimpleSketchInPlaceBuilder()
+    m = NXOpen.Matrix3x3()
+    m.Xx, m.Xy, m.Xz, m.Yx, m.Yy, m.Yz, m.Zx, m.Zy, m.Zz = 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0
+    plane = part.Planes.CreateFixedTypePlane(P3(0.0, 5.0, 0.0), m, SMART)
+    along = part.Directions.CreateDirection(P3(0.0, 0.0, 0.0), V3(1.0, 0.0, 0.0), SMART)
+    at = part.Points.CreatePoint(P3(0.0, 5.0, 0.0))
+    xform = part.Xforms.CreateXformByPlaneXDirPoint(plane, along, at, SMART, 0.625, False, False)
+    b.CoordinateSystem = part.CoordinateSystems.CreateCoordinateSystem(xform, SMART)
+    b.HorizontalReference.Value = part.Datums.FindObject("DATUM_CSYS(0) X axis")
+    b.SketchOrigin = b.SketchOrigin
+    sketch = b.Commit()
+    b.Destroy()
+    sketch.Activate(NXOpen.Sketch.ViewReorient.TrueValue)
+    check(part.Sketches.CreateFindMovableObjectsBuilder().Commit() is None, "Find Movable Objects changes nothing")
+    p = [P3(0.0, 5.0, 0.0), P3(20.0, 5.0, 0.0), P3(20.0, 5.0, 10.0), P3(0.0, 5.0, 10.0)]
+    curves = [NXOpen.ICurve.Null] * 4
+    for i in range(4):
+        curves[i] = part.Curves.CreateLine(p[i], p[(i + 1) % 4])
+        S.ActiveSketch.AddGeometry(curves[i], NXOpen.Sketch.InferConstraintsOption.InferNoConstraints)
+    sketch.Update()
+    sketch.Deactivate(NXOpen.Sketch.ViewReorient.TrueValue, NXOpen.Sketch.UpdateLevel.Model)
+    body = extrude(part, curves, (0.0, 1.0, 0.0), 0, 3).GetBodies()[0]
+    near(volume(body), 600.0, "a rectangle in the XZ plane, extruded")
+    c = body._shape().CenterOfMass
+    check((c - App.Vector(10, 6.5, 5)).Length < 1e-6, "in its place", c)
+    check(isinstance(curves[0], NXOpen.ICurve) and isinstance(body.GetEdges()[0], NXOpen.ICurve) and
+          not isinstance(body, NXOpen.ICurve) and isinstance(body, NXOpen.IBody), "lines and edges are ICurve")
 
 
 def case_dress():
@@ -892,6 +925,17 @@ def case_player():
     check(r.output == ["False__main__FreeCAD"], "a journal leaves FreeCAD's own __main__ in place",
           (r.output, r.error))
     check(not r.ok and "no part is open" in r.error, "no part open is said in words", r.error)
+    path = os.path.join(OUT, "journal_text.py")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("import io, sys\nkept = sys.stdout\nprint('\u5efa\u7acb \u2300')\n")
+    kept, sys.stdout = sys.stdout, io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    try:
+        r = play.play(path)
+        sys.stdout.flush()
+        said = sys.stdout.buffer.getvalue()
+    finally:
+        sys.stdout = kept
+    check(r.ok and b"\\u5efa" in said, "text the console cannot show does not stop a journal", (r.error, said))
     r = play.play(os.path.join(OUT, "journal.vb"))
     check(not r.ok and "Visual Basic" in r.error, "a Visual Basic journal is named as one", r.error)
 

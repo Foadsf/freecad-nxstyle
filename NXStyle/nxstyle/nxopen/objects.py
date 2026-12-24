@@ -694,7 +694,15 @@ def direction_of(obj):
 
 
 # ---------------------------------------------------------------------------- curves
-class Curve(SmartObject):
+class ICurve(TaggedObject):
+    """What Section and the rules take as a curve: a Curve or an Edge."""
+
+
+class IBody(TaggedObject):
+    """A Body, to Selection and the rules."""
+
+
+class Curve(SmartObject, ICurve):
     """A curve of the part (a FreeCAD object of its own), or, once a sketch took it, the sketch's geometry."""
 
     def __init__(self, part, edge, name=None):
@@ -827,7 +835,7 @@ def line_edge(a, b):
 
 
 # ---------------------------------------------------------------------------- bodies, faces, edges
-class Body(DisplayableObject):
+class Body(DisplayableObject, IBody):
     """One solid. A FreeCAD body with several separate solids gives one Body for each, as NX has it."""
 
     def __init__(self, part, name, index=0):
@@ -1029,7 +1037,7 @@ class Face(_Element):
         return ident.write("FACE", [inside], self._made_by())
 
 
-class Edge(_Element):
+class Edge(_Element, ICurve):
     _kind = "Edge"
 
     class EdgeType(NXEnum):

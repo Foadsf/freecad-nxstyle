@@ -101,7 +101,6 @@ def run(smoke):
         text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
         smoke.check("Record Journal: the feature made while recording is written, the older one is not",
                     "CreateCylinderBuilder" in text and "CreateBlockFeatureBuilder" not in text, shown[-1:])
-        doc.undoMode = 0
         bodies[0].removeObject(rod)
         doc.removeObject(rod.Name)
         doc.recompute()

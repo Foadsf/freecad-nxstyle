@@ -114,7 +114,8 @@ NOTE: NX records every click; this records the resulting features. The journal i
 NX Open is very large: this is 2,780 of the 121,078 members in the published type stubs for NX 12 (2.3 %).
 The part used by modeling journals is far better covered.
 In 71 published Python 3 journals, 77 % of the API uses whose type can be told by reading the code are implemented, and 55 of the journals use only implemented names.
-That comes from reading them, not from running them: `tools/nxopen_coverage.py` counts it, and does the same for a folder of your own journals before you try them.
+`tools/nxopen_coverage.py` counts this by reading the journals, without running them, and does the same for a folder of your own journals before you try them.
+Twelve of the published journals were also run once: five ran to their end. Of the rest, two contain identifiers that name no edge, one needs a part prepared for it, and four stopped at gaps that have been closed since, without running those journals again.
 
 [#missing]
 == What is not there

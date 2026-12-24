@@ -858,6 +858,30 @@ class SketchInPlaceBuilder(Builder):
         return part.Sketches._of(sk)
 
 
+class SimpleSketchInPlaceBuilder(SketchInPlaceBuilder):
+    """Create Sketch of NX 1926 and later: a coordinate system or a plane, a horizontal reference and an origin."""
+    CoordinateSystem = Prop(None)
+    UseWorkPartOrigin = Prop(True)
+
+    def __init__(self, part, sketch=None):
+        super().__init__(part, sketch)
+        self.HorizontalReference = SelectSingle()
+
+    HorizontalReference = Prop(None)
+
+    def _place(self):
+        self.Csystem = self.CoordinateSystem
+        self.Axis = self.HorizontalReference
+        return super()._place()
+
+
+class FindMovableObjectsBuilder(Builder):
+    """Recorded journals commit one after activating a sketch. FreeCAD's solver frees the curves by itself."""
+
+    def _commit(self):
+        return None
+
+
 class SketchAlongPathBuilder(Builder):
     """Recorded journals make one beside every sketch and destroy it unused."""
 
@@ -957,6 +981,12 @@ class SketchCollection(TaggedObjectCollection):
         return SketchInPlaceBuilder(self._owner, sketch)
 
     CreateNewSketchInPlaceBuilder = CreateSketchInPlaceBuilder = CreateSketchInPlaceBuilder2
+
+    def CreateSimpleSketchInPlaceBuilder(self):
+        return SimpleSketchInPlaceBuilder(self._owner)
+
+    def CreateFindMovableObjectsBuilder(self):
+        return FindMovableObjectsBuilder(self._owner)
 
     def CreateSketchAlongPathBuilder(self, sketch=None):
         return SketchAlongPathBuilder(self._owner, sketch)
