@@ -1098,10 +1098,11 @@ class CommandBox(QtWidgets.QGroupBox):
                     self.boolean.model().item(i).setEnabled(False)
                 except Exception:
                     self.boolean.setItemData(i, 0, Qt.UserRole - 1)
-        if s.edit and (s.mode == "intersect" or s.body_type == "sheet"):
+        if s.edit and (s.mode in ("intersect", "new_body") or s.body_type == "sheet"):
+            # None: the first solid of its Body, or a sheet; swap_plan refuses every other choice
             self.boolean.setEnabled(False)
-            self.boolean.setToolTip("Changing the Boolean of an Intersect or a Sheet is not offered: delete "
-                                    "it and extrude again")
+            self.boolean.setToolTip("Changing the Boolean of an Intersect, a Sheet or the first solid of its Body "
+                                    "is not offered: delete it and extrude again")
         self.boolean.activated.connect(self._activated)
         self.note = QtWidgets.QLabel(s.adapter.NOTE)
         self.note.setToolTip(core.options_tooltip(s.adapter.OPTIONS, s.adapter.TIP_NOTE))
