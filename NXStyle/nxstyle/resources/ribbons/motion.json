@@ -64,6 +64,28 @@
         {"cmd": "NXStyle_RobotExportUrdf", "label": "Export URDF", "size": "large"}
       ]}
     ]},
+    {"name": "Machine", "groups": [
+      {"name": "Drives", "items": [
+        {"cmd": "NXStyle_TwinDCMotor", "label": "DC Motor", "size": "large"},
+        {"cmd": "NXStyle_TwinServo", "label": "Servo", "size": "large"},
+        {"cmd": "NXStyle_TwinStepper", "label": "Stepper Motor", "size": "large"}
+      ]},
+      {"name": "Sensors", "items": [
+        {"cmd": "NXStyle_TwinSensor", "label": "Sensor", "size": "large"},
+        {"cmd": "NXStyle_RobotTool", "label": "Robot Tool"}
+      ]},
+      {"name": "Run", "items": [
+        {"cmd": "NXStyle_TwinRun", "label": "Run Machine", "size": "large"},
+        {"cmd": "NXStyle_TwinWatch", "label": "Watch Machine"},
+        {"cmd": "NXStyle_TwinExport", "label": "Export Machine", "size": "large"},
+        {"cmd": "NXStyle_TwinCheck", "label": "Check Machine File"}
+      ]},
+      {"name": "Examples", "items": [
+        {"cmd": "NXStyle_TwinExampleAxis", "label": "Motor Axis"},
+        {"cmd": "NXStyle_TwinExampleCrank", "label": "Motor Crank"},
+        {"cmd": "NXStyle_TwinExampleArm", "label": "Servo Arm"}
+      ]}
+    ]},
     {"name": "Tolerances", "groups": [
       {"name": "Deviations", "items": [
         {"cmd": "NXStyle_MotionLengthTolerance", "label": "Length Tolerance", "size": "large"},
