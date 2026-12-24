@@ -194,7 +194,7 @@ xref:tutorials/j.adoc[Tutorial J] follows the book's triangle constraint by cons
 Project Curve::
 *Sketch › Edit Curve › Project Curve* projects picked edges as *reference* geometry by default, as NX does: they guide relations without joining the profile, so a circle drawn across a projected edge extrudes as the circle.
 *Defining* is the explicit option in the dialog (the curve joins the profile), as is a defining *region-boundary copy* held on the projection by relations, to trim a crossing curve to and pick as an Extrude section boundary.
-With nothing selected, OK hands over to the host's pick tool and what it projects is converted to the chosen type.
+Click the edges while the dialog is open, then OK (or MB2): each one is projected as you pick it, and Cancel takes them back. Edges selected before the command are projected on OK.
 Converting a projected curve between reference and defining refuses while relations reference projected geometry: delete them first.
 Not offered: silhouette projection, general region picking across intersecting curves (NX makes regions from a circle and a crossing edge; here trim to a region-boundary copy), and a projected curve still breaks if a modelling change renames its source edge (host toponaming).
 
