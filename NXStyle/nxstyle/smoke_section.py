@@ -18,7 +18,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import selection_filter as sf
-from .qt import Qt, QtCore, QtWidgets
+from .qt import Qt, QtCore, QtGui, QtWidgets
 from .smoke_selection import click, qt_point, qwait, settle
 
 IN = 25.4
@@ -872,8 +872,110 @@ def run_attachment_first(smoke):
             smoke.info[f"traceback sections {part.__name__}"] = traceback.format_exc()
 
 
+class Slow:
+    """The proxy of an object that follows the Body and takes its time, so that a recompute of the document lets
+    the event loop run (FreeCAD's progress bar does so once 100 ms have passed since the last time). press_on: the
+    objects during which another Esc press arrives, as a key held down sends it."""
+    ms, press_on = 0, ()
+
+    def __init__(self, obj, source):
+        obj.addProperty("App::PropertyLink", "Source")
+        obj.Source, obj.Proxy = source, self
+
+    def execute(self, obj):
+        time.sleep(Slow.ms / 1000)
+        if obj.Name in Slow.press_on:
+            QtWidgets.QApplication.postEvent(Gui.getMainWindow(), QtGui.QKeyEvent(
+                QtCore.QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier, "", True))
+
+
+def cancel_slowly(smoke, doc, body, command, held):
+    """Open command on the Body's sketch and press Esc once (held: and hold it) while the recompute that follows is
+    slow. FreeCAD's "Abort the operation?" is answered with No and noted: left open, it would hang the self-test."""
+    from . import controller
+    ctl, asked = controller.CONTROLLER, []
+
+    def answer():
+        w = QtWidgets.QApplication.activeModalWidget()
+        if isinstance(w, QtWidgets.QMessageBox):
+            asked.append(w.text())
+            w.button(QtWidgets.QMessageBox.No).click()
+
+    names0, undo0 = sorted(o.Name for o in doc.Objects), list(doc.UndoNames)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, body.Name, "Sketch.")
+    Gui.runCommand(command)
+    up = wait(lambda: ctl.session.stage == "parameterize" and controller._alive(ctl.session.box), 20000)
+    qwait(200)
+    timer = QtCore.QTimer()
+    timer.timeout.connect(answer)
+    timer.start(50)
+    Slow.ms, Slow.press_on = 150, ("Slow", "Slow001") if held else ()
+    try:
+        smoke.press("Escape")
+        # long: while another program holds the clipboard, FreeCAD's check of Paste blocks the event loop for about 5 s
+        ended = wait(lambda: not ctl.busy(), 20000)
+        qwait(300)
+    finally:
+        Slow.ms, Slow.press_on = 0, ()
+        timer.stop()
+    last = ctl.history[-1] if ctl.history else {}
+    return {"dialog up": up, "ended": ended, "FreeCAD asked nothing": not asked,
+            "cancelled": last.get("outcome") == "cancelled" and not last.get("error"),
+            "objects as before": sorted(o.Name for o in doc.Objects) == names0, "undo as before": doc.UndoNames == undo0,
+            "all recomputed": not [o.Name for o in doc.Objects if "Touched" in o.State],
+            "panel closed": not Gui.Control.activeDialog()}
+
+
+def slow_cancel(smoke):
+    """Esc in Extrude and Revolve while putting the model back takes long, the key also held down. Before, FreeCAD
+    asked whether to abort the operation, and on the hidden desktop nobody answers."""
+    import contextlib
+    import Part
+    from unittest import mock
+    from . import controller
+    before = App.ActiveDocument
+    doc = App.newDocument("SmokeSlowCancel")
+    try:
+        body = doc.addObject("PartDesign::Body", "Body")
+        sk = body.newObject("Sketcher::SketchObject", "Sketch")
+        sk.AttachmentSupport = [(body.Origin.OriginFeatures[3], "")]
+        sk.MapMode = "FlatFace"
+        p = [App.Vector(0, 0, 0), App.Vector(30, 0, 0), App.Vector(30, 20, 0), App.Vector(0, 20, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(p[i], p[(i + 1) % 4]), False)
+        for _ in range(4):
+            Slow(doc.addObject("Part::FeaturePython", "Slow"), body)
+        doc.recompute()
+        Gui.getDocument(doc.Name).ActiveView.setActiveObject("pdbody", body)
+        Gui.setActiveDocument(doc.Name)
+        wait(lambda: smoke.nav() is not None)            # press() types into the view
+        for command in ("NXStyle_Extrude", "NXStyle_Revolve"):
+            got = cancel_slowly(smoke, doc, body, command, held=True)
+            report(smoke, f"Esc held down in {command[8:]} while the model takes long to recompute: cancelled, everything "
+                   "as before, and FreeCAD does not ask whether to abort the operation", got, got)
+        no_guard = mock.patch.object(controller, "_EscHeldOff", contextlib.nullcontext)
+        no_release = mock.patch.object(controller._CancelFilter, "ESC", controller._CancelFilter.ESC[:2])
+        with no_guard:
+            held = cancel_slowly(smoke, doc, body, "NXStyle_Extrude", held=True)
+        with no_guard, no_release:
+            once = cancel_slowly(smoke, doc, body, "NXStyle_Extrude", held=False)
+        smoke.check("negative control: FreeCAD asks when Esc is let through to the recompute, with the key held, and "
+                    "with one press of it when the key's release reaches the view",
+                    all(c["dialog up"] and c["ended"] and not c["FreeCAD asked nothing"] for c in (held, once)),
+                    {"held": held, "pressed once": once})
+    finally:
+        if controller.CONTROLLER.busy():
+            controller.CONTROLLER.cancel()
+            qwait(300)
+        Gui.Selection.clearSelection()
+        App.closeDocument(doc.Name)
+        if before is not None and before.Name in App.listDocuments():
+            App.setActiveDocument(before.Name)
+
+
 def run(smoke):
-    for part in (scenario, negative_control, typed_limits, typed_limits_control):
+    for part in (scenario, negative_control, slow_cancel, typed_limits, typed_limits_control):
         try:
             part(smoke)
         except Exception:
