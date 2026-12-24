@@ -47,5 +47,5 @@ Each step is compared with the book's dimensions built by FreeCAD's Part API.
 
 == What differs from NX
 
-* NX has one Pattern Feature with a Layout list. FreeCAD has separate buttons; the circular one is *Circular Pattern*.
+* *Circular Pattern* opens the Pattern Feature dialog with the Circular layout chosen; NX has the Layout list only.
 * The book places the two holes "on the side" of the cone. Here their points are typed at the cone's two ends.

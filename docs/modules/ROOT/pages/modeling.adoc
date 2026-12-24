@@ -395,10 +395,12 @@ Shell first, then blend (xref:tutorials/f.adoc[Tutorial F]).
 
 *Pattern Feature* is one NX dialog with a Layout list, Linear or Circular (*Circular Pattern* opens it with Circular chosen), over FreeCAD's Linear/Polar Pattern.
 Collect the features, then the direction or axis (empty takes the Body origin axis, and the dialog says so); count, overall or pitch spacing/angle, and Reverse.
-Polygon/general layouts, instance suppression and two-direction grids are not offered, and the dialog names them.
+*Use Direction 2* (Linear) repeats the row along a second direction, the Body Y axis when none is picked, with its own count, spacing and Reverse.
+Polygon/general layouts and instance suppression are not offered, and the dialog names them.
 *Multi-Transform* remains FreeCAD's, for several transforms at once.
 
 *Mirror Feature* mirrors collected features about a plane; its Mode can switch to Body, which mirrors a whole body as a separate mirrored shape outside the Body timeline (the dialog names that limit).
+*Body in Place* mirrors the whole body into the body itself: one feature, one solid.
 Both work command-then-select or select-then-command, and *Edit Parameters* reopens them.
 
 == Design changes

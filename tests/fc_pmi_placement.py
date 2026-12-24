@@ -5,13 +5,15 @@ unit tests):
     NXSTYLE_OUT=folder freecadcmd tests/fc_pmi_placement.py
 
 A label deleted while it was being placed made Esc raise, the session stayed, and every later placement
-failed on cancelling it. Prints one line per check, writes them to results.txt, exits non-zero when one fails.
+failed on cancelling it. And the mouse: FreeCAD hands a view callback the scene's event node, not the event, so real
+Coin events go through such a node here, in an oblique and a perspective view. Prints one line per check, writes them to results.txt, exits non-zero when one fails.
 """
 
 import os
 import sys
 import tempfile
 import traceback
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "NXStyle"))
 
@@ -49,7 +51,114 @@ def note(doc, plate):
     return obj
 
 
+class SceneView:
+    """What PlacementSession asks of a 3D view, over a real Coin camera and event node (no window)."""
+    SIZE = 800, 600
+
+    def __init__(self, perspective):
+        from pivy import coin
+        self.coin, self.kind = coin, "Perspective" if perspective else "Orthographic"
+        self.root = coin.SoSeparator()
+        self.root.ref()
+        self.camera = coin.SoPerspectiveCamera() if perspective else coin.SoOrthographicCamera()
+        self.camera.position.setValue(120, -150, 110)
+        self.camera.pointAt(coin.SbVec3f(5, 5, 5), coin.SbVec3f(0, 0, 1))
+        self.camera.focalDistance.setValue(200)
+        self.camera.nearDistance.setValue(1)
+        self.camera.farDistance.setValue(1000)
+        if not perspective:
+            self.camera.height.setValue(90)
+        self.node = coin.SoEventCallback()
+        self.root.addChild(self.camera)
+        self.root.addChild(self.node)
+        self.region = coin.SbViewportRegion(*self.SIZE)
+        self.callbacks = []
+
+    def addEventCallbackPivy(self, kind, callback):
+        entry = kind, callback, lambda _data, node: callback(node)      # FreeCAD passes the node alone
+        self.callbacks.append(entry)
+        self.node.addEventCallback(kind, entry[2], None)
+        return callback
+
+    def removeEventCallbackPivy(self, kind, callback):
+        self.callbacks = [c for c in self.callbacks if c[1] is not callback]
+
+    def getCameraType(self):
+        return self.kind
+
+    def getCameraNode(self):
+        return self.camera
+
+    def getViewDirection(self):
+        return App.Vector(*self.camera.orientation.getValue().multVec(self.coin.SbVec3f(0, 0, -1)).getValue())
+
+    def volume(self):
+        return self.camera.getViewVolume(self.SIZE[0] / self.SIZE[1])
+
+    def getPoint(self, x, y):
+        return App.Vector(*self.volume().getPlanePoint(self.camera.focalDistance.getValue(), self.coin.SbVec2f(
+            x / self.SIZE[0], y / self.SIZE[1])).getValue())
+
+    def pixel(self, point):
+        out = self.volume().projectToScreen(self.coin.SbVec3f(*point))
+        return out[0] * self.SIZE[0], out[1] * self.SIZE[1]
+
+    def send(self, event, x, y, down=None):
+        """The event through the scene; was it taken?"""
+        event.setPosition(self.coin.SbVec2s(x, y))
+        if down is not None:
+            event.setState(self.coin.SoButtonEvent.DOWN if down else self.coin.SoButtonEvent.UP)
+        live, action = list(self.callbacks), self.coin.SoHandleEventAction(self.region)
+        action.setEvent(event)
+        if live:
+            action.apply(self.root)
+        return bool(action.isHandled())
+
+    def button(self, x, y, down):
+        event = self.coin.SoMouseButtonEvent()
+        event.setButton(self.coin.SoMouseButtonEvent.BUTTON1)
+        return self.send(event, x, y, down)
+
+    def key(self, key):
+        event = self.coin.SoKeyboardEvent()
+        event.setKey(key)
+        return self.send(event, 10, 10, True)
+
+
+def mouse_places_the_label():
+    for perspective in (False, True):
+        view = SceneView(perspective)
+        doc = App.newDocument("Mouse")
+        doc.UndoMode = 1
+        plate = doc.addObject("Part::Box", "Plate")
+        doc.recompute()
+        label = note(doc, plate)
+        before = App.Vector(label.LabelOffset)
+        session = pmi_ui.PlacementSession(label, view)
+        # install() works only with FreeCAD's window; the callbacks are the ones it registers
+        with mock.patch.object(pmi_ui.App, "GuiUp", 1):
+            installed = session.install()
+        taken = [view.button(300, 200, True)]
+        taken.append(view.send(view.coin.SoLocation2Event(), 420, 330))
+        taken.append(view.button(500, 380, False))
+        x, y = view.pixel(label.Anchor + label.LabelOffset)
+        check(installed and taken == [True] * 3 and session.done and abs(x - 500) < 0.6 and abs(y - 380) < 0.6,
+              f"{view.kind}: press, drag and release put the label under the pointer",
+              f"installed {installed}, taken {taken}, label at {x:.1f}, {y:.1f} (pointer 500, 380), "
+              f"moved {(label.LabelOffset - before).Length:.1f} mm")
+        placed = App.Vector(label.LabelOffset)
+        session = pmi_ui.PlacementSession(label, view)
+        with mock.patch.object(pmi_ui.App, "GuiUp", 1):
+            session.install()
+        view.button(200, 200, True)
+        esc = view.key(view.coin.SoKeyboardEvent.ESCAPE)
+        check(esc and session.done and (label.LabelOffset - placed).Length < 1e-9,
+              f"{view.kind}: Esc while dragging puts the label back", f"taken {esc}, {placed} -> {label.LabelOffset}")
+        App.closeDocument(doc.Name)
+
+
 def main():
+    mouse_places_the_label()
     for dragging in (False, True):
         state = "dragging" if dragging else "before the click"
         doc = App.newDocument("Place")

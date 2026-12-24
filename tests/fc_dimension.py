@@ -163,6 +163,50 @@ def test_project_curve_is_all_or_nothing():
           host.external_count(sketch))
 
 
+def test_project_curve_picks_while_its_dialog_is_open():
+    """With nothing selected the dialog starts the host's pick tool (a click on the model does nothing without it).
+    The tool is stood in for by the projection it makes; OK applies the dialog's options, Cancel leaves nothing."""
+    def session(options, end, picks=("Edge6", "Edge10")):        # lines in the sketch; an upright edge is a point
+        doc = App.newDocument("Pick")
+        doc.UndoMode = 1
+        doc.addObject("Part::Box", "Box")
+        sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
+        doc.recompute()
+        sketch.addExternal("Box", "Edge2")                       # projected before: must stay as it is
+        started, stopped = [], []
+        with mock.patch.object(ui, "_edited_sketch", lambda: sketch), \
+                mock.patch.object(ui, "_project_selection", lambda _sk: []), \
+                mock.patch.object(ui, "refresh_relations", lambda: None), \
+                mock.patch.object(ui, "_start_project_tool", lambda _sk, defining: started.append(defining) or True), \
+                mock.patch.object(ui, "_stop_project_tool", lambda: stopped.append(True)):
+            dialog = ui.open_project_curve()
+            running = len(started)
+            for edge in picks:
+                sketch.addExternal("Box", edge, True, False)     # as FreeCAD's tool leaves it: defining
+            values = dict({"defining": False, "intersection": False, "region_copy": False}, **options)
+            dialog.widget.values = lambda: values
+            getattr(dialog, end)()
+            state = (host.external_links(sketch), host.external_defining_map(sketch), len(sketch.Geometry),
+                     dialog.isVisible(), running, len(started), bool(stopped))
+            dialog.on_cancel = None
+            dialog.reject()
+        App.closeDocument(doc.Name)
+        return state
+    links = lambda *names: [("Box", name) for name in names]                            # noqa: E731
+    got = session({}, "accept")
+    check(got == (links("Edge2", "Edge6", "Edge10"), {0: False, 1: False, 2: False}, 0, False, 1, 1, True),
+          "two edges picked, OK: both stay, as reference curves", got)
+    got = session({"defining": True}, "accept")
+    check(got[0] == links("Edge2", "Edge6", "Edge10") and got[1] == {0: False, 1: True, 2: True},
+          "Defining chosen: only the picked curves become defining", got)
+    got = session({"region_copy": True}, "accept")
+    check(got[0] == links("Edge2", "Edge6", "Edge10") and got[2] == 2, "a region copy for each picked curve", got)
+    got = session({}, "reject")
+    check(got[0] == links("Edge2") and got[1] == {0: False}, "Cancel takes the picked curves back, not the older one", got)
+    got = session({}, "accept", picks=())
+    check(got[0] == links("Edge2") and got[3] and got[5] == 2, "OK with nothing picked keeps the dialog and the tool", got)
+
+
 def test_the_tutorials_project_curve_step_knows_which_edge_came():
     """Tutorial E's step on a sketch that already refers to the solid: ExternalGeometry then gains no entry."""
     from nxstyle import tutorial
@@ -180,7 +224,7 @@ def test_the_tutorials_project_curve_step_knows_which_edge_came():
                 click_ribbon=lambda _n: (None, ""), nav=lambda: types.SimpleNamespace(sketch_tool_active=lambda: True),
                 screen_point=lambda _s, *_p: None, mb2_click=lambda _p: None, step=lambda *a: steps.append(a),
                 mb1_click=lambda _p, s=sketch, c=clicked: c and s.addExternal("Box", c),
-                ext_count=lambda s: tutorial.Replay.ext_count(None, s))
+                end_project_curve=lambda: None, ext_count=lambda s: tutorial.Replay.ext_count(None, s))
             geo = tutorial.Replay.project_edge(replay, sketch, box, "Edge2", (0, 0), (1, 1), "Project Curve")
             doc.recompute()
             made = host.external_links(sketch)
@@ -191,7 +235,8 @@ def test_the_tutorials_project_curve_step_knows_which_edge_came():
 
 
 def main():
-    for test in (test_the_tutorials_project_curve_step_knows_which_edge_came,
+    for test in (test_project_curve_picks_while_its_dialog_is_open,
+                 test_the_tutorials_project_curve_step_knows_which_edge_came,
                  test_ok_after_an_earlier_relation_is_deleted, test_ok_after_the_dimension_is_deleted,
                  test_cancel_after_an_earlier_relation_is_deleted, test_a_second_rapid_dimension_over_an_open_one,
                  test_picking_another_dimension_over_a_just_created_one,

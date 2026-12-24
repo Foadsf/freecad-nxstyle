@@ -657,16 +657,10 @@ class MstLowerCasingTutorials:
     def ao_mirror_ok(self):
         self.wait_dialog("ao_mirror_ok")
         self.info["AO mirror widgets"] = self.task_widgets()
-        plane = None
-        for c in self.tasks_dock().findChildren(QtWidgets.QComboBox):
-            i = next((k for k in range(c.count()) if "xz" in c.itemText(k).lower().replace("_", "").replace("-", "")),
-                     None)
-            if i is not None:
-                c.setCurrentIndex(i)
-                c.activated.emit(i)
-                QtWidgets.QApplication.processEvents()
-                plane = c.itemText(i)
-                break
+        panel = self.feature_panel("Mirror Feature")
+        plane = self.pick_origin(panel, "plane", "XZ_Plane") if panel else None
+        if panel:
+            panel._poll(force=True)
         self.mb2_click()
         App.ActiveDocument.recompute()
         m = self.newest("PartDesign::Mirrored")
@@ -1348,13 +1342,10 @@ class MstFastenerTutorials:
         from .tutorial import qtest
         self.wait_dialog("ar_mirror_dialog")
         self.info["AR mirror widgets"] = self.task_widgets()
-        radio = self._field(QtWidgets.QRadioButton, "radioTransformBody")
-        if radio is not None and not radio.isChecked():
-            qtest().mouseClick(radio, Qt.LeftButton, Qt.NoModifier, QtCore.QPoint(8, radio.height() // 2))
-            qtest().qWait(600)                   # FreeCAD rebuilds the panel for the body mode
-        radio = self._field(QtWidgets.QRadioButton, "radioTransformBody")
-        body_mode = radio.isChecked() if radio is not None else None   # the panel rebuilds itself again later
-        ref = self.set_combo("comboPlane", "Select reference")
+        panel = self.feature_panel("Mirror Feature")
+        mode = self.set_combo("nxMirrorMode", "Body in Place")
+        if panel:
+            panel.activate("plane")              # Specify Plane
         qtest().qWait(300)
         body = self.body()
         flat = self._ar_flat
@@ -1366,8 +1357,7 @@ class MstFastenerTutorials:
         if pre is not None and pre.ObjectName and any(s.endswith(flat or "?") for s in pre.SubElementNames):
             self.mb1_click(at)
         else:
-            # while a reference is picked FreeCAD shows the origin planes, and one lies in front of the face here:
-            # QuickPick lists what is under the pointer, and the face is chosen from it
+            # something lies in front of the face: QuickPick lists what is under the pointer, and the face is chosen
             from . import selection_filter as sf
             w = self.nav().widget
             dpr = w.devicePixelRatioF() if hasattr(w, "devicePixelRatioF") else 1.0
@@ -1377,14 +1367,14 @@ class MstFastenerTutorials:
             if row is not None:
                 sf.select_row(row, clear=True)
         qtest().qWait(600)
-        plane = self._field(QtWidgets.QComboBox, "comboPlane")
+        picked = [p.label for p in panel.picks["plane"]] if panel else []
         self.info["AR mirror plane pick"] = {
             "preselected": f"{pre.ObjectName}.{pre.SubElementNames}" if pre is not None and pre.ObjectName else None,
             "selection": [(s.ObjectName, list(s.SubElementNames)) for s in Gui.Selection.getSelectionEx("", 0)],
-            "items": [plane.itemText(i) for i in range(plane.count())] if plane is not None else None,
+            "error": getattr(panel, "error", None),
             "mirrored": [(m.Name, str(m.MirrorPlane)) for m in App.ActiveDocument.Objects
                          if m.TypeId == "PartDesign::Mirrored"]}
-        shown = plane.currentText() if plane is not None else None
+        shown = ", ".join(picked)
         self.mb2_click()
         App.ActiveDocument.recompute()
         shape = body.Shape
@@ -1392,15 +1382,15 @@ class MstFastenerTutorials:
         ok = len(shape.Solids) == 1 and abs(shape.Volume - 2 * self._ar_half) < 1e-6 * shape.Volume and bb is not None \
             and abs(bb.ZMin) < 1e-6 and abs(bb.ZMax - 2 * AR_HEX_H) < 1e-6 and not Gui.Control.activeDialog()
         self.step("Edit > Transform: the model, Mirror Through a Plane, its flat side, Copy",
-                  f"the Intersect selected + ribbon '{self._fs_where} > Mirror Feature', Transform body "
-                  f"{body_mode}, plane '{ref}' and the flat top face by {route} "
+                  f"the Intersect selected + ribbon '{self._fs_where} > Mirror Feature', mode '{mode}' "
+                  f"chosen, Specify Plane and the flat top face by {route} "
                   f"({flat}), MB2 = OK", DIFFERS if ok else FAIL,
                   f"plane shown '{shown}'; {len(shape.Solids)} solid, {shape.Volume:.1f} mm^3 (twice "
                   f"{self._ar_half:.1f}), z {bb.ZMin:.3f} to {bb.ZMax:.3f} mm. NX's Transform copies the body "
                   "unparametrised; Mirror Feature keeps the copy following the half" if bb is not None else
                   f"no shape; plane '{shown}'")
         self.step("Combine > Unite: the two halves", "nothing to do", DIFFERS if ok else FAIL,
-                  "Mirror Feature with Transform body unites the copy with the body itself: the nut is one solid")
+                  "Mirror Feature with Body in Place unites the copy with the body itself: the nut is one solid")
         self.key("Ctrl+F")
         self.wait = 1000
 
@@ -2124,10 +2114,10 @@ class MstArborPressTutorials:
     def at_pattern_dialog(self):
         from . import geomcheck
         self.wait_dialog("at_pattern_dialog")
-        self.wait_for("at: direction panels", lambda: bool(self.pattern_dirs())
-                      and self.newest("PartDesign::LinearPattern") is not None, 10000)
-        panels = self.pattern_dirs()
-        d1 = self.set_direction(panels[0], "x axis", AT_COUNT, AT_PITCH) if panels else {}
+        panel = self.feature_panel("Pattern Feature")
+        d1 = self.set_direction(1, AT_COUNT, AT_PITCH) if panel else {}
+        if panel:
+            panel._poll(force=True)
         self.mb2_click()
         App.ActiveDocument.recompute()
         good, detail = geomcheck.compare(self.body().Shape, self._at["pattern"])
@@ -2293,8 +2283,11 @@ class MstImpellerSolidTutorials:
 
     def au_pattern_dialog(self):
         self.wait_dialog("au_pattern_dialog")
-        axis = self.choose("x axis", "axis") or self.choose("x axis", "direction")
-        count = self.set_spin("occurrences", AU_COUNT)
+        panel = self.feature_panel("Pattern Feature")
+        axis = self.pick_origin(panel, "axis", "X_Axis") if panel else None
+        count = self.set_spin("nxPatternCount", AU_COUNT)
+        if panel:
+            panel._poll(force=True)
         pat = self.newest("PartDesign::PolarPattern")
         if pat is None or pat.Occurrences != AU_COUNT:
             if pat is not None:
