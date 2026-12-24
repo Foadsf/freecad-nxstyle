@@ -1439,7 +1439,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def d_mirror_dialog(self):
         self.wait_dialog("d_mirror_dialog")
-        plane = self.set_combo("plane", "yz")
+        panel = self.feature_panel("Mirror Feature")
+        plane = self.pick_origin(panel, "plane", "YZ_Plane") if panel else None
+        if panel:
+            panel._poll(force=True)
         self.info["D mirror dialog widgets"] = self.task_widgets()
         self.mb2_click()
         self.check_volume("Plane = the back face (on the YZ plane), OK; Unite",
@@ -1492,7 +1495,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         b, where = self.click_ribbon("Circular Pattern")
         self.step("Pattern Feature, Layout = Circular", f"leader selected + ribbon '{where} > Circular Pattern'",
                   DIFFERS if b is not None and Gui.Control.activeDialog() else FAIL,
-                  "NX has one Pattern Feature with a Layout list; FreeCAD has separate linear and circular buttons")
+                  "Circular Pattern opens the Pattern Feature dialog with Layout = Circular")
         self.wait = 1500
 
     def pattern_state(self):
@@ -1504,8 +1507,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def d_pattern_dialog(self):
         self.wait_dialog("d_pattern_dialog")
-        axis = self.choose("x axis", "axis") or self.choose("x axis", "direction")
-        count = self.set_spin("occurrences", 5)
+        panel = self.feature_panel("Pattern Feature")
+        axis = self.pick_origin(panel, "axis", "X_Axis") if panel else None
+        count = self.set_spin("nxPatternCount", 5)
+        if panel:
+            panel._poll(force=True)
         state = self.pattern_state()
         self.progress(f"d_pattern_dialog: axis '{axis}', count '{count}' -> {state}")
         self.info["D pattern dialog widgets"] = self.task_widgets()
@@ -2798,75 +2804,55 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         b, where = self.click_ribbon("Pattern Feature")
         self.step("Pattern Feature, Layout = Linear, select the cut, MB2", f"leader selected + ribbon '{where} > "
                   "Pattern Feature'", DIFFERS if b is not None and Gui.Control.activeDialog() else FAIL,
-                  "FreeCAD's Linear Pattern is the Linear layout of NX's Pattern Feature")
+                  "the cut is selected first; NX starts the command, then selects")
         self.wait = 1500
 
-    def pattern_dirs(self):
-        """The direction panels of FreeCAD 1.1's pattern dialog, Direction 1 first."""
-        return [w for w in self.tasks_dock().findChildren(QtWidgets.QWidget)
-                if w.objectName() == "PartGui__PatternParametersWidget"]
+    def feature_panel(self, name):
+        """The open NX-Style feature dialog of that name, waited for as a user waits for it."""
+        from . import feature_ui
 
-    def in_panel(self, panel, cls, name_part):
-        ws = [w for w in panel.findChildren(cls) if name_part.lower() in w.objectName().lower()]
-        return ws[0] if ws else None
+        def panel():
+            p = feature_ui._current["panel"]
+            return p if p is not None and p.NAME == name else None
+        self.wait_for(f"the {name} dialog", lambda: panel() is not None, 10000)
+        return panel()
 
-    def set_direction(self, panel, axis, count, pitch):
-        """Direction n of a rectangular pattern: axis, count and a (signed) NX pitch distance."""
-        got = {}
-        c = self.in_panel(panel, QtWidgets.QComboBox, "direction")
-        if c is not None:      # this panel's own list (both directions use the same widget names)
-            for i in range(c.count()):
-                if self._matches(axis, c.itemText(i)):
-                    c.setCurrentIndex(i)
-                    c.activated.emit(i)
-                    got["axis"] = c.itemText(i)
-                    break
-        m = self.in_panel(panel, QtWidgets.QComboBox, "mode")
-        if m is not None:
-            for i in range(m.count()):
-                if "spacing" in m.itemText(i).lower():
-                    m.setCurrentIndex(i)
-                    m.activated.emit(i)
-                    got["mode"] = m.itemText(i)
+    def pick_origin(self, panel, key, role):
+        """Make the panel's collector `key` the active one, then select that origin axis or plane of the Body."""
+        body = panel.body() or self.body()
+        origin = body.Origin
+        obj = next(f for f in origin.OriginFeatures if f.Role == role)
+        panel.activate(key)
+        Gui.Selection.addSelection(App.ActiveDocument.Name, body.Name, f"{origin.Name}.{obj.Name}.")
         QtWidgets.QApplication.processEvents()
-        occ = self.in_panel(panel, QtWidgets.QSpinBox, "occurrences")
-        if occ is not None:
-            occ.lineEdit().setText(str(int(count)))
-            occ.interpretText()
-            got["count typed"] = int(count)   # occ.value() is the UIntSpinBox's offset storage, not the count
-        sp = self.in_panel(panel, QtWidgets.QAbstractSpinBox, "spacing")
-        if sp is not None:
-            self.type_into(sp, abs(pitch) * IN)
-            got["spacing"] = abs(pitch)
+        return panel.picks[key][0].label if panel.picks[key] else None
+
+    def set_direction(self, n, count, pitch):
+        """Direction n (1 or 2) of a linear pattern: count and a (signed) NX pitch distance. Direction 1 is the
+        Body's X axis and Direction 2 its Y axis when none is picked."""
+        end = "" if n == 1 else "2"
+        got = {}
+        if n == 2:
+            got["ticked"] = self.checkbox("nxPatternSecond")
+        got["count"] = self.set_spin("nxPatternCount" + end, count)
+        got["mode"] = self.set_combo("nxSpacingMode" + end, "Pitch")
+        QtWidgets.QApplication.processEvents()
+        got["pitch"] = self.set_quantity("nxPatternPitch" + end, abs(pitch) * IN)
         if pitch < 0:
-            rev = self.in_panel(panel, QtWidgets.QToolButton, "reverse") or self.in_panel(
-                panel, QtWidgets.QAbstractButton, "reverse")
-            if rev is not None:
-                rev.click()
-                got["reversed"] = True
+            got["reversed"] = self.checkbox("nxPatternReversed" + end)
         return got
 
     def f_pattern_dialog(self):
         self.wait_dialog("f_pattern_dialog")
-        # in a long session FreeCAD can take a few seconds to build the pattern and its direction panels
-        self.wait_for("f_pattern_dialog: direction panels", lambda: bool(self.pattern_dirs())
-                      and self.newest("PartDesign::LinearPattern") is not None, 10000)
+        panel = self.feature_panel("Pattern Feature")
         self.info["F pattern dialog widgets"] = self.task_widgets()
-        panels = self.pattern_dirs()
-        d1 = self.set_direction(panels[0], "x axis", 5, -0.58) if panels else {}
-        enable = None
-        if len(panels) > 1:
-            for b in self.tasks_dock().findChildren(QtWidgets.QCheckBox):
-                if "enable" in b.objectName().lower() or "direction 2" in b.text().lower():
-                    if not b.isChecked():
-                        b.click()
-                    enable = b.objectName() or b.text()
-            QtWidgets.QApplication.processEvents()
-        d2 = self.set_direction(panels[1], "y axis", 10, -0.25) if len(panels) > 1 else {}
+        d1 = self.set_direction(1, 5, -0.58) if panel else {}
+        d2 = self.set_direction(2, 10, -0.25) if panel else {}
+        if panel:
+            panel._poll(force=True)                 # the preview follows on the panel's own timer
+        self.progress(f"f_pattern_dialog: d1 {d1}; d2 {d2}; error {getattr(panel, 'error', None)}")
         pat = self.newest("PartDesign::LinearPattern")
         counts = {p: getattr(pat, p) for p in pat.PropertiesList if p.startswith("Occurrences")} if pat else {}
-        self.progress(f"f_pattern_dialog: {len(panels)} direction panels; d1 {d1}; enable {enable}; d2 {d2}; "
-                      f"counts {counts}")
         if not pat or any(v > 100 for v in counts.values()):
             for p in counts:                  # never let a runaway count recompute
                 setattr(pat, p, 2)
@@ -2885,8 +2871,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         boxes = [self.vent_box(i, j) for i in range(5) for j in range(10)]
         cutter = boxes[0].fuse(boxes[1:])
         self.f_check("Direction 1: X, Count 5, Pitch -0.58; Use Direction 2: Y, Count 10, Pitch -0.25; OK",
-                     f"X axis {d1}; '{enable}'; Y axis {d2}; MB2 = OK", self._f_before_vents.cut(cutter),
-                     f"; feature counts {counts}; NX's negative pitch is FreeCAD's spacing with Reverse")
+                     f"Direction 1 (X axis) {d1}; Direction 2 (Y axis) {d2}; MB2 = OK", self._f_before_vents.cut(cutter),
+                     f"; feature counts {counts}; NX's negative pitch is the pitch with Reverse Direction")
         self.wait = 800
 
     def f_swept(self):
@@ -4899,8 +4885,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def k_pattern_dialog(self):
         self.wait_dialog("k_pattern_dialog")
-        panels = self.pattern_dirs()
-        got = self.set_direction(panels[0], "x axis", 5, 11.0) if panels else {}     # configuration A's pitch
+        panel = self.feature_panel("Pattern Feature")
+        got = self.set_direction(1, 5, 11.0) if panel else {}     # configuration A's pitch
+        if panel:
+            panel._poll(force=True)
         pat = self.newest("PartDesign::LinearPattern")
         counts = {p: getattr(pat, p) for p in pat.PropertiesList if p.startswith("Occurrences")} if pat else {}
         if not pat or any(v > 100 for v in counts.values()):
