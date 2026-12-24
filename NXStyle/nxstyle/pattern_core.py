@@ -7,10 +7,11 @@ Mirror were the divergence). This module holds both parameter sets, their valida
 mapping onto the host features that do the work, so it is testable headless against stand-ins:
 
 - Linear   -> PartDesign::LinearPattern (Originals, Direction, Reversed, Length/Offset,
-  Occurrences, Mode)
+  Occurrences, Mode; with Use Direction 2 also Direction2, Reversed2, Length2, Occurrences2, Mode2)
 - Circular -> PartDesign::PolarPattern (Originals, Axis, Reversed, Angle/Offset,
   Occurrences, Mode)
 - Mirror Feature -> PartDesign::Mirrored (Originals, MirrorPlane), inside the Body timeline
+- Body in place  -> PartDesign::Mirrored with TransformMode 'Whole shape': the body and its mirror are one solid
 - Mirror Body    -> Part::Mirroring (Source, Normal, Base), a sheet/solid mirror outside the
   Body timeline; that limitation is named in the dialog, not hidden.
 
@@ -51,8 +52,10 @@ ANGLE_MODES = [
 MIRROR_MODES = [
     ("feature", "Feature"),
     ("body", "Body"),
+    ("united", "Body in Place (united)"),
 ]
-MIRROR_FEATURE_TYPES = {"feature": "PartDesign::Mirrored", "body": "Part::Mirroring"}
+MIRROR_FEATURE_TYPES = {"feature": "PartDesign::Mirrored", "body": "Part::Mirroring",
+                        "united": "PartDesign::Mirrored"}
 
 NOT_OFFERED = [
     ("Polygon / General / Curve layouts",
@@ -63,8 +66,6 @@ NOT_OFFERED = [
      "Pattern Feature patterns features in one Body; use Mirror Body for a whole body"),
     ("clocking / orientation control",
      "instances keep the original's orientation; PartDesign offers no clocking angle"),
-    ("two-direction (rectangular) layout",
-     "one LinearPattern is one direction; pattern the pattern for a grid"),
 ]
 
 MIRROR_NOT_OFFERED = [
@@ -72,7 +73,7 @@ MIRROR_NOT_OFFERED = [
      "Mirror takes whole features, or a whole body; a face set has no host equivalent"),
     ("associative mirror body in the Body timeline",
      "Mirror Body is a Part::Mirroring outside the Body timeline: it does not fuse with, "
-     "or become the tip of, the source Body"),
+     "or become the tip of, the source Body; Body in Place does, as one feature of that Body"),
     ("multiple mirror planes in one feature",
      "one plane per Mirror; mirror the mirror for a second plane"),
 ]
@@ -87,6 +88,12 @@ PATTERN_DEFAULTS = {
     "angle": 360.0,               # total angle covered
     "angle_pitch": 90.0,          # instance-to-instance angle
     "reversed": False,
+    "second": False,              # linear: Use Direction 2 (a rectangular grid)
+    "count2": 2,
+    "spacing_mode2": "overall",
+    "length2": 50.0,
+    "pitch2": 25.0,
+    "reversed2": False,
     "preview": True,
 }
 
@@ -116,11 +123,11 @@ def mirror_merged(params=None, remembered=None):
     return fc.merged(MIRROR_DEFAULTS, params, remembered)
 
 
-def _count(problems, params):
-    v = params.get("count")
+def _count(problems, params, key="count", name="Count"):
+    v = params.get(key)
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) \
             or int(v) != v or v < 2:
-        problems.append("Count must be a whole number of at least 2 (the original included)")
+        problems.append(f"{name} must be a whole number of at least 2 (the original included)")
         return None
     return int(v)
 
@@ -139,6 +146,14 @@ def validate(params):
             fc.positive(problems, p, "length", "Overall Length")
         else:
             fc.positive(problems, p, "pitch", "Pitch")
+        if p["second"]:
+            _count(problems, p, "count2", "Direction 2 Count")
+            if p["spacing_mode2"] not in dict(SPACING_MODES):
+                problems.append(f"unknown spacing mode {p['spacing_mode2']!r}")
+            elif p["spacing_mode2"] == "overall":
+                fc.positive(problems, p, "length2", "Direction 2 Overall Length")
+            else:
+                fc.positive(problems, p, "pitch2", "Direction 2 Pitch")
     elif p["layout"] == "circular":
         if p["angle_mode"] not in dict(ANGLE_MODES):
             problems.append(f"unknown angle mode {p['angle_mode']!r}")
@@ -211,12 +226,29 @@ def _spacing_pairs(feature, mode_key, candidates, overall_prop, overall_value, p
     return [("Mode", value), (overall_prop, overall_value)]
 
 
-def apply_pattern(feature, params, originals=None, direction_link=None):
+def _second_direction(feature, p, link):
+    """[(property, value)] for Direction 2, or for its absence. Always written as an overall length: FreeCAD 1.1.4
+    builds 3 x 3 instead of 3 x 4 when Mode2 is 'Spacing' (measured); pitch x (count - 1) is the same grid."""
+    if not p["second"]:
+        if "Occurrences2" not in (getattr(feature, "PropertiesList", []) or []):
+            return []                                   # a host with one direction has nothing to switch off
+        return [("Direction2", None), ("Occurrences2", 1)]
+    count = int(p["count2"])
+    overall = float(p["length2"]) if p["spacing_mode2"] == "overall" else float(p["pitch2"]) * (count - 1)
+    pairs = [("Direction2", link)] if link is not None else []
+    pairs += [("Reversed2", bool(p["reversed2"])), ("Occurrences2", count)]
+    allowed = fc.enumerations(feature, "Mode2")
+    mode = next((c for c in _LINEAR_MODE["overall"] if c in allowed), None) if allowed else None
+    return pairs + ([("Mode2", mode)] if mode else []) + [("Length2", overall)]
+
+
+def apply_pattern(feature, params, originals=None, direction_link=None, direction2_link=None):
     """Write Pattern params onto a LinearPattern/PolarPattern-like feature.
 
     originals: the feature objects to repeat (Originals). direction_link: the
     (object, [sub-names]) link for Direction (linear) or Axis (circular), or None to leave
-    the feature's current reference alone. Returns [(property, reason)] unhonoured.
+    the feature's current reference alone; direction2_link is the same for Direction 2, used only
+    with params["second"]. Returns [(property, reason)] unhonoured.
     """
     p = merged(params)
     count = int(p["count"])
@@ -237,6 +269,7 @@ def apply_pattern(feature, params, originals=None, direction_link=None):
             else float(p["pitch"]) * (count - 1)
         pairs += _spacing_pairs(feature, p["spacing_mode"], _LINEAR_MODE,
                                 "Length", overall, float(p["pitch"]))
+        pairs += _second_direction(feature, p, direction2_link)
     else:
         overall = float(p["angle"]) if p["angle_mode"] == "total" \
             else float(p["angle_pitch"]) * (count - 1)
@@ -260,6 +293,15 @@ def params_from_feature(feature):
         p["spacing_mode"] = "pitch" if mode in _LINEAR_MODE["pitch"] else "overall"
         if p["spacing_mode"] == "overall" and p["count"] > 1:
             p["pitch"] = p["length"] / (p["count"] - 1)
+        count2 = fc.num(getattr(feature, "Occurrences2", None))
+        if count2 is not None and count2 >= 2 and getattr(feature, "Direction2", None):
+            p["second"], p["count2"] = True, int(count2)
+            p["reversed2"] = bool(getattr(feature, "Reversed2", False))
+            fc.read_nums(feature, (("length2", "Length2"), ("pitch2", "Offset2")), p)
+            if getattr(feature, "Mode2", None) in _LINEAR_MODE["pitch"]:
+                p["spacing_mode2"] = "pitch"
+            else:
+                p["pitch2"] = p["length2"] / (p["count2"] - 1)
     else:
         fc.read_nums(feature, (("angle", "Angle"), ("angle_pitch", "Offset")), p)
         p["angle_mode"] = "pitch" if mode in _POLAR_MODE["pitch"] else "total"
@@ -287,8 +329,11 @@ def apply_mirror(feature, params, originals=None, plane_link=None, source=None,
         pairs.append(("Normal", normal if normal is not None else _vec3(p["normal"])))
         pairs.append(("Base", base if base is not None else _vec3(p["base"])))
     else:
+        whole = p["mode"] == "united"
         if originals is not None:
-            pairs.append(("Originals", list(originals)))
+            pairs.append(("Originals", [] if whole else list(originals)))
+        if whole or "TransformMode" in (getattr(feature, "PropertiesList", []) or []):
+            pairs.append(("TransformMode", "Whole shape" if whole else "Features"))
         if plane_link is not None:
             pairs.append(("MirrorPlane", plane_link))
     return fc.apply_props(feature, pairs)
@@ -306,7 +351,7 @@ def params_from_mirror_feature(feature):
         if base is not None:
             p["base"] = base
     else:
-        p["mode"] = "feature"
+        p["mode"] = "united" if getattr(feature, "TransformMode", "") == "Whole shape" else "feature"
     return p
 
 

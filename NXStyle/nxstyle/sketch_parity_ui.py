@@ -924,48 +924,84 @@ def _project_selection(sk):
     return out
 
 
+def _start_project_tool(sk, defining):
+    """Start the host's pick tool for edges outside the sketch: while a sketch is edited, FreeCAD takes a click on the
+    model only with that tool running. The guard converts what it projects. False without such a tool."""
+    from .ribbon import known_commands, resolve, trigger
+    name = resolve(["Sketcher_CompExternal", "Sketcher_External"], known_commands())
+    if not name:
+        return False
+    guard.arm_project(sk, defining)
+    trigger(name)
+    return True
+
+
+def _stop_project_tool():
+    from .ribbon import known_commands, trigger
+    guard._end_project()
+    if "Sketcher_StopOperation" in known_commands():
+        trigger("Sketcher_StopOperation")
+
+
 def open_project_curve():
+    """Project Curve. Edges selected before are projected on OK. With none selected the pick tool runs while the
+    dialog is open: a picked edge is projected at once, OK (MB2) keeps the picks with the chosen options, Cancel
+    takes them away again."""
     from . import sketch_parity_host as host
     sk = _edited_sketch()
     if sk is None:
         _status("Project Curve: open a sketch first")
         return None
-    widget = ProjectCurveWidget([label for _o, _s, label in _project_selection(sk)])
+    _close_dialog()                         # an open Project Curve ends its own picks first
+    first, before = host.external_count(sk), host.external_links(sk)
+    picking = not _project_selection(sk)
+
+    def picked():
+        """Labels of the edges chosen so far."""
+        if not picking:
+            return [label for _o, _s, label in _project_selection(sk)]
+        out = []
+        for obj_name, sub in host.external_links(sk):
+            if (obj_name, sub) not in before:
+                obj = sk.Document.getObject(obj_name)
+                out.append(f"{sub} of {obj.Label if obj is not None else obj_name}")
+        return out
+    widget = ProjectCurveWidget(picked())
     timer = QtCore.QTimer(widget)
     timer.setInterval(300)
-    timer.timeout.connect(
-        lambda: widget.set_selected([label for _o, _s, label in _project_selection(sk)]))
+    timer.timeout.connect(lambda: widget.set_selected(picked()))
     timer.start()
 
     def on_ok():
         values = widget.values()
-        picks = _project_selection(sk)
-        if not picks:
-            # No preselection: hand over to the host pick tool, guard converts
-            # what it projects to the chosen reference/defining mode.
-            from .ribbon import known_commands, resolve, trigger
-            name = resolve(["Sketcher_CompExternal", "Sketcher_External"],
-                           known_commands())
-            if name:
-                guard.arm_project(sk, values["defining"])
-                trigger(name)
-                _status("Project Curve: pick the edges; they arrive as "
-                        + ("defining" if values["defining"] else "reference")
-                        + " geometry")
-                return True
-            raise ValueError("select the edges to project first")
-        made = host.project_curves(sk, [(obj_name, sub) for obj_name, sub, _label in picks],
-                                   values["defining"], values["intersection"], values["region_copy"])
+        options = values["defining"], values["intersection"], values["region_copy"]
+        if picking:
+            _stop_project_tool()
+            if host.external_count(sk) <= first:
+                _start_project_tool(sk, values["defining"])
+                raise ValueError("pick the edges to project in the graphics window first")
+            made = host.finish_picked(sk, first, *options)
+        else:
+            picks = _project_selection(sk)
+            if not picks:
+                raise ValueError("select the edges to project first")
+            made = host.project_curves(sk, [(obj_name, sub) for obj_name, sub, _label in picks], *options)
         HISTORY.append({"project_curve": made, "defining": values["defining"]})
         _status(f"Project Curve: {len(made)} curve(s) projected as "
                 + ("defining" if values["defining"] else "reference") + " geometry")
         refresh_relations()
         return True
 
-    dialog = _show(FloatingDialog("Project Curve", widget, on_ok))
-    dialog.finished.connect(timer.stop)
-    return dialog
+    def on_cancel():
+        if picking:
+            _stop_project_tool()
+            host.cancel_picked(sk, first)
 
+    dialog = _show(FloatingDialog("Project Curve", widget, on_ok, on_cancel))
+    dialog.finished.connect(timer.stop)
+    if picking and not _start_project_tool(sk, widget.values()["defining"]):
+        _status("Project Curve: select the edges before the command; this FreeCAD has no pick tool for them")
+    return dialog
 
 # ------------------------------------------------------------------ guards
 class SketchParityGuard(QtCore.QObject):
@@ -1230,6 +1266,8 @@ class SketchParityGuard(QtCore.QObject):
 
     def _clicked_in_graphics(self, button):
         self._end_project()                             # MB2 or MB3 ends the pick tool
+        if button == Qt.MiddleButton:
+            self.rapid_sketch = None                    # NX: MB2 ends Rapid Dimension; a later click only selects
         dialog = _open.get("dialog")
         if button == Qt.MiddleButton and dialog is not None and dialog.isVisible():
             # after the view has seen the release, so it ends no tool OK starts

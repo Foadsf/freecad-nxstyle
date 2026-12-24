@@ -505,6 +505,42 @@ def project_curves(sk, picks, defining=False, intersection=False, region_copy=Fa
     return _in_one_step(sk, "Project Curve", make)
 
 
+def finish_picked(sk, first, defining=False, intersection=False, region_copy=False):
+    """What the host's pick tool projected from external index `first` on, given the dialog's options, as one step:
+    the type is set in place; an intersection or a region copy needs the curve made anew. Returns the GeoIds."""
+    def make():
+        last = external_count(sk)
+        if not (intersection or region_copy):
+            now = external_defining_map(sk)
+            for i in range(first, last):
+                if now[i] != bool(defining):
+                    sk.toggleConstruction(-3 - i)
+            return [-3 - i for i in range(first, last)]
+        links = drop_external(sk, first)
+        made = []
+        for obj_name, sub in links:
+            made.append(_project(sk, obj_name, sub, defining, intersection))
+            if region_copy:
+                _region_copy(sk, made[-1])
+        return made
+    return _in_one_step(sk, "Project Curve", make)
+
+
+def drop_external(sk, first):
+    """Take the projected curves from external index `first` on out again; returns their links."""
+    before = external_links(sk)
+    for i in range(external_count(sk) - 1, first - 1, -1):
+        sk.delExternal(i)
+    left = external_links(sk)
+    return [link for link in before if link not in left]
+
+
+def cancel_picked(sk, first):
+    """Cancel in Project Curve: the curves its pick tool added are gone, as one step."""
+    if external_count(sk) > first:
+        _in_one_step(sk, "Cancel Project Curve", lambda: drop_external(sk, first))
+
+
 def external_defining_map(sk):
     """{external index: defining?}, from the host's flag on each external curve."""
     return {i: bool(Sketcher.ExternalGeometryFacade(sk.ExternalGeo[i + 2]).testFlag("Defining"))
