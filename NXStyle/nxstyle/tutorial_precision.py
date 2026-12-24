@@ -212,13 +212,15 @@ class PrecisionTutorials:
 
     def s_new(self):
         self.tutorial = "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)"
+        self.shell.switch_application("modeling")     # after R the Katydid canvas is up, and a new part gets no Body
         self._docs_before = set(App.listDocuments())
         self.key("Ctrl+N")
         self.wait = 1200
 
     def s_revolve(self):
-        self.step("File > New (Ctrl+N), Model template", "Ctrl+N",
-                  SAME if set(App.listDocuments()) - self._docs_before and self.body() else FAIL, "")
+        new = set(App.listDocuments()) - self._docs_before
+        self.step("File > New (Ctrl+N), Model template", "Ctrl+N", SAME if new and self.body() else FAIL,
+                  f"new document {sorted(new)}, with a Body: {self.body() is not None}")
         Gui.Selection.clearSelection()
         b, where = self.click_ribbon("Revolve")
         self.step("Revolve, nothing selected", f"ribbon '{where} > Revolve'", SAME if b is not None else MISSING, "")
