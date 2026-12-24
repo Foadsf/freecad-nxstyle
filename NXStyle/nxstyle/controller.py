@@ -1399,7 +1399,8 @@ class Controller:
         self._remove_box()
         self._abort()
         self._close_panel()
-        self._finish()
+        if self.session is s:            # closing the panel may run the event loop, and _poll finish it there (26.3)
+            self._finish()
 
     def _abort(self):
         """Abort before resetEdit(): leaving edit mode commits the transaction that was open when editing

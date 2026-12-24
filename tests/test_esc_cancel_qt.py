@@ -71,6 +71,19 @@ class EscCancelQt(unittest.TestCase):
         self.assertEqual(cancels, [])
         self.assertIn((QtCore.QEvent.KeyRelease, QtCore.Qt.Key_Escape), view.seen)
 
+    def test_cancel_finishes_once_when_the_poll_finished_it_while_the_panel_closed(self):
+        ctl, ends = self.controller.Controller(), []
+
+        def finish():
+            ends.append(ctl.session.stage)                   # AttributeError on a session that has ended
+            ctl.session = None
+        for polled in (False, True):
+            ctl.session = types.SimpleNamespace(stage="parameterize", swapping=False)
+            with patch.multiple(ctl, _remove_box=lambda: None, _abort=lambda: None, _finish=finish,
+                                _close_panel=finish if polled else lambda: None):
+                ctl.cancel()
+        self.assertEqual(ends, ["parameterize"] * 2)
+
     def test_recompute_of_a_cancel_never_sees_esc(self):
         bar, calls = recorder(), []
 
