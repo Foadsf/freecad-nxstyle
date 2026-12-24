@@ -170,6 +170,16 @@ class SelectThrough(unittest.TestCase):
         self.assertIsNone(sc.select_through(self.rows([False, False])))
         self.assertIsNone(sc.select_through([]))
 
+    def test_a_face_whose_feature_or_body_is_selected(self):
+        """FreeCAD answers that click with the body around the feature: a mirror refused its own face as plane."""
+        face = {"doc": "D", "top": "Body", "sub": "Pad.;Face1;:H12,F.Face1"}
+        for selected, owned in (([("D", "Body", "Pad.")], True), ([("D", "Body", "")], True),
+                                ([("D", "Body", "Pad.Face1")], False), ([("D", "Body", "Pad.Face2")], False),
+                                ([("D", "Body", "Pad."), ("D", "Body", "Pad.Face1")], False),
+                                ([("D", "Body", "Pocket.")], False), ([("D", "Other", "Pad.")], False), ([], False)):
+            with self.subTest(selected=selected):
+                self.assertEqual(sc.owner_selected(face, selected), owned)
+
     def test_dedupe_keeps_the_nearest(self):
         hits = [{"doc": "D", "top": "Asm", "sub": "UnitB.Box.Face6", "z": 40},
                 {"doc": "D", "top": "Asm", "sub": "UnitB.Box.Face6", "z": 39},
