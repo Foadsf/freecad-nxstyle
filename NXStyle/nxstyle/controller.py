@@ -1187,6 +1187,7 @@ class _CancelFilter(QtCore.QObject):
 
     EVENTS = (QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonDblClick, QtCore.QEvent.MouseButtonRelease,
               QtCore.QEvent.KeyRelease, QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress)
+    ESC = (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease)
 
     def eventFilter(self, obj, ev):
         t = ev.type()
@@ -1206,15 +1207,41 @@ class _CancelFilter(QtCore.QObject):
         # elsewhere (the Command Finder, a quantity field outside the panel) is that
         # field's. A shortcut on Esc would take the key before the panel sees it
         # (measured: the edit was committed), so the shortcut override is claimed as well.
-        if t in (QtCore.QEvent.ShortcutOverride, QtCore.QEvent.KeyPress) and ev.key() == Qt.Key_Escape \
+        # So is the release: while a feature is edited, FreeCAD's view answers it with an Esc
+        # press of its own to the Tasks panel and a resetEdit() (ViewProvider::eventCallback).
+        if t in self.ESC and ev.key() == Qt.Key_Escape \
                 and not self._in_popup(obj) and QtWidgets.QApplication.activeModalWidget() is None \
                 and esc_cancels(obj, roots=(s.box, s.anchor)):
             if t == QtCore.QEvent.ShortcutOverride:
                 ev.accept()
-            else:
+            elif t == QtCore.QEvent.KeyPress:
                 QtCore.QTimer.singleShot(0, self.ctl.cancel)
             return True
         return False
+
+
+class _EscHeldOff(QtCore.QObject):
+    """with _EscHeldOff(): a recompute that Esc does not stop.
+
+    FreeCAD lets the event loop run between the steps of a slow recompute, and an Esc press arriving there (the key
+    held down, or pressed again) makes it ask "Abort the operation?". After a cancelled command that question is about
+    putting the model back. FreeCAD's progress is started here, around the recompute's own: that one then neither
+    runs the event loop nor asks at its steps. Some of FreeCAD's geometry code still does both (checkAbort), so Esc is
+    dropped too: this filter goes in after the progress bar's, and the last one installed sees a key first."""
+
+    def __enter__(self):
+        self.progress = App.Base.ProgressIndicator()
+        self.progress.start("Cancelling...", 0)
+        QtWidgets.QApplication.instance().installEventFilter(self)
+        return self
+
+    def __exit__(self, *_exc):
+        QtWidgets.QApplication.instance().removeEventFilter(self)
+        self.progress.stop()
+        return False
+
+    def eventFilter(self, _obj, ev):
+        return ev.type() in _CancelFilter.ESC and ev.key() == Qt.Key_Escape
 
 
 class _Observer:
@@ -2021,7 +2048,8 @@ class Controller:
         self._remove_box()
         self._abort()
         self._close_panel()
-        self._finish()
+        if self.session is s:            # closing the panel may run the event loop, and _poll finish it there (26.3)
+            self._finish()
 
     def _abort(self):
         """Abort before resetEdit(): leaving edit mode commits the transaction that was open when editing
@@ -2030,7 +2058,8 @@ class Controller:
         try:
             if App.getActiveTransaction() is not None and not self._close_own_transaction(s, True):
                 s.error = "another transaction is active; this command's preview was left to it"
-            s.doc.recompute()
+            with _EscHeldOff():
+                s.doc.recompute()
         except Exception as e:
             s.error = f"abort failed: {e}"
 
