@@ -314,7 +314,7 @@ class GateManager:
     def note_rejection(self, pick, reason):
         now = time.monotonic()
         last = self.rejections[-1] if self.rejections else None
-        if last is not None and last[3] == pick.key and now - last[0] < 2.0:
+        if last is not None and (last[2], last[3]) == (reason, pick.key) and now - last[0] < 2.0:
             return          # the gate is asked again while the cursor rests on the same thing
         self.rejections.append((now, pick.label, reason, pick.key))
         del self.rejections[:-50]
@@ -330,6 +330,10 @@ class GateManager:
             _, label, reason, _ = self.rejections[-1]
             return f"Cannot select {label}: {reason}"
         return ""
+
+    def forget_rejection(self):
+        """The latest refusal was answered with another pick: no message, and the same click counts again."""
+        del self.rejections[-1:]
 
     # -------------------------------------------------------------- the gate
     def install(self):
