@@ -340,10 +340,10 @@ class Smoke:
         self.check("menu bar hidden", not Gui.getMainWindow().menuBar().isVisible())
         missing = shortcuts.report(sh.shortcut_rows)
         # exact counts, not "some rows": deleting a binding from shortcuts.TABLE must fail here
-        # (65 NXtips bindings + the 10 keyboard-access keys = 75 rows; README's "all 65")
+        # (65 NXtips bindings, README's "all 65", + Play Journal's Alt+F8 + the 10 keyboard-access keys = 76 rows)
         nxtips = [r for r in sh.shortcut_rows if r["context"] != "global"]
         self.check("every NXtips shortcut has a FreeCAD target",
-                   len(sh.shortcut_rows) == 75 and len(nxtips) == 65 and not missing,
+                   len(sh.shortcut_rows) == 76 and len(nxtips) == 66 and not missing,
                    f"{len(sh.shortcut_rows)} rows ({len(nxtips)} NXtips); missing: {[r['nx'] for r in missing]}")
         self.info["shortcut_rows"] = sh.shortcut_rows
         from .ribbon import command_actions
@@ -2533,7 +2533,7 @@ class Smoke:
         tested, bad = self.press_keys("doc")
         self.check(f"real key presses reach their commands through Qt's shortcut dispatch ({tested} keys; "
                    "dispatch only: the probe stops the command from running)",
-                   tested == 52 and not bad, bad)   # 51 doc-context bindings + FreeCAD's Space
+                   tested == 53 and not bad, bad)   # 52 doc-context bindings + FreeCAD's Space
         self.s_keys_in_text_field()
         # independent of Qt's dispatch: no other action holds an NX key or a chord starting with it
         inst = shortcuts.instance()
