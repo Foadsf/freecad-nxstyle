@@ -977,6 +977,9 @@ def main():
     print(f"{len(failures)} failed", flush=True)
 
 
-main()
+try:
+    main()
+except Exception:
+    check(False, "the script ran", traceback.format_exc())
 sys.stdout.flush()
 os._exit(1 if failures else 0)
