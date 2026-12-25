@@ -689,15 +689,15 @@ class SketchFirstFeature:
 
 # --------------------------------------------------------------------------
 # Hole (issue #78): FreeCAD's Hole derives its axes from the sketch's
-# non-construction circles/arcs (BaseProfileType bits: point 1, circle 2,
-# arc 4; the stock default takes circles and arcs, see
-# parametric_fc._hole_positions). A point/line/profile sketch therefore ends
+# non-construction points, circles or arcs (BaseProfileType bits: point 1,
+# circle 2, arc 4; FreeCAD 1.1+ and 26.3 default to 7 = points, circles and
+# arcs, see parametric_fc._hole_positions). A line/profile sketch therefore ends
 # in FreeCAD's "Finding axis failed", and on FreeCAD 26.3 the attachment-first
 # New Sketch can lose the picked face, leaving the sketch unattached or in the
 # wrong Body. Validate and guide instead of handing that sketch over, and
 # mirror Extrude/Revolve (controller._ensure_work_body): the picked face's
 # Body is made active before the sketch is started.
-HOLE_CENTRES = ("Part::GeomCircle", "Part::GeomArcOfCircle")
+HOLE_CENTRES = ("Part::GeomPoint", "Part::GeomCircle", "Part::GeomArcOfCircle")
 
 
 def _body_of(obj):
@@ -758,9 +758,8 @@ def hole_problem(sketch, support=None):
         if not construction and geo.TypeId in HOLE_CENTRES:
             centres += 1
     if not centres:
-        return ("Hole needs a circle or arc at each hole centre: draw circles (their centres "
-                "are the hole positions; points and profile lines give Hole no axis), "
-                "then Finish Sketch again")
+        return ("Hole needs a point, circle or arc at each hole centre: place points or circles "
+                "(profile lines give Hole no axis), then Finish Sketch again")
     if support is not None:
         refs = _support_refs(sketch)
         mode = getattr(sketch, "MapMode", None)
