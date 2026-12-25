@@ -248,10 +248,13 @@ class HoleTests(Harness):
 
     def test_point_only_sketch_reaches_hole(self):
         cmd = self.mods["commands"]
+        hole_ui = importlib.import_module(PKG + ".hole_ui")
         cmd.pending_feature["command"] = "PartDesign_Hole"
         sk = self.sketch(["Part::GeomPoint"])
-        self.assertTrue(cmd.continue_pending_feature(sk))
-        self.assertIn(("runCommand", "PartDesign_Hole"), self.runs)
+        with mock.patch.object(hole_ui, "start", return_value=object()) as start:
+            self.assertTrue(cmd.continue_pending_feature(sk))
+        start.assert_called_once_with(sketch=sk)
+        self.assertNotIn(("runCommand", "PartDesign_Hole"), self.runs)
 
     def test_line_sketch_does_not_reach_hole(self):
         cmd = self.mods["commands"]
