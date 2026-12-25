@@ -107,3 +107,45 @@ jobs:
           python -m py_compile launch_nx.py
           python launch_nx.py --help
           python launch_nx.py --list
+  freecad-host:
+    # the only job that runs a real FreeCAD: the release bundles' pinned AppImage (docs/VERIFICATION.md)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            fuse: libfuse2
+          - os: ubuntu-24.04
+            fuse: libfuse2t64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      NXSTYLE_REQUIRE_VENDOR: "1"
+      NXSTYLE_REQUIRE_JMODELICA: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Libraries for Qt and for unpacking the AppImage
+        run: sudo apt-get update && sudo apt-get install -y libegl1 ${{ matrix.fuse }}
+      - run: python -m pip install PySide6==6.8.0.2 ruff==0.17.7 "numpy<2" scipy
+      - name: Keep the downloaded JModelica
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/jmodelica-2.15.0-rc1
+          key: jmodelica-2.15.0-rc1-${{ runner.os }}-freecad-host
+      - name: Install JModelica
+        run: python NXStyle/nxstyle/jmodelica.py status | grep "installed by" || python launch_nx.py --install-jmodelica
+        shell: bash
+      - name: Fetch and unpack the pinned FreeCAD
+        run: |
+          python packaging/bundle.py fetch linux-x86_64 "$RUNNER_TEMP/freecad"
+          cd "$RUNNER_TEMP/freecad"
+          chmod +x ./*.AppImage
+          ./*.AppImage --appimage-extract >/dev/null
+          echo "NXSTYLE_FREECADCMD=$RUNNER_TEMP/freecad/squashfs-root/AppRun freecadcmd" >> "$GITHUB_ENV"
+      - name: Verify with a real FreeCAD
+        run: python tools/verify.py --require-freecad --require-qt --require-lint --timeout 1800
