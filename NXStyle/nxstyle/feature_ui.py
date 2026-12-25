@@ -11,8 +11,11 @@ dialog rows, and the mapping onto its feature (its *_core module).
 
 Collectors are NX's: the active collector (highlighted) takes the next pick, a pick the
 command cannot use is refused with the reason in the dialog, edge collectors take the Curve
-Rule (Single/Tangent/Connected, Tangent by default for Edge Blend as in NX). Commands open
-command-then-select, as NX does; a usable preselection is taken into the collectors.
+Rule (Single/Tangent/Connected, Tangent by default for Edge Blend as in NX) and face
+collectors the Face Rule (Single/Tangent/Boss/Pocket/Blend Faces; Rib Faces named not
+offered). Rules are remembered per command and mirrored on the Top Border Bar, and the
+cue line names the active collector step. Commands open command-then-select, as NX does;
+a usable preselection is taken into the collectors.
 
 Original layout and wording only; no Siemens assets, icons or text are copied.
 """
@@ -120,13 +123,19 @@ def selection_picks():
 
 
 class CollectorSpec:
-    """One NX collector: what it takes, how many, and whether picks share one body."""
+    """One NX collector: what it takes, how many, and whether picks share one body.
+
+    rule: the Selection Intent dropdown it carries -- "edge" (Curve Rule), "face"
+    (Face Rule), True for the edge rule older specs asked for, or False for none
+    (a single plane/direction pick, where expanding would break the count)."""
 
     def __init__(self, key, label, kinds, minimum=1, maximum=None, rule=False,
                  default_rule="single", one_owner=True, hint=""):
         self.key, self.label, self.kinds = key, label, tuple(kinds)
         self.minimum, self.maximum = minimum, maximum
-        self.rule, self.default_rule = rule, default_rule
+        self.rule_kind = "edge" if rule is True else (rule or None)
+        self.rule = bool(self.rule_kind)
+        self.default_rule = default_rule
         self.one_owner, self.hint = one_owner, hint
 
 
@@ -172,6 +181,13 @@ class FeaturePanel:
         self.before = [(s.DocumentName, s.ObjectName, sub)
                        for s in Gui.Selection.getSelectionEx("", 0)
                        for sub in (s.SubElementNames or [""])]
+        self.intent_defaults = {}
+        for spec in self.specs.values():
+            if spec.rule_kind == "edge":
+                self.intent_defaults.setdefault("curve", spec.default_rule)
+            elif spec.rule_kind == "face":
+                self.intent_defaults.setdefault("face", spec.default_rule)
+        self.intent = sf.manager().remembered_intent(self.NAME, self.intent_defaults)
         self.unwanted = []      # preselected items no collector takes: deselected when the panel opens
         dlg = BlockDialog(self.name)
         self.dialog = dlg
@@ -242,14 +258,24 @@ class FeaturePanel:
     def collector_block(self, section, key):
         """The SelectionBlock widget for a collector, placed in a dialog section."""
         spec = self.specs[key]
-        rules = selection_core.RULES if spec.rule else None
+        if spec.rule_kind == "face":
+            rules, rule_label = selection_core.FACE_RULES, "Face Rule"
+            not_offered = selection_core.FACE_RULES_NOT_OFFERED
+            initial = self.intent.get("face", spec.default_rule)
+        elif spec.rule_kind == "edge":
+            rules, rule_label = selection_core.RULES, "Curve Rule"
+            not_offered = None
+            initial = self.intent.get("curve", spec.default_rule)
+        else:
+            rules, rule_label, not_offered, initial = None, "Rule", None, None
         block = SelectionBlock(key, spec.label, minimum=spec.minimum, rules=rules,
-                               rule_label="Curve Rule")
+                               rule_label=rule_label, rules_not_offered=not_offered)
         if spec.hint:
             block.setToolTip(spec.hint)
         if spec.rule:
-            block.set_rule(spec.default_rule)
-            block.rule.activated.connect(lambda _i: self._changed())
+            block.set_rule(initial)
+            block.rule_changed.connect(
+                lambda rule, k=key: self._rule_changed(k, rule))
         block.activated.connect(lambda _b, k=key: self.activate(k))
         self.blocks[key] = block
         section.add_widget(block)
@@ -259,6 +285,50 @@ class FeaturePanel:
         if key in self.specs:
             self.active = key
             self._refresh_blocks()
+
+    def _rule_changed(self, key, rule):
+        """A collector dropdown changed: remember it for this command and mirror it on
+        the Top Border Bar (the manager listeners do the mirroring)."""
+        spec = self.specs[key]
+        m = sf.manager()
+        if spec.rule_kind == "face":
+            m.set_face_rule(rule, command=self.NAME)
+            self.intent["face"] = rule
+        elif spec.rule_kind == "edge":
+            m.set_curve_rule(rule, command=self.NAME)
+            self.intent["curve"] = rule
+        self._changed()
+
+    def _sync_rule_from_bar(self, kind, rule):
+        """The Top Border Bar's rule changed while this dialog collects: follow it."""
+        self.intent[kind] = rule
+        for key, spec in self.specs.items():
+            if spec.rule_kind == ("face" if kind == "face" else "edge") and key in self.blocks:
+                block = self.blocks[key]
+                if block.rule_key() != rule:
+                    block.rule.blockSignals(True)
+                    block.set_rule(rule)
+                    block.rule.blockSignals(False)
+
+    def cue_text(self):
+        """The cue line while this dialog collects: the active step, its count, and
+        whether OK can commit (selection_core.cue_for)."""
+        if not self.open:
+            return ""
+        if not self.specs:
+            return selection_core.cue_for(self.NAME, "section",
+                                          ready=self.error is None,
+                                          error="" if self.error is None else self.error)
+        key = self.active or next(iter(self.specs))
+        spec = self.specs[key]
+        count = len(self.picks[key])
+        complete = all(len(self.picks[k]) >= sp.minimum for k, sp in self.specs.items())
+        if complete and self.error is None:
+            return selection_core.cue_for(self.NAME, key, count, spec.minimum, ready=True)
+        if complete and self.error:
+            return selection_core.cue_for(self.NAME, key, count, spec.minimum,
+                                          error=self.error)
+        return selection_core.cue_for(self.NAME, key, count, spec.minimum)
 
     def _advance(self):
         """The active collector moves to the first unsatisfied one, as NX steps do."""
@@ -334,11 +404,23 @@ class FeaturePanel:
             return
         self.refused[key] = ""
         spec = self.specs[key]
-        subs = [sub]
-        if spec.rule and pick.kind == "edge":
+        subs, note = [sub], ""
+        rule = self.blocks[key].rule_key() if key in self.blocks else spec.default_rule
+        if spec.rule_kind == "edge" and pick.kind == "edge":
             from .collector_ui import chain_subs
-            subs = chain_subs(_ChainPick(pick), self.blocks[key].rule_key()) \
-                if key in self.blocks else [sub]
+            subs = chain_subs(_ChainPick(pick), rule)
+        elif spec.rule_kind == "face" and pick.kind == "face":
+            from . import selection_intent
+            subs, note = selection_intent.expand_face_pick(pick, rule)
+        if spec.maximum is not None and len(self.picks[key]) + len(subs) > spec.maximum + \
+                sum(1 for q in self.picks[key] if q.sub in subs):
+            subs, note = [sub], (f"{spec.label} takes at most {spec.maximum}; the "
+                                 f"{selection_core.FACE_RULE_LABELS.get(rule, rule)} set was not added")
+        if note:
+            # The pick stands; the cue line and the collector say why nothing joined it.
+            self.refused[key] = note
+            sf.manager().intent_note = note
+            sf.manager().note_rejection(pick, note)
         self.busy = True
         try:
             for s in subs:
@@ -521,6 +603,17 @@ class FeaturePanel:
     # ------------------------------------------------------------ life cycle
     def begin(self):
         self.open = True
+        self.intent = sf.manager().activate_command(self.NAME, self.intent_defaults)
+        for key, spec in self.specs.items():
+            if spec.rule and key in self.blocks:
+                self.blocks[key].set_rule(
+                    self.intent["face" if spec.rule_kind == "face" else "curve"])
+        self._bar_listeners = (
+            lambda rule: self._sync_rule_from_bar("curve", rule),
+            lambda rule: self._sync_rule_from_bar("face", rule))
+        sf.manager().rule_listeners.append(self._bar_listeners[0])
+        sf.manager().face_rule_listeners.append(self._bar_listeners[1])
+        sf.manager().push_cue(self.cue_text)
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
@@ -657,6 +750,14 @@ class FeaturePanel:
             except Exception as e:
                 note = (note + "; " if note else "") + f"abort failed: {e}"
         self.open = False
+        sf.manager().pop_cue(self.cue_text)
+        for listeners, listener in ((sf.manager().rule_listeners,
+                                     getattr(self, "_bar_listeners", (None, None))[0]),
+                                    (sf.manager().face_rule_listeners,
+                                     getattr(self, "_bar_listeners", (None, None))[1])):
+            if listener is not None and listener in listeners:
+                listeners.remove(listener)
+        sf.manager().deactivate_command(self.NAME)   # after: the restore is not the dialog's
         if self.timer is not None:
             self.timer.stop()
         if self.esc is not None:

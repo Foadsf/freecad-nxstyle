@@ -1,21 +1,33 @@
 = Selecting
-:description: Type Filter, Selection Scope and the work part, QuickPick, select-through, refused picks with their reasons, selection collectors and curve rules, and the Part Navigator's status.
+:description: Type Filter, Selection Scope and the work part, Selection Intent face and curve rules, snap-point intent, QuickPick (including in sketch edit), select-through, refused picks with their reasons, selection collectors, the cue line, and the Part Navigator's status.
 
-NX treats selection as part of every command: what you may pick, from where, and why a pick was not taken.
+NX treats selection as part of every command: what you may pick, from where, what one pick adds, and why a pick was not taken.
 NX-Style adds the parts of that FreeCAD lacks, on top of FreeCAD's own selection.
 The reference is NX 2212: its Type Filter, Selection Scope and QuickPick (rest the pointer until it shows three dots, then click).
 That gesture and the scope names are taken from NX user material and course notes, not checked in a running NX 2212.
 
-== Type Filter and Selection Scope
+== Top Border Bar: Type Filter, Scope, rules, Snap Point
 
-The Top Border Bar holds two filters and the Curve Rule.
+The Top Border Bar holds the selection controls, left to right: Menu, Type Filter, Selection Scope, Curve Rule, Face Rule, Snap Point, then the selection tools.
 
-* The *Type Filter* (No Selection Filter, Curve, Datums, Edge, Face, Feature, Point, Sketch, Solid Body) restricts what you can pick, in the graphics window and in the Part Navigator.
-* The *Curve Rule* (Inferred Curves, Single Curve, Tangent Curves, Connected Curves) says what one picked sketch curve adds to the section of Extrude and Revolve (xref:modeling.adoc#sections[]); it does not restrict what you can pick.
+* The *Type Filter* is a dropdown checklist (Curve, Datums, Edge, Face, Feature, Point, Sketch, Solid Body): kinds combine, so Face + Edge + Point picks only those, in the graphics window and in the Part Navigator.
+No kind checked is *No Selection Filter*.
+A refused pick names the filter: "the Type Filter is Edge + Face, and Sketch is a sketch".
 * The *Selection Scope* says where a pick may come from:
 ** *Entire Assembly*: anywhere (the default);
 ** *Within Work Part and Components*: the work part and the components inside it;
 ** *Within Work Part Only*: the work part's own objects, not those of its components.
+* The *Curve Rule* (Inferred Curves, Single Curve, Tangent Curves, Connected Curves) says what one picked curve adds to a collector: the whole sketch (Extrude, Revolve), the curve alone, its smooth chain, or its connected wire.
+* The *Face Rule* (Single Face, Tangent Faces, Boss Faces, Pocket Faces, Blend Faces) says what one picked face adds, in Draft and Shell collectors and in general selection.
+Tangent Faces follows faces that meet smoothly; Boss and Pocket Faces take the cap, walls and blends of a prismatic boss or pocket on a planar base; Blend Faces takes the tangent-connected fillet faces.
+When the topology cannot prove the set (a wall pierced by a cross hole, walls landing on two base planes), the single face is taken and the cue line says why.
+*Rib Faces* is shown greyed: a rib here is a Pad, and the host model carries no mark telling its faces from a boss's; Boss Faces covers a prismatic rib.
+* The *Snap Point* (Inferred Point, End Point, Mid Point, Arc/Ellipse/Sphere Center, Intersection Point, Quadrant Point, Existing Point, Point on Curve/Edge, Point on Face) says what a point pick snaps to in NX-Style point steps (the primitives, Move Object).
+The dialog's Point Type list and the Top Border Bar change each other.
+Inferred Point takes the centre of a picked arc or circle, the snap candidate nearest the click on another edge, and on a face the clicked spot unless the click is close to a circle's quadrant or centre.
+
+Rules are remembered per command: Edge Blend keeps its Tangent Curves, Shell its Face Rule, Extrude and Revolve keep separate Curve Rules.
+While a command collects, the Top Border Bar shows that command's rules, and changing them there changes the collector's dropdown too.
 
 The *work part* is FreeCAD's active part.
 Double-click a part, or a component in an assembly, in the Part Navigator to make it the work part; the Part Navigator names it at the top.
@@ -30,6 +42,13 @@ When the filter, the scope or the running command refuses what is under the curs
 Cannot select Face6 of Asm › UnitB: Asm › UnitB is outside the work part Asm › UnitA (Selection Scope: Within Work Part and Components)
 
 The reason stays for a few seconds after the cursor moves on.
+The same refusal applies in the Part Navigator: clicking a row the filter or the collecting command refuses selects nothing and names the reason.
+
+== Cue line
+
+While a command collects, the cue line names its active step and follows the collectors as they fill: "Select edge to blend", then "Select edge to blend (2 selected — select more, or OK)", then "Edge Blend: ready — OK or MB2 to finish, Esc to cancel".
+Hole, Edge Blend, Chamfer, Draft, Shell, Pattern Feature, Mirror, Rib, Extrude, Revolve and Expressions each speak for their own steps ("Select face to remove (shell opening)", "Specify mirror plane", "Edit expression name or formula; OK or Apply commits").
+A refusal replaces the cue briefly, in red, then the step's text returns.
 
 == Select-through and QuickPick
 
@@ -39,36 +58,28 @@ The status bar names what was selected and why the nearer one was refused.
 *QuickPick.* Rest the pointer over overlapping geometry for half a second: when two or more things there can be selected, the cursor shows three dots, and the next MB1 click opens the QuickPick list instead of selecting.
 Holding MB1 still for the same time opens it too.
 The list shows everything under the cursor, nearest first, each row with the element and the occurrence it belongs to (`Face6 of Asm › UnitA › Box`).
-Rows the filter or the command refuses are greyed; hover one for the reason.
+Rows the filter or the command refuses are greyed, with the reason on the row.
 Hovering an allowed row highlights it in the graphics window; clicking it selects it.
 Move the pointer away and the dots go, and a click selects as usual.
 
-Select-through and QuickPick are off in a sketch, while FreeCAD edits an object in the view (a dragger), and with kbd:[Ctrl] or kbd:[Shift] held: MB1 then reaches FreeCAD at once.
+QuickPick works in sketch edit too: overlapping sketch elements list by name (Line 3, Arc 2 (construction), Point of Circle 1) alongside the solid geometry under them, refused rows greyed with their reasons.
+While a sketch tool is placing geometry, MB1 belongs to the tool and QuickPick waits, as it does for a dragger or with kbd:[Ctrl] or kbd:[Shift] held.
 `"quickpick_hold_ms"` in the xref:settings.adoc[settings] sets the rest and the hold; raise it if slow clicks open QuickPick too often, `0` switches QuickPick and select-through off.
 
-== Commands that collect: Edge Blend
+== Commands that collect
 
-*Home › Feature › Edge Blend* collects the edges to round with a *selection collector*:
+NX dialogs collect with selection collectors: `✱ Select Edge (0)` until the step has enough, then `✔ Select Edge (3)`, the active collector highlighted as the one taking the next pick.
+Edge collectors carry the Curve Rule (Tangent Curves by default for Edge Blend and Chamfer, taking a whole smooth chain from one pick); Draft and Shell face collectors carry the Face Rule.
+The collector takes only what the command can use, and the latest refused pick is listed with its reason.
+Both orders work: select first and the command takes a usable preselection into its collectors, or start the command and pick, as NX does.
 
-* `✱ Select Edge (0)` until it has enough, then `✔ Select Edge (3)`: the count and whether it is enough;
-* the *curve rule*: *Single Curve*, *Tangent Curves* (the default: one pick takes the whole smooth chain, such as the two lines and the arc of a rounded corner) or *Connected Curves* (follows a wire end to end; on a solid three edges meet at every corner, so it stops there);
-* the collected edges, and the latest refused pick with its reason.
-
-The collector takes only what Edge Blend can use: edges, of one body, picked in the part itself rather than through a component.
-OK hands the edges to FreeCAD's Fillet, where you set the radius.
-
-Both orders work:
-
-* *Select, then Edge Blend.* If every selected item is a usable edge, FreeCAD's Fillet opens at once with them, as before.
-  If something unusable is among them (a face, an edge of another body), the collector opens with the usable edges, lists the rest as refused with the reason, and deselects them.
-* *Edge Blend, then select.* The collector opens empty; pick the edges, then OK.
-
-While the collector is open, its own rules are in force.
+While a collector is open, its own rules are in force.
 Changing the Type Filter meanwhile does not override them; the new filter applies when the command ends.
-Cancel brings back the selection and the filter you had before.
+Cancel brings back the selection you had before.
 
 FreeCAD's own dialogs put up selection rules of their own while you pick references in them, and remove whatever rules are up when they close.
 NX-Style leaves a dialog's rules alone: a Type Filter you choose while it is open takes effect when it closes, and the Type Filter and Selection Scope are put back in force after every dialog.
+Snap Point likewise cannot redirect FreeCAD's own datum-point and Measure dialogs, which own their picks; nor can a snapped point be a general selection, because FreeCAD selection names elements, not free points.
 
 == Part Navigator status
 
@@ -84,6 +95,6 @@ FreeCAD 1.1.4 itself marks a failed feature only with a small overlay and a supp
 
 == Not there yet
 
-* One Type Filter kind at a time; NX lets you combine several.
 * No layer or display-attribute filters, and no similar-face or similar-edge selection.
-* Edge Blend's radius is set in FreeCAD's Fillet dialog after the collector, not in one dialog as in NX.
+* Rib Faces (see above), Cursor Location and Control Point snap types.
+* Preselection highlight shows the single element under the cursor; the Face/Curve Rule set joins on the click, not in the highlight.

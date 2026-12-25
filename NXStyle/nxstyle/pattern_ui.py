@@ -415,6 +415,17 @@ class MirrorPanel(_TypeSwitchPanel):
     def _mode(self):
         return self.mode_combo.currentData() if hasattr(self, "mode_combo") else "feature"
 
+    def cue_text(self):
+        if self._mode() != "body" or not self.open:
+            return super().cue_text()
+        from . import selection_core
+        key = self.active or "originals"
+        count = len(self.picks.get(key, []))
+        complete = bool(self.picks.get("originals")) and bool(self.picks.get("plane"))
+        return selection_core.cue_for("Mirror Body", key, count, 1,
+                                      ready=complete and self.error is None,
+                                      error=self.error if complete and self.error else "")
+
     def load(self, params):
         if self._preset_mode and not self.edit:
             params = dict(params, mode=self._preset_mode)
