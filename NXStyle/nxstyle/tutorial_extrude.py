@@ -169,13 +169,13 @@ class ExtrudeTutorials:
         combo = self.ae_box().findChild(QtWidgets.QComboBox, "nxBoolean") if self.ae_box() else None
         inter = combo.findText("Intersect") if combo is not None else -1
         item = combo.model().item(inter) if combo is not None and inter >= 0 and hasattr(combo.model(), "item") else None
-        inter_off = item is not None and not item.isEnabled()
+        inter_on = item is not None and item.isEnabled()
         note = self.ae_box().findChild(QtWidgets.QLabel, "nxUnsupported").text() if self.ae_box() else ""
         self.step("Finish Sketch: the Extrude dialog, Boolean inferred None (New Body)",
                   "Ctrl+Q; the NX command box above FreeCAD's Pad panel",
-                  SAME if shown == "None" and ok and inter_off and "Intersect" in note else FAIL,
-                  f"Boolean '{shown}' (list enabled {enabled}); Intersect offered but disabled {inter_off}; status "
-                  f"'{status}'; OK enabled {ok}; not supported shown: {'Intersect' in note and 'Offset' in note}")
+                  SAME if shown == "None" and ok and inter_on and "Offset" in note else FAIL,
+                  f"Boolean '{shown}' (list enabled {enabled}); Intersect offered and enabled {inter_on}; status "
+                  f"'{status}'; OK enabled {ok}; not supported shown: {'Offset' in note}")
         self.shot("AE1_new_body_panel.png")
         field = self.ae_type(self.AE_H)
         self.mb2_click()
@@ -235,18 +235,26 @@ class ExtrudeTutorials:
     def ae_boss_dialog(self):
         self.ae_wait_box("ae_boss_dialog")
         shown, _, status, ok = self.ae_panel()
-        pads = [o.Name for o in App.ActiveDocument.Objects if o.TypeId == "PartDesign::Pad"]
         self.step("Boolean inferred Unite (the part has a solid)", "the NX command box",
                   SAME if shown == "Unite" and ok else FAIL, f"Boolean '{shown}'; status '{status}'; OK {ok}")
-        # Intersect is listed but refused: the panel says why and nothing changes
+        # Intersect builds a tool body and a Common Boolean in the target (NX semantics);
+        # switching back to Unite rebuilds the plain Pad before OK
         picked = self.set_combo("nxBoolean", "Intersect")
         QtWidgets.QApplication.processEvents()
         shown2, _, status2, ok2 = self.ae_panel()
-        pads2 = [o.Name for o in App.ActiveDocument.Objects if o.TypeId == "PartDesign::Pad"]
-        refused = shown2 == "Unite" and "Intersect is not offered" in status2 and pads2 == pads
-        self.step("Boolean Intersect", f"chose '{picked}' in the Boolean list", DIFFERS if refused else FAIL,
-                  f"refused in the panel, not approximated: '{status2}'; Boolean back to '{shown2}', the Pad "
-                  f"unchanged {pads2 == pads}" if refused else f"Boolean '{shown2}', status '{status2}', pads {pads2}")
+        commons = [o.Name for o in App.ActiveDocument.Objects
+                   if o.TypeId == "PartDesign::Boolean" and getattr(o, "Type", "") == "Common"]
+        built = shown2 == "Intersect" and bool(commons)
+        self.step("Boolean Intersect", f"chose '{picked}' in the Boolean list", SAME if built else FAIL,
+                  f"Boolean '{shown2}', Common wrapper {commons}, status '{status2}'")
+        self.set_combo("nxBoolean", "Unite")
+        QtWidgets.QApplication.processEvents()
+        shown3, _, status3, ok3 = self.ae_panel()
+        commons3 = [o.Name for o in App.ActiveDocument.Objects
+                    if o.TypeId == "PartDesign::Boolean" and getattr(o, "Type", "") == "Common"]
+        self.step("Boolean back to Unite", "chose 'Unite' in the Boolean list",
+                  SAME if shown3 == "Unite" and not commons3 and ok3 else FAIL,
+                  f"Boolean '{shown3}', Common wrappers left {commons3}, status '{status3}', OK {ok3}")
         self.shot("AE2_unite_panel.png")
         field = self.ae_type(self.AE_BOSS[3])
         self.mb2_click()
