@@ -107,8 +107,26 @@ def dialog_button(which, form=None):
     except Exception:
         dock = None
     if form is not None:
-        # the closest ancestor that holds a button box is this dialog's container;
-        # a foreign dialog's box only appears in a higher ancestor
+        # On FreeCAD 26.3 (PySide6), calling findChildren() on an unwrapped C++ ancestor
+        # returned by parentWidget() (Gui::TaskView::TaskPanel) invalidates the returned
+        # QPushButton wrapper as soon as that ancestor leaves scope. Querying from the
+        # Tasks QDockWidget instead keeps the button wrapper valid, while walking form's
+        # ancestors innermost-first preserves the exact per-dialog scoping.
+        if dock is not None and dock.isAncestorOf(form):
+            ancestors = []
+            for w in _ancestors(form):
+                if w is dock:
+                    break
+                ancestors.append(w)
+            boxes = dock.findChildren(QtWidgets.QDialogButtonBox)
+            for a in ancestors:
+                for box in boxes:
+                    if a is box or a.isAncestorOf(box):
+                        b = _alive_button(box, which)
+                        if b is not None:
+                            return b
+            return None
+        # Standalone dialog outside the Tasks dock (e.g. unit tests)
         for w in _ancestors(form):
             if dock is not None and w is dock:
                 break
