@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later; original NXStyle artwork. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#354d63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5 24h22" stroke="#bc5054" stroke-width="2"/><path d="M5 8v18M27 8v18M5 12h22" stroke="#086f7c"/><polygon points="5,12 11,9.5 11,14.5" fill="#086f7c" stroke="none"/><polygon points="27,12 21,9.5 21,14.5" fill="#086f7c" stroke="none"/>
+</svg>

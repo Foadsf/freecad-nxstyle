@@ -621,14 +621,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def a_dimensions(self):
         ended = not self.nav().sketch_tool_active()
         self.step("MB2 ends Profile", "MB2 click", SAME if ended else FAIL, f"tool ended = {ended}")
-        self.key("D")
-        QtWidgets.QApplication.processEvents()
-        dim_tool = self.nav().sketch_tool_active()
-        self.mb2_click(self.screen_point(self._sk, 1.25 * IN, 1.25 * IN))
-        self.step("Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs", "D key, values applied",
-                  DIFFERS if dim_tool else FAIL,
-                  "D starts FreeCAD's Dimension tool. FreeCAD does not show NX's dynamic dimensions on click, "
-                  "and there is no 'scale the whole sketch to the first dimension?' prompt")
+        dialog, value = self.rapid_dimension_pick(self.screen_point(self._sk, 2.5 * IN, 0.375 * IN))
+        self.step("Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs", "D key + MB1 on the right edge; Cancel; "
+                  "values applied", DIFFERS if dialog else FAIL,
+                  f"D, then the line: the Dimension dialog opens with its length ({value}). The value is typed in that "
+                  "dialog, not on the dimension, and its option scales a fresh sketch to the first dimension")
         L = [((0, 0), (2.5 * IN, 0)), ((2.5 * IN, 0), (2.5 * IN, 0.75 * IN)),
              ((2.5 * IN, 0.75 * IN), (0.75 * IN, 0.75 * IN)), ((0.75 * IN, 0.75 * IN), (0.75 * IN, 2.5 * IN)),
              ((0.75 * IN, 2.5 * IN), (0, 2.5 * IN)), ((0, 2.5 * IN), (0, 0))]
@@ -640,6 +637,26 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.info["A sketch dof"] = self._sk.solve()
         self.wait = 300
 
+    def rapid_dimension_pick(self, p):
+        """D with nothing selected, MB1 on a curve at p: (did the Dimension dialog open?, the value it shows). Cancel
+        takes the new dimension away again."""
+        from . import sketch_parity_ui as ui
+        Gui.Selection.clearSelection()
+        self.key("D")
+        QtWidgets.QApplication.processEvents()
+        self.mb1_click(p)
+
+        def dialog():
+            d = ui._open.get("dialog")
+            return d if d is not None and d.isVisible() and hasattr(d, "nx_dimension") else None
+        self.wait_for("Rapid Dimension's dialog", lambda: dialog() is not None)
+        d = dialog()
+        if d is None:
+            self.mb2_click(p)
+            return False, "no dialog"
+        value = d.widget.values().get("value")
+        d.reject()
+        return True, f"{value:.1f} mm" if isinstance(value, (int, float)) else str(value)
     def a_finish(self):
         self.key("Ctrl+Q")
         self.wait = 1800
@@ -904,6 +921,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1200
 
     def b_extrude(self):
+        self.wait_for("the new part's Body", lambda: self.body() is not None, 30000)
         new = set(App.listDocuments()) - self._docs_before
         self.step("File > New (Ctrl+N), Model template, mm", "Ctrl+N",
                   SAME if new and self.body() else FAIL, f"new document {sorted(new)}")
@@ -1813,8 +1831,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 self.info.setdefault("fillet errors", []).append(str(e))
         return None
 
-    def wait_dialog(self, what, timeout_ms=4000):
-        """Wait for FreeCAD's task dialog the way a user waits for it to appear; log if it never does."""
+    def wait_dialog(self, what, timeout_ms=30000):
+        """Wait for FreeCAD's task dialog the way a user waits for it to appear; log if it never does. On a busy
+        machine it has taken 18 s; giving up after 4 s made every later step fail."""
         t0 = time.monotonic()
         while not Gui.Control.activeDialog() and (time.monotonic() - t0) * 1000 < timeout_ms:
             qtest().qWait(100)
@@ -1953,29 +1972,12 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
             if all(abs(p.x - 3.0 * IN) < 1e-6 and abs(p.z) < 1e-6 for p in (a, b)) and abs(a.y - b.y) > 1:
                 edge = f"Edge{i}"
-        # Project Curve: start the tool, MB1 on the edge, MB2
-        b, _ = self.click_ribbon("Project Curve")
-        QtWidgets.QApplication.processEvents()
-        tool = self.nav().sketch_tool_active()
-        before = len(sk.ExternalGeometry)
-        self.mb1_click(self.screen_point(sk, *self.g2s(sk, 3.0, 0.6, 0)))
-        self.mb2_click(self.screen_point(sk, *self.g2s(sk, 4.5, 2.0, 0)))
-        new = [sub for (_, subs) in sk.ExternalGeometry[before:] for sub in subs]
-        picked = new == [edge]
-        if not picked:
-            for i in reversed(range(before, len(sk.ExternalGeometry))):
-                sk.delExternal(i)
-            if edge:
-                sk.addExternal(base.Name, edge)
-        self.step("Project Curve: the bottom right edge, OK", "ribbon 'Project Curve' + MB1 on the edge + MB2",
-                  SAME if tool and picked else (DIFFERS if edge else FAIL),
-                  f"picked {edge} in the graphics window" if picked else
-                  f"MB1 projected {new or 'nothing'} instead of {edge}; {edge} added through the API")
+        ext = self.project_edge(sk, base, edge, self.g2s(sk, 3.0, 0.6, 0), self.g2s(sk, 4.5, 2.0, 0),
+                                "Project Curve: the bottom right edge, OK")
         c = self.g2s(sk, 3.0, 0, 0)
         r = self.g2s(sk, 3.0, 1.25, 0)
         _, tool, n, ended = self.draw_clicks("O", [c, r])
         self.add_geometry(sk, [Part.Circle(App.Vector(*c, 0), App.Vector(0, 0, 1), 1.25 * IN)])
-        ext = -3   # the first projected curve
         sk.addConstraint(Sketcher.Constraint("Symmetric", ext, 1, ext, 2, 0, 3))   # centre = edge midpoint
         sk.addConstraint(Sketcher.Constraint("PointOnObject", ext, 1, 0))          # through the corner
         App.ActiveDocument.recompute()
@@ -1986,7 +1988,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         toggled = False
         if n_profile > 1:
             Gui.Selection.clearSelection()
-            Gui.Selection.addSelection(App.ActiveDocument.Name, sk.Name, "ExternalEdge1")
+            Gui.Selection.addSelection(App.ActiveDocument.Name, sk.Name, f"ExternalEdge{-2 - ext}")
             b, _ = self.click_ribbon("Convert To/From Reference")
             if b is None:
                 Gui.runCommand("Sketcher_ToggleConstruction")
@@ -5069,6 +5071,40 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def ext_count(self, sk):
         return len(sk.ExternalGeo) - 2          # the first two are the sketch axes
 
+    def end_project_curve(self):
+        """MB2 is OK in the Project Curve dialog: wait until it has closed; one that stays open is cancelled."""
+        from . import sketch_parity_ui as ui
+        dialog = ui._open.get("dialog")
+        if dialog is not None and dialog.isVisible():
+            QtWidgets.QApplication.processEvents()
+            if not self.wait_for("Project Curve closed", lambda: not dialog.isVisible()):
+                dialog.reject()
+
+    def project_edge(self, sk, obj, edge, at, done, label):
+        """Project Curve on one edge: start the tool, MB1 at the sketch point `at`, MB2 at `done`; the edge that was
+        projected must be `edge` of `obj`, else it is added through the API and the step says so. Returns its GeoId."""
+        from .sketch_parity_host import external_links
+        n0, before = self.ext_count(sk), external_links(sk)
+        self.click_ribbon("Project Curve")
+        QtWidgets.QApplication.processEvents()
+        tool = self.nav().sketch_tool_active()
+        self.mb1_click(self.screen_point(sk, *at))
+        self.mb2_click(self.screen_point(sk, *done))
+        self.end_project_curve()
+        new = [link for link in external_links(sk) if link not in before]
+        picked = edge is not None and new == [(obj.Name, edge)]
+        if not picked:
+            for _ in range(self.ext_count(sk) - n0):
+                sk.delExternal(n0)
+            if edge:
+                sk.addExternal(obj.Name, edge)
+        self.step(label, "ribbon 'Project Curve' + MB1 on the edge + MB2",
+                  SAME if tool and picked else (DIFFERS if edge else FAIL),
+                  f"picked {edge} in the graphics window" if picked else
+                  f"MB1 projected {', '.join('.'.join(link) for link in new) or 'nothing'} instead of {edge}; "
+                  f"{edge} added through the API")
+        return -3 - n0
+
     def project_edges(self, sk, picks, edges, label):
         """Project Curve: start the tool, MB1 on each edge (global mm points on them), MB2.
         Falls back to the API for an edge the click did not pick, and says so."""
@@ -5080,6 +5116,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             self.mb1_click(self.screen_point(sk, *self.g2s_mm(sk, *p)))
         far = self.g2s_mm(sk, *picks[0])
         self.mb2_click(self.screen_point(sk, far[0] + 40, far[1] + 40))
+        self.end_project_curve()
         made = self.ext_count(sk) - n0
         if made != len(edges):
             for _ in range(self.ext_count(sk) - n0):
@@ -5136,10 +5173,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "MB2; midpoint and corner as constraints", SAME if tool and n >= 1 and ended else FAIL,
                   f"DoF {sk.DoF}; the book: no dimension needed, the circle is defined by the midpoint and the "
                   "corner. NX snaps while drawing, FreeCAD records the same as constraints")
-        before, after = self.to_reference(sk, first, 1)
-        self.step("(FreeCAD) the projected edge to reference", "ribbon 'Convert To/From Reference'",
-                  DIFFERS if after == 1 else FAIL, f"profile edges {before} -> {after}. FreeCAD 1.1 projects "
-                  "a picked edge as defining geometry, which would leave an open wire; NX makes regions")
+        if len(sk.Shape.Edges) != 1:                 # Project Curve gives reference geometry, as in NX
+            before, after = self.to_reference(sk, first, 1)
+            self.step("(FreeCAD) the projected edge to reference", "ribbon 'Convert To/From Reference'",
+                      DIFFERS if after == 1 else FAIL, f"profile edges {before} -> {after}. FreeCAD 1.1 projects "
+                      "a picked edge as defining geometry, which would leave an open wire; NX makes regions")
         self.wait = 300
 
     def l_boss_finish(self):
@@ -5295,9 +5333,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "R key + 2 MB1 clicks + MB2; on the projected edges; values applied",
                   SAME if tool and n >= 4 and ended else FAIL,
                   f"15 from the front edge, 20 wide, full height; DoF {sk.DoF}")
-        before, after = self.to_reference(sk, first, 2)
-        self.step("(FreeCAD) the projected edges to reference", "ribbon 'Convert To/From Reference'",
-                  DIFFERS if after == 4 else FAIL, f"profile edges {before} -> {after}")
+        if len(sk.Shape.Edges) != 4:
+            before, after = self.to_reference(sk, first, 2)
+            self.step("(FreeCAD) the projected edges to reference", "ribbon 'Convert To/From Reference'",
+                      DIFFERS if after == 4 else FAIL, f"profile edges {before} -> {after}")
         self.wait = 300
 
     def l_slot_finish(self):

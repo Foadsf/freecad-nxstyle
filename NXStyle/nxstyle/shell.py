@@ -17,8 +17,8 @@ import time
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core, prefs,
-               ribbon_layout, selection_filter, shortcuts, theme)
+from . import (commands, config, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
+               selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,

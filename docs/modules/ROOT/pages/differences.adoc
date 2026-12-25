@@ -15,8 +15,8 @@ This page lists the differences found by working through the xref:tutorials/inde
 == Sketching
 
 * FreeCAD asks for the sketch plane in the Dialog panel; clicking the plane in the graphics window also works.
-* No dynamic dimensions while you draw, and no "scale the whole sketch to the first dimension?" prompt.
-* Project Curve makes defining geometry; turn it into reference geometry before extruding a region across it.
+* Dynamic dimensions while you draw (Profile, Line, Rectangle, Circle; kbd:[Tab] cycles the fields) and scale-to-first-dimension are NXStyle's, over the host's on-view fields and solver; inference preview glyphs are not offered, and inference settings govern only the relations NXStyle infers, not the host's own auto-constraints inside a clicked Profile segment.
+* Project Curve makes reference geometry by default (defining is an option, with a region-boundary copy for section picking); general region picking across intersecting curves and silhouette projection are not offered, and a projected curve breaks if a modelling change renames its source edge.
 * A sketch fillet does not dimension its radius, and removes the constraints that held its corner.
 * Offset Curve takes side and distance from an MB1 click; type the exact distance afterwards.
 * FreeCAD names a dimension in its properties and takes a formula after `=`; NX numbers dimensions p0, p1 …. The Expressions dialog (kbd:[Ctrl+E]) lists the driven dimensions with p-names in timeline order, but the numbers are not a persistent identity.

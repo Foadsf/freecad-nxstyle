@@ -100,7 +100,7 @@ TABLE = [
     Entry("Quick Trim", "T", "Sketcher_Trimming", "sketch"),
     Entry("Quick Extend", "E", "Sketcher_Extend", "sketch"),
     Entry("Fillet", "F", "Sketcher_CreateFillet", "sketch"),
-    Entry("Rapid Dimension", "D", ["Sketcher_Dimension", "Sketcher_ConstrainDistance"], "sketch"),
+    Entry("Rapid Dimension", "D", ["NXStyle_RapidDimension", "Sketcher_Dimension"], "sketch"),
     Entry("Geometric Constraints", "C", ["NXStyle_GeometricConstraints", "Sketcher_ConstrainCoincidentUnified"],
           "sketch", note="NX's gallery as a menu; each choice runs FreeCAD's tool on the selection"),
     Entry("Finish Sketch", "Ctrl+Q", "Sketcher_LeaveSketch", "sketch", nx_id="UG_DIRECT_SKETCH_FINISH"),
