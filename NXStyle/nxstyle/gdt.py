@@ -38,6 +38,9 @@ SYMBOLS = {
 }
 CHARACTERISTICS = list(SYMBOLS)
 MODIFIERS = {"": "", "MMC": "M", "LMC": "L", "RFS": ""}   # Y14.5-2009+: RFS is the default, no symbol
+# frame modifiers beyond material condition: projected zone, free state, tangent plane (circled
+# letters), combined/separate zones and unequally disposed zone (ISO 5458 / ISO 1101 letters)
+FRAME_MODIFIERS = ("P", "F", "T", "CZ", "SZ", "UZ")
 
 
 def _circle_letter(x, letter):
@@ -60,12 +63,15 @@ def text_width(s, size=TEXT):
     return 0.62 * size * max(len(s), 1)
 
 
-def feature_control_frame(characteristic, tolerance, diameter=False, modifier="", datums=()):
+def feature_control_frame(characteristic, tolerance, diameter=False, modifier="", datums=(),
+                          modifiers=(), projected_height="", unequal_offset=""):
     """SVG for one feature control frame.
 
     characteristic: a key of SYMBOLS; tolerance: e.g. "0.25"; diameter: Ø before the value;
-    modifier: "", "MMC", "LMC" or "RFS"; datums: e.g. [("A", ""), ("B", ""), ("C", "MMC")].
-    Returns (svg text, width in mm)."""
+    modifier: "", "MMC", "LMC" or "RFS"; datums: e.g. [("A", ""), ("B", ""), ("C", "MMC")] (a third
+    element "T" is datum translation, drawn as the triangle after the letter); modifiers: frame
+    modifiers from FRAME_MODIFIERS, drawn in the tolerance cell after the material condition, the
+    projected height / UZ offset as text after their symbol. Returns (svg text, width in mm)."""
     if characteristic not in SYMBOLS:
         raise ValueError(f"unknown characteristic {characteristic!r}")
     parts, x = [], 0.0
@@ -87,16 +93,42 @@ def feature_control_frame(characteristic, tolerance, diameter=False, modifier=""
     if letter:
         parts.append(_circle_letter(tx + 1.9, letter))
         tx += 4.0
+    for m in modifiers:
+        if m in ("P", "F", "T"):
+            parts.append(_circle_letter(tx + 1.9, m))
+            tx += 4.0
+            value = projected_height if m == "P" else ""
+            if value:
+                parts.append(f'<text x="{tx:.3f}" y="{H / 2 + TEXT / 2 - 0.3:.3f}" font-family="{FONT}" '
+                             f'font-size="{TEXT}">{escape(str(value))}</text>')
+                tx += text_width(str(value)) + 0.6
+        elif m in ("CZ", "SZ", "UZ"):
+            parts.append(f'<text x="{tx:.3f}" y="{H / 2 + TEXT / 2 - 0.3:.3f}" font-family="{FONT}" '
+                         f'font-size="{TEXT}">{m}</text>')
+            tx += text_width(m) + 0.6
+            if m == "UZ" and unequal_offset:
+                parts.append(f'<text x="{tx:.3f}" y="{H / 2 + TEXT / 2 - 0.3:.3f}" font-family="{FONT}" '
+                             f'font-size="{TEXT}">{escape(str(unequal_offset))}</text>')
+                tx += text_width(str(unequal_offset)) + 0.6
     x = max(tx + 1.0, x + 10.0)
     walls.append(x)
     # datum cells
-    for i, (name, mod) in enumerate(datums):
-        w = max(CELL, text_width(name) + 2.0) + (4.2 if MODIFIERS.get(mod, "") else 0.0)
-        cx = x + (w - (4.2 if MODIFIERS.get(mod, "") else 0.0)) / 2
+    for i, ref in enumerate(datums):
+        name, mod = ref[0], (ref[1] if len(ref) > 1 else "")
+        translation = len(ref) > 2 and ref[2] == "T"
+        extra = (4.2 if MODIFIERS.get(mod, "") else 0.0) + (3.4 if translation else 0.0)
+        w = max(CELL, text_width(name) + 2.0) + extra
+        cx = x + (w - extra) / 2
         parts.append(f'<text x="{cx:.3f}" y="{H / 2 + TEXT / 2 - 0.3:.3f}" font-family="{FONT}" '
                      f'font-size="{TEXT}" text-anchor="middle" freecad:editable="datum{i + 1}"><tspan>{escape(name)}</tspan></text>')
+        ex = x + w - extra
         if MODIFIERS.get(mod, ""):
-            parts.append(_circle_letter(x + w - 2.4, MODIFIERS[mod]))
+            parts.append(_circle_letter(ex + 2.1, MODIFIERS[mod]))
+            ex += 4.2
+        if translation:      # datum translation: an open triangle after the letter (ASME Y14.5)
+            parts.append(f'<path d="M {ex + 0.4:.3f} {H / 2 - 1.6:.3f} L {ex + 3.0:.3f} {H / 2:.3f} '
+                         f'L {ex + 0.4:.3f} {H / 2 + 1.6:.3f} Z" fill="none" stroke="black" '
+                         f'stroke-width="{STROKE}"/>')
         x += w
         walls.append(x)
     width = x
@@ -115,8 +147,10 @@ def stacked_frame(characteristic, rows, composite=True):
     if characteristic not in SYMBOLS:
         raise ValueError(f"unknown characteristic {characteristic!r}")
     body, width, widths = [], CELL, []
-    for i, (tolerance, diameter, modifier, datums) in enumerate(rows):
-        svg, w = feature_control_frame(characteristic, tolerance, diameter, modifier, datums)
+    for i, row in enumerate(rows):
+        tolerance, diameter, modifier, datums = row[:4]
+        extra = row[4] if len(row) > 4 else {}
+        svg, w = feature_control_frame(characteristic, tolerance, diameter, modifier, datums, **extra)
         inner = svg[svg.index(">", svg.index("<svg")) + 1: svg.rindex("</svg>")]
         if i:                                       # editable names stay unique across the rows
             inner = inner.replace('freecad:editable="tolerance"', f'freecad:editable="tolerance{i + 1}"')
@@ -189,7 +223,8 @@ def _svg(w, h, body):
 def callout(characteristic, tolerance, diameter=False, modifier="", datums=()):
     """The frame as text, for reports: e.g. 'position | Ø0.25 (M) | A | B | C'."""
     tol = ("Ø" if diameter else "") + tolerance + (f" ({MODIFIERS[modifier]})" if MODIFIERS.get(modifier) else "")
-    ds = [n + (f" ({MODIFIERS[m]})" if MODIFIERS.get(m) else "") for n, m in datums]
+    ds = [ref[0] + (f" ({MODIFIERS[ref[1]]})" if len(ref) > 1 and MODIFIERS.get(ref[1]) else "")
+          + ("▷" if len(ref) > 2 and ref[2] == "T" else "") for ref in datums]
     return " | ".join([characteristic, tol] + ds)
 
 
@@ -200,3 +235,114 @@ def stacked_callout(characteristic, rows, composite=True):
     if composite:
         texts = texts[:1] + [t[len(characteristic) + 3:] for t in texts[1:]]
     return " / ".join(texts)
+
+
+# ------------------------------------------------------------------ datum targets and other PMI symbols
+def datum_target_symbol(letter, target=1, target_type="point", size="", movable=False):
+    """SVG for a datum target symbol: a circle split by a horizontal line, the target id (A1) below
+    and the target size above (ISO 5459 / ASME Y14.5); a movable target's id is underlined with the
+    movable arrow. Returns (svg text, (width, height) in mm)."""
+    d = 12.0
+    cx, cy = d / 2, d / 2
+    body = (f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{d / 2 - STROKE / 2:.3f}" fill="white" stroke="black" '
+            f'stroke-width="{STROKE}"/>'
+            f'<path d="M {STROKE:.3f} {cy:.3f} H {d - STROKE:.3f}" stroke="black" stroke-width="{STROKE}"/>')
+    if size:
+        body += (f'<text x="{cx:.3f}" y="{cy - 1.2:.3f}" font-family="{FONT}" font-size="2.8" '
+                 f'text-anchor="middle">{escape(str(size))}</text>')
+    else:
+        glyph = {"point": f'<circle cx="{cx:.3f}" cy="{cy - 2.6:.3f}" r="0.7" fill="black"/>',
+                 "line": f'<path d="M {cx - 2.6:.3f} {cy - 2.6:.3f} H {cx + 2.6:.3f}" stroke="black" '
+                         f'stroke-width="{STROKE}"/>',
+                 "area": f'<circle cx="{cx:.3f}" cy="{cy - 2.6:.3f}" r="1.7" fill="none" stroke="black" '
+                         f'stroke-width="{STROKE}"/>'}[target_type]
+        body += glyph
+    body += (f'<text x="{cx:.3f}" y="{cy + TEXT + 0.6:.3f}" font-family="{FONT}" font-size="{TEXT}" '
+             f'text-anchor="middle" freecad:editable="datumTarget"><tspan>{escape(letter)}{target}</tspan></text>')
+    if movable:
+        body += (f'<path d="M {cx - 3.4:.3f} {cy + TEXT + 1.6:.3f} H {cx + 3.4:.3f} '
+                 f'M {cx + 2.2:.3f} {cy + TEXT + 0.8:.3f} L {cx + 3.4:.3f} {cy + TEXT + 1.6:.3f} '
+                 f'L {cx + 2.2:.3f} {cy + TEXT + 2.4:.3f}" fill="none" stroke="black" stroke-width="{STROKE}"/>')
+    return _svg(d, d, body), (d, d)
+
+
+def surface_texture_symbol(value, parameter="Ra", lay="", process="", cutoff=""):
+    """SVG for an ISO 1302 surface texture symbol: the check mark with the value on its long arm,
+    parameter/lay/process as text. Returns (svg text, (width, height) in mm)."""
+    label = f"{parameter} {value}" + (f"  lay {lay}" if lay else "") + (f"  {process}" if process else "")
+    if cutoff:
+        label += f"  λc {cutoff}"
+    w = max(16.0, text_width(label) + 8.0)
+    h = 12.0
+    body = (f'<path d="M 1.0 7.0 L 5.0 11.0 L 10.5 1.5" fill="none" stroke="black" stroke-width="{STROKE}" '
+            f'stroke-linejoin="round"/>'
+            f'<path d="M 1.0 7.0 H {w - 1.0:.3f}" stroke="black" stroke-width="{STROKE}"/>'
+            f'<text x="11.5" y="5.6" font-family="{FONT}" font-size="{TEXT}">{escape(label)}</text>')
+    return _svg(w, h, body), (w, h)
+
+
+# weld symbol glyphs in a 7 x 7 cell (ISO 2553 elementary symbols, drawn as paths)
+WELD_SYMBOLS = {
+    "fillet": "M 1.5 1.0 V 6.0 H 6.0 Z",
+    "square": "M 2.2 1.0 V 6.0 M 4.8 1.0 V 6.0",
+    "V": "M 1.2 1.0 L 3.5 6.0 L 5.8 1.0",
+    "bevel": "M 2.0 1.0 V 6.0 L 5.4 1.0",
+    "U": "M 1.6 1.0 V 4.2 A 1.9 1.9 0 0 0 5.4 4.2 V 1.0",
+    "J": "M 4.8 1.0 V 4.2 A 1.9 1.9 0 0 1 1.2 4.2",
+    "plug": "M 1.4 3.5 H 5.6 M 3.5 1.4 V 5.6",
+    "spot": "M 5.6 3.5 A 2.1 2.1 0 1 1 1.4 3.5 A 2.1 2.1 0 1 1 5.6 3.5",
+    "seam": "M 5.6 3.5 A 2.1 2.1 0 1 1 1.4 3.5 A 2.1 2.1 0 1 1 5.6 3.5 M 1.2 3.5 H 5.8",
+}
+
+
+def weld_symbol(weld_type="fillet", size="", length="", pitch="", contour="", other_side=False):
+    """SVG for a weld symbol on its reference line (ISO 2553): size before the elementary symbol,
+    length-pitch after it, contour arc over it, the same symbol mirrored below the line for a
+    both-sides weld. Returns (svg text, (width, height) in mm)."""
+    if weld_type not in WELD_SYMBOLS:
+        raise ValueError(f"unknown weld type {weld_type!r}")
+    tail = f"{length}-{pitch}" if length and pitch else str(length or "")
+    w = 26.0 + text_width(str(size)) + text_width(tail)
+    h = 16.0 if other_side else 11.0
+    mid = h / 2
+    x0 = 6.0 + text_width(str(size))
+    body = f'<path d="M 1.0 {mid:.3f} H {w - 1.0:.3f}" stroke="black" stroke-width="{STROKE}"/>'
+    body += (f'<path d="M 1.0 {mid:.3f} L 4.6 {mid - 2.2:.3f} M 1.0 {mid:.3f} L 4.6 {mid + 2.2:.3f}" '
+             f'fill="none" stroke="black" stroke-width="{STROKE}"/>')   # the arrow end
+    if size:
+        body += (f'<text x="5.4" y="{mid - 1.6:.3f}" font-family="{FONT}" font-size="{TEXT}">'
+                 f'{escape(str(size))}</text>')
+    body += (f'<g transform="translate({x0:.3f},{mid - 7.4:.3f})"><path d="{WELD_SYMBOLS[weld_type]}" '
+             f'fill="none" stroke="black" stroke-width="{STROKE}" stroke-linejoin="round"/></g>')
+    if other_side:
+        body += (f'<g transform="translate({x0:.3f},{mid + 0.4:.3f}) scale(1,-1) translate(0,-7)">'
+                 f'<path d="{WELD_SYMBOLS[weld_type]}" fill="none" stroke="black" stroke-width="{STROKE}" '
+                 f'stroke-linejoin="round"/></g>')
+    if contour:
+        arc = {"flush": f"M {x0 + 0.8:.3f} {mid - 8.2:.3f} H {x0 + 6.2:.3f}",
+               "convex": f"M {x0 + 0.8:.3f} {mid - 8.2:.3f} A 4.5 4.5 0 0 1 {x0 + 6.2:.3f} {mid - 8.2:.3f}",
+               "concave": f"M {x0 + 0.8:.3f} {mid - 8.2:.3f} A 4.5 4.5 0 0 0 {x0 + 6.2:.3f} {mid - 8.2:.3f}"}[contour]
+        body += f'<path d="{arc}" fill="none" stroke="black" stroke-width="{STROKE}"/>'
+    if tail:
+        body += (f'<text x="{x0 + 8.0:.3f}" y="{mid - 1.6:.3f}" font-family="{FONT}" font-size="{TEXT}">'
+                 f'{escape(tail)}</text>')
+    return _svg(w, h, body), (w, h)
+
+
+def edge_symbol(edge="external", condition="broken", size=""):
+    """SVG for an ISO 13715 edge condition symbol: the edge corner with its condition glyph and size
+    range. Returns (svg text, (width, height) in mm)."""
+    label = f"{condition} {size}".strip()
+    w = max(18.0, text_width(label) + 10.0)
+    h = 11.0
+    corner = "M 1.5 9.5 V 3.5 H 7.5" if edge == "external" else "M 1.5 2.0 H 5.0 V 9.5"
+    glyph = {"sharp": "M 3.2 5.2 L 5.6 3.0 M 5.6 5.4 L 3.4 3.2",
+             "broken": "M 3.0 6.4 L 6.4 3.0",
+             "chamfer": "M 3.0 6.4 L 6.4 3.0",
+             "rounded": "M 3.0 6.6 A 3.4 3.4 0 0 1 6.6 3.0",
+             "burr-free": "M 3.0 6.4 L 6.4 3.0 M 4.0 7.4 L 7.4 4.0",
+             "undercut": "M 3.2 6.8 A 2.6 2.6 0 0 0 6.8 3.2"}[condition]
+    body = (f'<path d="{corner}" fill="none" stroke="black" stroke-width="{STROKE}"/>'
+            f'<path d="{glyph}" fill="none" stroke="black" stroke-width="{STROKE}"/>'
+            f'<text x="9.0" y="6.8" font-family="{FONT}" font-size="{TEXT}">{escape(label)}</text>')
+    return _svg(w, h, body), (w, h)

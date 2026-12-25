@@ -188,12 +188,18 @@
       {"name": "Dimension", "items": [
         {"cmd": "NXStyle_PMIRapidDimension", "label": "Rapid Dimension", "size": "large"},
         {"cmd": "NXStyle_PMILinearDimension", "label": "Linear"},
-        {"cmd": "NXStyle_PMIRadialDimension", "label": "Radial"}
+        {"cmd": "NXStyle_PMIRadialDimension", "label": "Radial"},
+        {"cmd": "NXStyle_PMIAngularDimension", "label": "Angular"},
+        {"cmd": "NXStyle_PMICoordinateDimension", "label": "Coordinate"}
       ]},
       {"name": "Annotation", "items": [
         {"cmd": "NXStyle_PMINote", "label": "Note", "size": "large"},
         {"cmd": "NXStyle_PMIFeatureControlFrame", "label": "Feature Control Frame", "size": "large"},
-        {"cmd": "NXStyle_PMIDatumFeatureSymbol", "label": "Datum Feature Symbol", "size": "large"}
+        {"cmd": "NXStyle_PMIDatumFeatureSymbol", "label": "Datum Feature Symbol", "size": "large"},
+        {"cmd": "NXStyle_PMIDatumTarget", "label": "Datum Target", "size": "large"},
+        {"cmd": "NXStyle_PMISurfaceTexture", "label": "Surface Texture"},
+        {"cmd": "NXStyle_PMIWeld", "label": "Weld"},
+        {"cmd": "NXStyle_PMIEdgeCondition", "label": "Edge Condition"}
       ]},
       {"name": "Supplemental Geometry", "items": [
         {"cmd": "NXStyle_PMICenterline", "label": "Centerline", "size": "large"}
@@ -207,6 +213,7 @@
       ]},
       {"name": "Model View", "items": [
         {"cmd": "NXStyle_PMIDisplayInViews", "label": "Display in Views", "size": "large"},
+        {"cmd": "NXStyle_PMIMoveLabel", "label": "Move Label"},
         {"cmd": "NXStyle_PMINewModelView", "label": "New Model View"},
         {"cmd": "NXStyle_PMIShowAll", "label": "Show All PMI"}
       ]},
