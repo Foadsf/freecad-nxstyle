@@ -857,11 +857,28 @@ class Smoke:
         doc.recompute()
         Gui.ActiveDocument.setEdit(sk.Name)
 
+    def toolbars_settled(self, quiet_ms=300, limit_ms=5000):
+        """FreeCAD's visible toolbars once none has been visible for quiet_ms, or at the limit; and the ms waited.
+        FreeCAD shows a workbench's toolbars and the shell hides them on the next turn of the event loop. On a busy
+        machine the step after setEdit can come before that turn (seen: the sketch was not drawn yet either)."""
+        from .tutorial import qtest
+        t0 = quiet = time.monotonic()
+        while True:
+            visible = [tb.objectName() for tb in self.shell.native_toolbars() if tb.isVisible()]
+            now = time.monotonic()
+            if visible:
+                quiet = now
+            waited = round((now - t0) * 1000)
+            if now - quiet >= quiet_ms / 1000 or waited >= limit_ms:
+                return visible, waited
+            qtest().qWait(20)
+
     def s_sketch_check(self):
+        visible, waited = self.toolbars_settled()
+        self.info["ms until the Sketcher toolbars had stayed hidden for 300 ms"] = waited
         tabs = self.shell.ribbon.tab_names()
         self.check("contextual Sketch tab in sketch mode", tabs[:1] == ["Sketch"] and navigation.in_sketch_edit(),
                    tabs)
-        visible = [tb.objectName() for tb in self.shell.native_toolbars() if tb.isVisible()]
         self.check("sketcher toolbars stay hidden", not visible, visible)
         boxes = [t.objectName() for t in Gui.getMainWindow().findChildren(QtWidgets.QTabWidget)
                  if t.objectName().startswith("Overlay") and t.isVisible()]

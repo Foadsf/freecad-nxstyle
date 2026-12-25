@@ -5,6 +5,7 @@ where it meets NX's keys and layout. The key checks run with Nxt off too (the de
 Kept apart from smoke.py: these steps drive Nxt's commands on a document of their own.
 """
 
+import contextlib
 import os
 import sys
 
@@ -72,6 +73,19 @@ def _settled(ms=1500):
     return last
 
 
+@contextlib.contextmanager
+def _views_turn_at_once():
+    """FreeCAD's view animation off, and put back. Its first step comes 80 to 125 ms after the command, later on a
+    busy machine, so _settled could read the old view as the new one (seen: "want" was still the Front view)."""
+    p = App.ParamGet("User parameter:BaseApp/Preferences/View")
+    animated = p.GetBool("UseNavigationAnimations", True)
+    p.SetBool("UseNavigationAnimations", False)
+    try:
+        yield
+    finally:
+        p.SetBool("UseNavigationAnimations", animated)
+
+
 def _scene_has(type_name):
     """How many nodes of a Coin type the active view's scene holds (0 when the type is unknown)."""
     from pivy import coin
@@ -99,8 +113,9 @@ def run(smoke):
     before = App.ActiveDocument
     doc, pad, box = _probe_doc()
     try:
-        _keys(smoke, info, doc, pad, panel)
-        _double_click(smoke, info, doc, pad)
+        with _views_turn_at_once():
+            _keys(smoke, info, doc, pad, panel)
+            _double_click(smoke, info, doc, pad)
         _open_profile(info, doc)
         if on:
             _navigator_panels(smoke, info, doc, pad)
