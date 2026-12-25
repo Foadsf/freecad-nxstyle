@@ -47,7 +47,9 @@ def rank_hits(query, entries):
             rank = 4
         else:
             rank = 5          # metadata only: location, shortcut, name fragment
-        return rank, title, name
+        # Among equal-rank matches (e.g. View › Fit vs Assembly Constraints › Fit),
+        # prefer a command with a shortcut (View › Fit, Ctrl+F) over an unbound one.
+        return rank, not bool(e.get("shortcut")), title, name
 
     hits = [e for e in entries
             if q in f"{e['title']}  {e['native']}  {e['name']}  {e['location']}  {e['shortcut']}".lower()]
