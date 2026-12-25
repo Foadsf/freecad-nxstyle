@@ -132,7 +132,7 @@ TABLE = [
     Entry("User Interface Preferences", "Ctrl+2", "Std_DlgPreferences"),
     Entry("Layer Settings", "Ctrl+L", "Draft_LayerManager", workbench="DraftWorkbench",
           note="FreeCAD's Draft layer manager"),
-    Entry("Expressions", "Ctrl+E", "NXStyle_Expressions", note="a spreadsheet named Expressions"),
+    Entry("Expressions", "Ctrl+E", "NXStyle_Expressions", note="the Expressions dialog over the spreadsheet named Expressions"),
     Entry("Repeat Command", "F4", "NXStyle_RepeatCommand",
           note="runs the last modelling command again; Touch Mode (larger icons) has no key"),
     # ---- Keyboard access (NXStyle extensions, not claimed NX defaults). Keys no FreeCAD command holds: F10 is

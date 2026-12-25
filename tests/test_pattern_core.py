@@ -110,6 +110,22 @@ class PatternMapping(unittest.TestCase):
                                               "angle_mode": "pitch", "angle_pitch": 45}), [])
         self.assertEqual((g.Mode, g.Offset), ("Offset angle", 45.0))
 
+    def test_circular_direction_is_right_hand_rule(self):
+        # NX: positive pitch angle copies counter-clockwise about the axis
+        # (right-hand rule). Host PolarPattern with Reversed=False does the
+        # same about the Body Z axis (measured on FreeCAD 1.1.4), so Reverse
+        # Direction maps directly in both directions of the round trip.
+        f = FakeFeature("PartDesign::PolarPattern")
+        pc.apply_pattern(f, {"layout": "circular", "count": 4, "angle": 270,
+                             "reversed": False})
+        self.assertFalse(f.Reversed)
+        self.assertFalse(pc.params_from_feature(f)["reversed"])
+        g = FakeFeature("PartDesign::PolarPattern")
+        pc.apply_pattern(g, {"layout": "circular", "count": 4, "angle": 270,
+                             "reversed": True})
+        self.assertTrue(g.Reversed)
+        self.assertTrue(pc.params_from_feature(g)["reversed"])
+
     def test_second_direction_is_written_as_an_overall_length(self):
         f, y = FakeFeature("PartDesign::LinearPattern"), object()
         grid = {"count": 3, "length": 40, "second": True, "count2": 4, "spacing_mode2": "pitch", "pitch2": 20,

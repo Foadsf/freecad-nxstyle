@@ -11,6 +11,16 @@ Their builders make native FreeCAD features that you can go on editing, and *Rec
 
 xref:nxopen.adoc[What is implemented, and what is not].
 
+== Expressions dialog and NXStyle's own Part Navigator
+
+kbd:[Ctrl+E] opens the *Expressions* dialog: name, formula, value and unit/type, edited in place with search, interpart links to saved parts, driven dimensions with p-names, and suppression by expression.
+The storage is still the spreadsheet named `Expressions`, so `=Expressions.name` keeps working.
+
+The *Part Navigator* is now NX-Style's own: the Body history with Name/Type/Status, a rollback bar, *Dependencies* and *Details* panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*.
+FreeCAD's tree stays beside it as the *FreeCAD Tree* tab.
+
+xref:modeling.adoc#expressions[Read about expressions] and xref:user-interface.adoc#resource-bar-and-navigators[the navigators].
+
 == Extrude and Revolve from picked curves
 
 Use a whole sketch, a single curve, or tangent and connected chains from one sketch as the section.

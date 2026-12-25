@@ -4670,56 +4670,76 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         QtWidgets.QApplication.processEvents()
         return True
 
-    def k_sheet(self):
-        self.wait_for("k: new part's Body", lambda: self.body() is not None)
+    def _k_panel(self):
+        """Ctrl+E: the Expressions dialog panel (tranche 3), or None."""
+        from . import expressions_ui
         self.key("Ctrl+E")
         QtWidgets.QApplication.processEvents()
         qtest().qWait(500)
+        return expressions_ui.current()
+
+    @staticmethod
+    def _k_row(panel, name):
+        for r in range(panel.table.rowCount()):
+            if panel.table.item(r, 0).text() == name:
+                return r
+        return -1
+
+    def k_sheet(self):
+        self.wait_for("k: new part's Body", lambda: self.body() is not None)
+        panel = self._k_panel()
         doc = App.ActiveDocument
         sheet = doc.getObject("Expressions")
-        mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
-        sub = mdi.activeSubWindow() if mdi else None
-        self.progress(f"k_sheet: sheet {getattr(sheet, 'Name', None)}; active window '{sub.windowTitle() if sub else None}'")
+        self._k_sheet = sheet
+        refused = ""
+        if panel is not None:
+            # the book's 48 in and 2 in, typed in mm, in the dialog's list
+            panel.new_expression("L", "1219.2 mm")
+            panel.new_expression("N", "5")
+            panel.new_expression("D", "50.8 mm")
+            panel._validate()
+            refused = panel.error or ""
+            # N is the newton: the dialog refuses it with the reason; rename in place
+            r = self._k_row(panel, "N")
+            if r >= 0:
+                panel.table.item(r, 0).setText("N_holes")
+            panel._validate()
+            panel.apply()
+            panel.accept()
+            Gui.Control.closeDialog()
+        self._k_refused = refused
+        self._k_names = {"L": "L", "N": "N_holes", "D": "D"}
         typed = {}
         if sheet is not None:
-            # the book's 48 in and 2 in, typed in mm
-            for cell, text in (("A2", "L"), ("B2", "=1219.2 mm"), ("A3", "N"), ("B3", "5"), ("A4", "D"),
-                               ("B4", "=50.8 mm")):
-                self.type_cell(None, cell, text)
             doc.recompute()
-            typed = {c: str(sheet.getContents(c)) for c in ("A2", "B2", "A3", "B3", "A4", "B4")}
-        self._k_sheet = sheet
-        ok = typed.get("B2", "").replace(" ", "") == "=1219.2mm" and typed.get("B3") == "5"
-        self.step("Tools > Expressions (Ctrl+E): L = 48, N = 5, D = 2 (in)", "Ctrl+E opens NXStyle's Expressions sheet; "
-                  "names and values typed into its cells", DIFFERS if ok else FAIL,
-                  f"cells {typed}; NX lists expressions in a dialog, FreeCAD keeps them in a spreadsheet")
+            typed = {name: str(sheet.get(name)) for name in ("L", "N_holes", "D")
+                     if sheet.getCellFromAlias(name)}
+        ok = typed.get("L", "").startswith("1219.2") and typed.get("N_holes") == "5"
+        self.step("Tools > Expressions (Ctrl+E): L = 48, N = 5, D = 2 (in)",
+                  "Ctrl+E opens the Expressions dialog; names and formulas typed into its list",
+                  DIFFERS if ok else FAIL,
+                  f"values {typed}; N refused in the dialog ({refused}) and renamed N_holes, "
+                  "as a unit symbol cannot be an expression name here")
 
     def k_names(self):
-        """Give the value cells their names. FreeCAD refuses names that are unit symbols."""
+        """The equation hole_spacing = (L - 2D)/(N - 1), added in the dialog."""
         sheet = self._k_sheet
-        result = {}
-        for cell, name in (("B2", "L"), ("B3", "N"), ("B4", "D")):
-            try:
-                sheet.setAlias(cell, name)
-                result[name] = "ok"
-            except Exception as e:
-                result[name] = str(e)
-        refused = [n for n, r in result.items() if r != "ok"]
-        for n in refused:                                  # the workaround: another name
-            sheet.setAlias({"L": "B2", "N": "B3", "D": "B4"}[n], f"{n}_holes" if n == "N" else f"{n}_")
-        self._k_names = {n: (n if result[n] == "ok" else (f"{n}_holes" if n == "N" else f"{n}_")) for n in result}
         L, N, D = (self._k_names[k] for k in ("L", "N", "D"))
-        self.type_cell(None, "A5", "hole_spacing")
-        self.type_cell(None, "B5", f"=({L} - 2 * {D}) / ({N} - 1)")
-        sheet.setAlias("B5", "hole_spacing")
+        panel = self._k_panel()
+        if panel is not None:
+            panel.new_expression("hole_spacing", f"({L} - 2 * {D}) / ({N} - 1)")
+            panel._validate()
+            panel.apply()
+            panel.accept()
+            Gui.Control.closeDialog()
         App.ActiveDocument.recompute()
         hs = sheet.get("hole_spacing")
         hs = float(getattr(hs, "Value", hs))
-        self.step("Names L, N, D and the equation hole_spacing = (L - 2D)/(N - 1)", "alias per value cell (cell "
-                  "properties); equation typed into B5", (DIFFERS if refused else SAME) if abs(hs - 11 * IN) < 1e-6
-                  else FAIL, f"hole_spacing = {hs:.3f} mm ({11 * IN:.3f} expected, the book's 11 in); names refused: "
-                  + (", ".join(f"{n} ({result[n]}: a unit symbol, newton)" if n == "N" else f"{n} ({result[n]})"
-                               for n in refused) or "none") + f"; used {self._k_names}")
+        self.step("Names L, N, D and the equation hole_spacing = (L - 2D)/(N - 1)",
+                  "equation added as an expression in the dialog",
+                  DIFFERS if abs(hs - 11 * IN) < 1e-6 else FAIL,
+                  f"hole_spacing = {hs:.3f} mm ({11 * IN:.3f} expected, the book's 11 in); "
+                  f"used {self._k_names}")
 
     def k_bar(self):
         self.mdi_3d()
@@ -4905,18 +4925,22 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                     f"({want_pitch:.4f} wanted); volume {shape.Volume:.0f} mm^3 ({want_vol:.0f} wanted)")
 
     def k_config_b(self):
-        """Configuration B: type L 36, N 8, D 1 into the sheet; the part regenerates."""
-        doc = App.ActiveDocument
-        sheet = self._k_sheet
-        sheet.ViewObject.doubleClicked()
-        QtWidgets.QApplication.processEvents()
-        for cell, text in (("B2", "=914.4 mm"), ("B3", "8"), ("B4", "=25.4 mm")):     # 36 in, 8, 1 in
-            self.type_cell(None, cell, text)
-        doc.recompute()
+        """Configuration B: L 36, N 8, D 1 in the Expressions dialog; the part regenerates."""
+        panel = self._k_panel()
+        if panel is not None:
+            for name, formula in (("L", "914.4 mm"), ("N_holes", "8"), ("D", "25.4 mm")):
+                r = self._k_row(panel, name)
+                if r >= 0:
+                    panel.table.item(r, 1).setText(formula)
+            panel._validate()
+            panel.apply()
+            panel.accept()
+            Gui.Control.closeDialog()
+        App.ActiveDocument.recompute()
         self.mdi_3d()
         ok, detail = self.k_check(36, 8, 1)
-        self.step("Configuration B: L 36, N 8, D 1", "values typed into the sheet's cells", SAME if ok else FAIL,
-                  detail)
+        self.step("Configuration B: L 36, N 8, D 1", "values edited in the Expressions dialog",
+                  SAME if ok else FAIL, detail)
 
     def k_show(self):
         self.fit()

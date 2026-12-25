@@ -70,7 +70,7 @@ One difference from NXtips: NXtips binds **F4 to Touch Mode**, while two NX text
 | Customize | <kbd>Ctrl</kbd>+<kbd>1</kbd> | `Std_DlgCustomize` | anywhere |  |
 | User Interface Preferences | <kbd>Ctrl</kbd>+<kbd>2</kbd> | `Std_DlgPreferences` | anywhere |  |
 | Layer Settings | <kbd>Ctrl</kbd>+<kbd>L</kbd> | `Draft_LayerManager` | anywhere | FreeCAD's Draft layer manager |
-| Expressions | <kbd>Ctrl</kbd>+<kbd>E</kbd> | `NXStyle_Expressions` | anywhere | a spreadsheet named Expressions |
+| Expressions | <kbd>Ctrl</kbd>+<kbd>E</kbd> | `NXStyle_Expressions` | anywhere | the Expressions dialog over the spreadsheet named Expressions |
 | Repeat Command | <kbd>F4</kbd> | `NXStyle_RepeatCommand` | anywhere | runs the last modelling command again; Touch Mode (larger icons) has no key |
 
 ## Keyboard access (NX-Style's own keys, not NX defaults)
