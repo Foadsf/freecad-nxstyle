@@ -823,7 +823,7 @@ class Smoke:
         from .finder import ROLE_CMD, ROLE_TITLE
         cf = self.shell.finder
         title = next((cf.model.item(r).data(ROLE_TITLE) for r in range(cf.model.rowCount())
-                      if cf.model.item(r).data(ROLE_CMD) == "Std_ViewFitAll"), "Fit all")
+                      if cf.model.item(r).data(ROLE_CMD) == "Std_ViewTrimetric"), "Trimetric")
         self._finder_runs = []
         self._finder_on_run = cf.on_run
         cf.on_run = self._finder_runs.append
