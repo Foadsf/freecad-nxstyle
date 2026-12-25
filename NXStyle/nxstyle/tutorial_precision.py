@@ -212,13 +212,15 @@ class PrecisionTutorials:
 
     def s_new(self):
         self.tutorial = "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)"
+        self.shell.switch_application("modeling")     # after R the Katydid canvas is up, and a new part gets no Body
         self._docs_before = set(App.listDocuments())
         self.key("Ctrl+N")
         self.wait = 1200
 
     def s_revolve(self):
-        self.step("File > New (Ctrl+N), Model template", "Ctrl+N",
-                  SAME if set(App.listDocuments()) - self._docs_before and self.body() else FAIL, "")
+        new = set(App.listDocuments()) - self._docs_before
+        self.step("File > New (Ctrl+N), Model template", "Ctrl+N", SAME if new and self.body() else FAIL,
+                  f"new document {sorted(new)}, with a Body: {self.body() is not None}")
         Gui.Selection.clearSelection()
         b, where = self.click_ribbon("Revolve")
         self.step("Revolve, nothing selected", f"ribbon '{where} > Revolve'", SAME if b is not None else MISSING, "")
@@ -1949,20 +1951,15 @@ class PrecisionTutorials:
     def y_activate(self, name):
         """Double-click a model view in the Part Navigator (the same handler the tree calls)."""
         from . import pmi_ui, pmi_views
-        from .tutorial import qtest
-        import time
         v = self.y_views()[name]
-        v.ViewObject.doubleClicked()
-        last, t0 = None, time.monotonic()
-        while time.monotonic() - t0 < 3:                  # the view turns animated: wait until it rests
-            qtest().qWait(100)
-            q = tuple(round(c, 9) for c in self.view().getCameraOrientation().Q)
-            if q == last:
-                break
-            last = q
-        rot = self.view().getCameraOrientation()
-        d = rot.multVec(App.Vector(0, 0, -1))
         want = App.Vector(*pmi_views._unit(pmi_views.STANDARD[name][0]))
+
+        def looks_along():
+            return self.view().getCameraOrientation().multVec(App.Vector(0, 0, -1))
+        v.ViewObject.doubleClicked()
+        # the view turns animated, and on a busy machine it does not start at once: wait until it is there
+        self.wait_for(f"y: the camera at {name}", lambda: (looks_along() - want).Length < 1e-6, 5000)
+        d = looks_along()
         ok = pmi_ui.work_view(App.ActiveDocument) is v and (d - want).Length < 1e-6
         if not ok:
             self.progress(f"y_activate {name}: work {getattr(pmi_ui.work_view(App.ActiveDocument), 'Label', None)}, "

@@ -182,7 +182,7 @@ def apply_units(cfg=None):
     return names[current] if 0 <= current < len(names) else ""
 
 
-def apply(cfg=None):
+def apply(cfg=None, variant="light"):
     cfg = cfg or config.get()
     apply_units(cfg)
     v = App.ParamGet(VIEW)
@@ -210,8 +210,10 @@ def apply(cfg=None):
     main = App.ParamGet(MAIN)
     if main.GetString("StyleSheet") != base_stylesheet(cfg):
         main.SetString("StyleSheet", base_stylesheet(cfg))
-    if freecad_version() >= (1, 1) and main.GetString("Theme") != "FreeCAD Light":
-        main.SetString("Theme", "FreeCAD Light")
+    if freecad_version() >= (1, 1):
+        wanted = "FreeCAD Dark" if variant == "dark" else "FreeCAD Light"
+        if main.GetString("Theme") != wanted:
+            main.SetString("Theme", wanted)
     app = cfg.get("default_application", "modeling")
     wb = {"modeling": "PartDesignWorkbench", "drafting": "TechDrawWorkbench",
           "assemblies": "AssemblyWorkbench"}.get(app, "PartDesignWorkbench")

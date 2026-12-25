@@ -29,7 +29,8 @@ DEFAULTS = {
     "hide_native_toolbars": True,      # FreeCAD's own toolbars stay hidden (Tools > FreeCAD Menus and Toolbars shows them)
     "floating_task_panel": False,      # True = feature dialogs float over the graphics window like NX
     "stylesheet": "auto",                # FreeCAD's light stylesheet for this version; or a file name
-    "theme": "nx",                     # "nx" = NXStyle's light theme over that stylesheet; "none" = FreeCAD's look
+    "theme": "nx",                     # "nx" = NXStyle's theme over that stylesheet; "none" = FreeCAD's look
+    "theme_mode": "light",             # "light", "dark" or "system" (follow the OS); the Customise dialog's Theme tab overrides this
     "icon_theme": "nx",                # "nx" = original NX-inspired Modeling/Sketch icons; "freecad" = native icons
     "background": "studio",               # studio, white, light, light_gray_gradient, dark_gray_gradient or dark (View > Background)
     "colors": {                        # preselection, selection, body and edge colours of the graphics window
