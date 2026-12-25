@@ -341,4 +341,7 @@ class Note:
         Gui.Control.showDialog(NotePanel())
 
 
-COMMANDS = {"NXStyle_ProjectedView": ProjectedView(), "NXStyle_DraftingNote": Note()}
+from . import drafting_dim_ui as _dim_ui
+
+COMMANDS = {"NXStyle_ProjectedView": ProjectedView(), "NXStyle_DraftingNote": Note(),
+            **_dim_ui.COMMANDS}
