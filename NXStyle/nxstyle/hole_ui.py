@@ -56,16 +56,22 @@ def _body_of(obj):
 
 
 def centres_of(sketch):
-    """Labels of the sketch circles/arcs whose centres are the hole positions."""
+    """Labels of the sketch points, circles and arcs whose centres are the hole positions."""
     out = []
     for i, geo in enumerate(getattr(sketch, "Geometry", []) or []):
         try:
             construction = bool(sketch.getConstruction(i))
         except Exception:
             construction = False
-        if not construction and geo.TypeId in ("Part::GeomCircle", "Part::GeomArcOfCircle"):
+        if construction:
+            continue
+        if geo.TypeId in ("Part::GeomCircle", "Part::GeomArcOfCircle"):
             centre = getattr(geo, "Center", None)
             where = f" at {centre.x:g}, {centre.y:g}" if centre is not None else ""
+            out.append(f"Centre {len(out) + 1}{where} ({sketch.Label})")
+        elif geo.TypeId == "Part::GeomPoint":
+            x, y = getattr(geo, "X", None), getattr(geo, "Y", None)
+            where = f" at {x:g}, {y:g}" if x is not None and y is not None else ""
             out.append(f"Centre {len(out) + 1}{where} ({sketch.Label})")
     return out
 
@@ -387,7 +393,7 @@ class HolePanel:
         self.state = repr(sorted((k, repr(v)) for k, v in p.items()))
         problems = core.validate(p)
         if not centres:
-            problems = problems + ["no circle or arc in the sketch gives Hole an axis"]
+            problems = problems + ["no point, circle or arc in the sketch gives Hole an axis"]
         self.error = failed or ("; ".join(problems) if problems else None)
         if self.error is None:
             try:

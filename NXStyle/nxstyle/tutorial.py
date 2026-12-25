@@ -6250,7 +6250,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         fn = self.steps.pop(0)
         self.wait = 400
         self.progress(fn.__name__)
-        if fn.__name__.endswith("_new"):
+        if fn.__name__.endswith(("_new", "_open")):
             self.clean_slate()
         try:
             fn()
