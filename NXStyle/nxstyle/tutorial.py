@@ -6219,6 +6219,13 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             dlg = Gui.getMainWindow().findChild(QtWidgets.QDialog, "NXInformation")
             if dlg is not None and dlg.isVisible():
                 dlg.close()
+            from . import selection_filter
+            mgr = selection_filter.manager()
+            mgr.intent_memory.clear()
+            mgr._intent_touched.clear()
+            mgr.set_curve_rule("inferred")
+            mgr.set_face_rule("single")
+            mgr.set_snap_point("inferred")
             QtWidgets.QApplication.processEvents()
         except Exception as e:
             left.append(f"error {e}")
