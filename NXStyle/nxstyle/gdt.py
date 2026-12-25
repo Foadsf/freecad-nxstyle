@@ -114,7 +114,7 @@ def stacked_frame(characteristic, rows, composite=True):
     stacked single-segment frames repeat the symbol in each row. Returns (svg text, width, height mm)."""
     if characteristic not in SYMBOLS:
         raise ValueError(f"unknown characteristic {characteristic!r}")
-    body, width = [], CELL
+    body, width, widths = [], CELL, []
     for i, (tolerance, diameter, modifier, datums) in enumerate(rows):
         svg, w = feature_control_frame(characteristic, tolerance, diameter, modifier, datums)
         inner = svg[svg.index(">", svg.index("<svg")) + 1: svg.rindex("</svg>")]
@@ -122,7 +122,18 @@ def stacked_frame(characteristic, rows, composite=True):
             inner = inner.replace('freecad:editable="tolerance"', f'freecad:editable="tolerance{i + 1}"')
             inner = inner.replace('freecad:editable="datum', f'freecad:editable="row{i + 1}_datum')
         body.append(f'<g transform="translate(0,{i * H:.3f})">{inner}</g>')
+        widths.append(w)
         width = max(width, w)
+    # one rectangle, not a ragged step: a shorter row's border is extended to the common width
+    # (its last cell grows; the old right border is covered and the row outline redrawn)
+    for i, w in enumerate(widths):
+        if w < width:
+            body.append(f'<rect x="{w - STROKE:.3f}" y="{i * H + STROKE / 2:.3f}" '
+                        f'width="{width - w + STROKE / 2:.3f}" height="{H - STROKE:.3f}" '
+                        f'fill="white" stroke="none"/>')
+            body.append(f'<rect x="{STROKE / 2:.3f}" y="{i * H + STROKE / 2:.3f}" '
+                        f'width="{width - STROKE:.3f}" height="{H - STROKE:.3f}" '
+                        f'fill="none" stroke="black" stroke-width="{STROKE}"/>')
     height = H * len(rows)
     if composite and len(rows) > 1:                 # one symbol cell for all rows: blank the others, draw it once
         body.append(f'<rect x="{STROKE:.3f}" y="{STROKE:.3f}" width="{CELL - 2 * STROKE:.3f}" '

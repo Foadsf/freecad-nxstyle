@@ -116,5 +116,5 @@ except Exception:
 print(f"{len(failures)} failed" if failures else "all passed", flush=True)
 with open(RESULTS, "a", encoding="utf-8") as f:
     f.write((f"{len(failures)} failed" if failures else "all passed") + "\n")
-if failures:
-    sys.exit(1)
+sys.stdout.flush()
+os._exit(1 if failures else 0)   # sys.exit may be swallowed by freecadcmd, like an uncaught exception

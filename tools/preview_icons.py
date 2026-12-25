@@ -45,9 +45,10 @@ def main():
     painter.setPen(QtGui.QColor("#263b4e"))
     painter.setFont(font)
     painter.drawText(16, 25, "NXStyle original icons | 16 / 24 / 32 / 44 px + disabled 32 px")
-    for i, path in enumerate(files):
+    for path in files:                     # validate before painting anything
         if not QtSvg.QSvgRenderer(str(path)).isValid():
             raise ValueError(f"Invalid SVG: {path}")
+    for i, path in enumerate(files):
         x, y = i % columns * cell_w, i // columns * cell_h + 48
         painter.fillRect(x + 4, y, cell_w - 8, cell_h - 6, QtGui.QColor("white"))
         painter.drawText(x + 14, y + 21, path.stem)
@@ -58,8 +59,10 @@ def main():
             offset += size + 12
     painter.end()
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    if not image.save(str(args.out)):
+    tmp = args.out.with_suffix(args.out.suffix + ".tmp")
+    if not image.save(str(tmp), "PNG"):     # the temporary name has no image suffix to go by
         raise OSError(f"Cannot save {args.out}")
+    tmp.replace(args.out)
     print(f"Rendered {len(files)} icons at four sizes and disabled state ({font.family()}): {args.out}")
     del app
 

@@ -163,7 +163,7 @@ def apply_corrigendum(base, cor):
         if pat.search(base):
             base = pat.sub(lambda _m: body, base, count=1)
         else:
-            print(f"  corrigendum declares {kind} {name}, not found in the part: skipped", file=sys.stderr)
+            raise SystemExit(f"corrigendum declares {kind} {name}, not found in the part")
     return base
 
 
@@ -177,9 +177,19 @@ def main(argv=None):
     ap.add_argument("--dump-exp", help="also write the extracted EXPRESS of each part to this folder")
     a = ap.parse_args(argv)
 
-    texts, shorts = {}, {}
-    for spec in a.part:
+    def split_spec(spec, what):
+        if "=" not in spec:
+            ap.error(f"{what} takes NUMBER=path, not {spec!r}")
         num, path = spec.split("=", 1)
+        if not re.fullmatch(r"[0-9]+(-[0-9]+)?", num):
+            ap.error(f"{what} number {num!r} is not a part number (42, or 13584-20)")
+        return num, path
+
+    texts, shorts, errors = {}, {}, []
+    for spec in a.part:
+        num, path = split_spec(spec, "--part")
+        if num in texts:
+            ap.error(f"--part {num} given twice")
         t = text_of(path)
         texts[num] = only_schemas(fix_interfaces("\n".join(express_blocks(t))))
         shorts.update(short_names(t))
@@ -187,7 +197,9 @@ def main(argv=None):
             for old, new in RENAMES_108:
                 texts[num] = re.sub(rf"\b{old}\b", new, texts[num])
     for spec in a.cor:
-        num, path = spec.split("=", 1)
+        num, path = split_spec(spec, "--cor")
+        if num not in texts:
+            ap.error(f"--cor {num} given but no --part {num} was loaded")
         cor = "\n".join(express_blocks(text_of(path)))
         texts[num] = apply_corrigendum(texts[num], cor)
     for num, printed, corrected, why in ERRATA:
@@ -219,14 +231,15 @@ def main(argv=None):
         for s in got:                                 # a later source must not shadow a part silently
             for n in list(s["entities"]) + list(s["types"]):
                 if n in declared and declared[n] != label:
-                    print(f"  {n}: declared in {declared[n]} and again in {label}", file=sys.stderr)
+                    errors.append(f"{n}: declared in {declared[n]} and again in {label}")
                 declared.setdefault(n, label)
         print(f"{label}: {', '.join(s['name'] for s in got)} "
               f"({sum(len(s['entities']) for s in got)} entities, {sum(len(s['types']) for s in got)} types)")
         schemas += got
         if a.dump_exp:
             os.makedirs(a.dump_exp, exist_ok=True)
-            with open(os.path.join(a.dump_exp, label.replace(" ", "_") + ".exp"), "w", encoding="utf-8") as f:
+            name = re.sub(r"[^A-Za-z0-9._-]", "_", label) + ".exp"
+            with open(os.path.join(a.dump_exp, name), "w", encoding="utf-8") as f:
                 f.write(t)
     d = express.Dictionary.from_schemas(schemas)
     renamed = dict(RENAMES_108)
@@ -234,13 +247,19 @@ def main(argv=None):
     d.short_names = {k: v for k, v in shorts.items() if v in d.entities}
     lost = sorted(set(shorts.values()) - set(d.entities))
     if lost:
-        print(f"short names for entities not parsed: {', '.join(lost)}", file=sys.stderr)
+        errors.append(f"short names for entities not parsed: {', '.join(lost)}")
     for n in d.entities:                              # every supertype must resolve
         try:
             d.mapping_order(n)
         except express.ExpressError as e:
-            print(f"  {n}: {e}", file=sys.stderr)
-    d.dump(a.out)
+            errors.append(f"{n}: {e}")
+    if errors:
+        for e in errors:
+            print(f"  {e}", file=sys.stderr)
+        raise SystemExit(f"{len(errors)} dictionary error(s); {a.out} left unchanged")
+    tmp = a.out + ".tmp"
+    d.dump(tmp)
+    os.replace(tmp, a.out)
     print(f"{a.out}: {len(d.entities)} entities, {len(d.types)} types, {len(d.short_names)} short names")
 
 

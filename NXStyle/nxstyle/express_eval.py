@@ -939,7 +939,8 @@ class Evaluator:
         if name == "LENGTH":
             return None if a[0] is None else len(a[0])
         if name == "BLENGTH":
-            return None if a[0] is None else max(0, (len(a[0]) - 1) * 4 - int(a[0][0]))
+            # a Binary value is the bit string itself (p21.Binary), not its Part 21 encoded form
+            return None if a[0] is None else len(a[0])
         if name == "VALUE":
             if a[0] is None:
                 return None
@@ -976,11 +977,11 @@ class Evaluator:
             except (ValueError, OverflowError):
                 return None
         if name == "ATAN":
+            # two-argument ATAN(y, x) is quadrant-aware (ISO 10303-11, 15.2): atan2, which also
+            # covers x = 0; ATAN(0, 0) is 0 by the convention the old code already used
             if a[0] is None or a[1] is None:
                 return None
-            if a[1] == 0:
-                return math.copysign(math.pi / 2, a[0]) if a[0] else 0.0
-            return math.atan(a[0] / a[1])
+            return math.atan2(a[0], a[1]) if (a[0] or a[1]) else 0.0
         raise KeyError(name)
 
     BUILTINS = {"SIZEOF", "EXISTS", "TYPEOF", "USEDIN", "ROLESOF", "NVL", "HIINDEX", "LOINDEX", "HIBOUND",
@@ -1057,6 +1058,21 @@ class Evaluator:
             return all(self.same(x, y) is True for x, y in zip(a, b))
         return self.equal(a, b)
 
+    def _enum_order(self, v):
+        """(enumeration type name, declaration index) of an EnumV, or None when its type is not
+        known: from the type names it carries, else the (first) enumeration declaring the item."""
+        item = str(v).upper()
+        candidates = [t.rpartition(".")[2].lower() for t in getattr(v, "types", ())]
+        if self.enum_items().get(item):
+            candidates.append(self.enum_items()[item])
+        for name in candidates:
+            td = self.d.types.get(name)
+            if td is not None and td.get("kind") == "enumeration":
+                items = [it.upper() for it in self.d.enum_items(name)]
+                if item in items:
+                    return name, items.index(item)
+        return None
+
     def compare(self, op, a, b):
         if a is None or b is None:
             return UNKNOWN
@@ -1073,6 +1089,12 @@ class Evaluator:
                 return all(any(self.equal(x, y) is True for y in b) for x in a)
             if op == ">=":
                 return all(any(self.equal(x, y) is True for y in a) for x in b)
+        if isinstance(a, EnumV) and isinstance(b, EnumV):
+            # enumerations order by declaration, not alphabetically (ISO 10303-11, 8.4.1)
+            a, b = self._enum_order(a), self._enum_order(b)
+            if a is None or b is None or a[0] != b[0]:
+                raise EvalError("enumeration values of different (or unknown) types cannot be ordered")
+            a, b = a[1], b[1]
         if isinstance(a, (bool, _Unknown)) or isinstance(b, (bool, _Unknown)):
             order = {False: 0, UNKNOWN: 1, True: 2}
             a, b = order[a], order[b]
@@ -1492,19 +1514,17 @@ class Evaluator:
                 raise EvalError("REPEAT with increment 0")
             sc = _Scope(s)
             i = a
-            seq = []
-            while (step > 0 and i <= b) or (step < 0 and i >= b):
-                seq.append(i)
-                i += step
         else:
-            seq = None
-        n = 0
+            i = step = b = None
         while True:
-            if seq is not None:
-                if n >= len(seq):
+            if var is not None:
+                # incrementally, never materialising the sequence: a huge range with a WHILE
+                # that fails at once, or an ESCAPE, must not hang or exhaust memory first, and
+                # the step budget ticks per iteration below
+                if not ((step > 0 and i <= b) or (step < 0 and i >= b)):
                     return
-                sc.vars[var] = seq[n]
-            n += 1
+                sc.vars[var] = i
+                i += step
             if whl is not None and self.eval(whl, sc) is not True:
                 return
             try:

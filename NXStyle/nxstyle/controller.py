@@ -30,7 +30,7 @@ import FreeCADGui as Gui
 from . import command_core as core
 from . import selection_core
 from . import selection_filter
-from .qt import QtCore, QtWidgets, Qt
+from .qt import QtCore, QtWidgets, Qt, dialog_button, esc_cancels
 
 
 def _alive(w):
@@ -641,6 +641,7 @@ class Session:
             pass
         self.visibility = {}
         self.gate_kind = None
+        self.transaction = None   # name of the transaction this session opened, if any
 
     def remember_visibility(self, *objs):
         for o in objs:
@@ -838,12 +839,15 @@ class _CancelFilter(QtCore.QObject):
                 QtCore.QTimer.singleShot(0, self.ctl.cancel)
                 return True
             return False
-        # Esc anywhere in the main window, as NX's Esc = Cancel. A shortcut on Esc would take the key before the
-        # panel sees it (measured: the edit was committed), so the shortcut override is claimed as well. So is the
-        # release: while a feature is edited, FreeCAD's view answers it with an Esc press of its own to the Tasks
-        # panel and a resetEdit() (ViewProvider::eventCallback).
+        # Esc in the panel or the 3D view cancels, as NX's Esc does; Esc in a text field
+        # elsewhere (the Command Finder, a quantity field outside the panel) is that
+        # field's. A shortcut on Esc would take the key before the panel sees it
+        # (measured: the edit was committed), so the shortcut override is claimed as well.
+        # So is the release: while a feature is edited, FreeCAD's view answers it with an Esc
+        # press of its own to the Tasks panel and a resetEdit() (ViewProvider::eventCallback).
         if t in self.ESC and ev.key() == Qt.Key_Escape \
-                and not self._in_popup(obj) and QtWidgets.QApplication.activeModalWidget() is None:
+                and not self._in_popup(obj) and QtWidgets.QApplication.activeModalWidget() is None \
+                and esc_cancels(obj, roots=(s.box, s.anchor)):
             if t == QtCore.QEvent.ShortcutOverride:
                 ev.accept()
             elif t == QtCore.QEvent.KeyPress:
@@ -965,6 +969,24 @@ class Controller:
         self.session = s
         return self._guarded(s, self._begin)
 
+    @staticmethod
+    def _own_transaction(s):
+        """The active transaction is the one this session opened (by name; FreeCAD
+        exposes no stronger identity). A foreign transaction is never closed."""
+        try:
+            active = App.getActiveTransaction()
+        except Exception:
+            return False
+        return active is not None and getattr(s, "transaction", None) is not None \
+            and active == s.transaction
+
+    def _close_own_transaction(self, s, abort):
+        if self._own_transaction(s):
+            App.closeActiveTransaction(abort)
+            s.transaction = None
+            return True
+        return False
+
     def _guarded(self, s, start):
         """Run a command's start; a failure before its panel opens ends the command (failed, with the reason)
         instead of leaving the controller busy with a command that never opened."""
@@ -977,8 +999,9 @@ class Controller:
             self.log(reason)
             if self.session is s:
                 try:
-                    if App.getActiveTransaction():
-                        App.closeActiveTransaction(True)       # nothing of a command that never opened stays
+                    # nothing of a command that never opened stays; a foreign
+                    # transaction that became active meanwhile is left alone
+                    self._close_own_transaction(s, True)
                 except Exception:
                     pass
                 s.error = reason
@@ -1006,6 +1029,7 @@ class Controller:
         from . import commands
         commands.pending_feature["command"] = self._section_done
         commands.pending_feature["sketch"] = None
+        commands.pending_feature["support"] = None
         self._ensure_work_body(s)
         before = {o.Name for o in s.doc.Objects}
         Gui.runCommand("PartDesign_NewSketch")
@@ -1084,10 +1108,11 @@ class Controller:
         s.stage = "build"
         s.undo_names = list(s.doc.UndoNames)     # the sketch made inside the command has its own undo steps
         App.setActiveTransaction(s.adapter.name, True)
+        s.transaction = App.getActiveTransaction()
         try:
             feature = s.adapter.build(s, plan)
         except Exception as e:
-            App.closeActiveTransaction(True)
+            self._close_own_transaction(s, True)
             self._end("failed", f"{s.adapter.name} could not start: {e}")
             return False
         s.feature_name = feature.Name
@@ -1134,6 +1159,7 @@ class Controller:
         self._start_timer()
         self._listen()
         App.setActiveTransaction("Edit " + adapter.name, True)
+        s.transaction = App.getActiveTransaction()
         s.stage = "parameterize"
         self._watch()
         Gui.getDocument(s.doc.Name).setEdit(feature, 0)
@@ -1268,12 +1294,10 @@ class Controller:
 
     @staticmethod
     def _press_cancel():
-        dock = _tasks_dock()
-        for box in dock.findChildren(QtWidgets.QDialogButtonBox) if dock is not None else []:
-            b = box.button(QtWidgets.QDialogButtonBox.Cancel)
-            if b is not None and b.isVisible() and b.isEnabled():
-                b.click()
-                return
+        b = dialog_button(QtWidgets.QDialogButtonBox.Cancel)
+        if b is not None and b.isVisible() and b.isEnabled():
+            b.click()
+            return
         try:
             if Gui.Control.activeDialog():
                 Gui.Control.closeDialog()
@@ -1407,8 +1431,8 @@ class Controller:
         began (that is how PartDesign's own OK commits). PartDesign's Cancel aborts first too."""
         s = self.session
         try:
-            if App.getActiveTransaction():
-                App.closeActiveTransaction(True)
+            if App.getActiveTransaction() is not None and not self._close_own_transaction(s, True):
+                s.error = "another transaction is active; this command's preview was left to it"
             with _EscHeldOff():
                 s.doc.recompute()
         except Exception as e:
@@ -1416,15 +1440,29 @@ class Controller:
 
     def _close_panel(self):
         s = self.session
+        anchor = s.anchor
         self._remove_box()
+        own = False
         try:
             gdoc = Gui.getDocument(s.doc.Name)
-            if gdoc.getInEdit() is not None:
+            in_edit = gdoc.getInEdit()
+            if in_edit is not None and getattr(in_edit, "Object", None) is not None \
+                    and in_edit.Object.Name == s.feature_name:
+                own = True
                 gdoc.resetEdit()
         except Exception:
             pass
+        # close the dialog only when it is still this command's (its content holds
+        # the anchor, or the feature was in edit); a foreign dialog stays open
+        if not own and _alive(anchor):
+            w = anchor
+            while w is not None:
+                if w.objectName() == "Tasks":
+                    own = True
+                    break
+                w = w.parentWidget()
         try:
-            if Gui.Control.activeDialog():
+            if own and Gui.Control.activeDialog():
                 Gui.Control.closeDialog()
         except Exception:
             pass
@@ -1483,12 +1521,10 @@ class Controller:
             Gui.Control.activeTaskDialog().setEscapeButtonEnabled(False)
         except Exception:
             pass
-        dock = _tasks_dock()
         s.filtered = [QtWidgets.QApplication.instance()]
-        if dock is not None:
-            s.filtered += [bb.button(QtWidgets.QDialogButtonBox.Cancel)
-                           for bb in dock.findChildren(QtWidgets.QDialogButtonBox)
-                           if bb.button(QtWidgets.QDialogButtonBox.Cancel) is not None]
+        cancel = dialog_button(QtWidgets.QDialogButtonBox.Cancel, anchor)
+        if cancel is not None:
+            s.filtered.append(cancel)
         for w in s.filtered:
             w.installEventFilter(self.cancel_filter)
         for w in anchor.findChildren(QtWidgets.QAbstractSpinBox):
@@ -1520,12 +1556,8 @@ class Controller:
         self.validate(force=True)
 
     def _ok_button(self):
-        dock = _tasks_dock()
-        for box in dock.findChildren(QtWidgets.QDialogButtonBox) if dock is not None else []:
-            b = box.button(QtWidgets.QDialogButtonBox.Ok)
-            if b is not None:
-                return b
-        return None
+        s = self.session
+        return dialog_button(QtWidgets.QDialogButtonBox.Ok, s.anchor if s is not None else None)
 
     def validate(self, force=False):
         """validate: the error state (blocks OK) and warnings (shown, do not block)."""
@@ -1661,7 +1693,7 @@ class Controller:
         name = s.adapter.name if not s.edit else "Edit " + s.adapter.name
         note = ""
         try:
-            pending = App.getActiveTransaction() is not None
+            pending = self._own_transaction(s)
         except Exception:
             pending = False
         if pending and not s.cancelled:
@@ -1709,8 +1741,8 @@ class Controller:
                     vo.Visibility = True
         elif outcome in ("cancelled", "failed") and doc_open:
             self._restore_visibility(s)
-            if s.edges is not None:
-                Gui.Selection.clearSelection()           # the section's highlight, not a pick of the user's
+            if s.edges is not None and self._highlighted(s):
+                Gui.Selection.clearSelection()           # only the section's highlight: a fresh pick stays
             if not Gui.Selection.getSelectionEx("", 0):       # nothing picked since: put the old selection back
                 for d, o, sub in s.selection:
                     try:

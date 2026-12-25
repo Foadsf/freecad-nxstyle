@@ -25,12 +25,18 @@ import FreeCAD as App
 # does not have. Everything else in the package must import headless.
 GUI_ONLY = {"boot"}
 
-# The bundled add-ons, each by a package it ships: (name, import, folder name under vendor/)
+# The bundled add-ons, each by a package it ships: (name, import, folder name under vendor/).
+# NXSTYLE_CHECK_ADDONS (set by launch_nx.py --headless-check) names the ones this bundle is
+# expected to load; DFM needs OCP and Nxt needs FreeCAD 1.1, so they are checked only when named.
 ADDONS = [
     ("Strata", "strata", "freecad-strata"),
     ("Katydid", "katydid", "Katydid"),
+    ("SheetMetal", "SheetMetalCmd", "FreeCAD_SheetMetal"),
     ("LCInterlocking", "lasercut", "LCInterlocking"),
+    ("DFM", "freecad.DFM", "FreeCAD-DFM-Workbench"),
+    ("Nxt", "freecad.nxt", "FreeCAD-Nxt"),
 ]
+DEFAULT_ADDONS = {"Strata", "Katydid", "SheetMetal", "LCInterlocking"}
 
 checks = []
 
@@ -67,7 +73,10 @@ def main():
             failed.append(f"{mod}: {type(e).__name__}: {e}")
     check("NX-Style modules import headless", not failed, f"{loaded} loaded" + (f"; failed: {failed}" if failed else ""))
 
+    wanted = {x.strip() for x in os.environ.get("NXSTYLE_CHECK_ADDONS", "").split(",") if x.strip()} or DEFAULT_ADDONS
     for name, package, folder in ADDONS:
+        if name not in wanted:
+            continue
         try:
             m = importlib.import_module(package)
             where = os.path.dirname(os.path.abspath(m.__file__))

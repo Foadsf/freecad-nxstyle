@@ -20,10 +20,16 @@ SUBSYSTEM_WINDOWS_GUI = 2
 
 def ico_images(path: Path) -> list[bytes]:
     data = path.read_bytes()
+    if len(data) < 6:
+        raise ValueError(f"{path.name} is too short to be an .ico")
     _reserved, _type, count = struct.unpack_from("<HHH", data, 0)
     images = []
     for i in range(count):
+        if 6 + 16 * i + 16 > len(data):
+            raise ValueError(f"{path.name}: icon entry {i} is truncated")
         size, offset = struct.unpack_from("<II", data, 6 + 16 * i + 8)
+        if offset + size > len(data):
+            raise ValueError(f"{path.name}: icon image {i} runs past the end of the file")
         images.append(data[offset:offset + size])
     return images
 
@@ -38,8 +44,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--icon", type=Path, required=True)
     args = ap.parse_args(argv)
 
-    pe = pefile.PE(str(args.exe))
     problems = []
+    try:
+        pe = pefile.PE(str(args.exe))
+    except Exception as e:
+        print(f"FAIL  {args.exe.name} is not a readable PE file: {e}")
+        print("FAILED")
+        return 1
     if pe.FILE_HEADER.Machine != MACHINES[args.arch]:
         problems.append(f"machine 0x{pe.FILE_HEADER.Machine:04x}, not {args.arch} (0x{MACHINES[args.arch]:04x})")
     if pe.OPTIONAL_HEADER.Subsystem != SUBSYSTEM_WINDOWS_GUI:
@@ -47,14 +58,21 @@ def main(argv: list[str] | None = None) -> int:
 
     resources: dict[int, list[bytes]] = {}
     root = getattr(pe, "DIRECTORY_ENTRY_RESOURCE", None)
-    for kind in root.entries if root else []:
-        for entry in kind.directory.entries:
-            for lang in entry.directory.entries:
-                rva, size = lang.data.struct.OffsetToData, lang.data.struct.Size
-                resources.setdefault(kind.id, []).append(pe.get_memory_mapped_image()[rva:rva + size])
+    try:
+        for kind in root.entries if root else []:
+            for entry in kind.directory.entries:
+                for lang in entry.directory.entries:
+                    rva, size = lang.data.struct.OffsetToData, lang.data.struct.Size
+                    resources.setdefault(kind.id, []).append(pe.get_memory_mapped_image()[rva:rva + size])
+    except Exception as e:
+        problems.append(f"the resource directory cannot be walked: {e}")
     if not resources.get(RT_GROUP_ICON):
         problems.append("no icon group resource")
-    want = ico_images(args.icon)
+    try:
+        want = ico_images(args.icon)
+    except (OSError, ValueError) as e:
+        problems.append(str(e))
+        want = []
     have = resources.get(RT_ICON, [])
     missing = [i for i, img in enumerate(want) if img not in have]
     if missing:
@@ -64,9 +82,21 @@ def main(argv: list[str] | None = None) -> int:
     for info in getattr(pe, "FileInfo", []) or []:
         for item in info:
             for table in getattr(item, "StringTable", []):
-                strings.update({k.decode(): v.decode() for k, v in table.entries.items()})
-    if strings.get("ProductVersion") != args.version:
-        problems.append(f"ProductVersion {strings.get('ProductVersion')!r}, not {args.version!r}")
+                strings.update({k.decode(errors="replace"): v.decode(errors="replace")
+                                for k, v in table.entries.items()})
+    for field in ("ProductVersion", "FileVersion"):
+        if strings.get(field) != args.version:
+            problems.append(f"{field} {strings.get(field)!r}, not {args.version!r}")
+    # the numeric FILEVERSION/PRODUCTVERSION of VS_FIXEDFILEINFO, when present
+    try:
+        fixed = pe.VS_FIXEDFILEINFO[0]
+        for field, ms, ls in (("FILEVERSION", fixed.FileVersionMS, fixed.FileVersionLS),
+                              ("PRODUCTVERSION", fixed.ProductVersionMS, fixed.ProductVersionLS)):
+            numeric = f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}"
+            if numeric != args.version:
+                problems.append(f"{field} {numeric!r}, not {args.version!r}")
+    except Exception:
+        pass
 
     print(f"{args.exe.name}: machine 0x{pe.FILE_HEADER.Machine:04x}, subsystem {pe.OPTIONAL_HEADER.Subsystem}, "
           f"{len(have)} icon images, {strings.get('ProductName')} {strings.get('ProductVersion')}")

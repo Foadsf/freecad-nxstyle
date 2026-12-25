@@ -437,5 +437,9 @@ def main():
     print(f"{len(failures)} failure(s)", flush=True)
 
 
-main()
+try:
+    main()
+except Exception:                      # freecadcmd exits 0 on an uncaught exception: count it as a failure
+    check(False, "the test ran to its end", traceback.format_exc())
+sys.stdout.flush()
 os._exit(1 if failures else 0)

@@ -5,7 +5,7 @@ import FreeCADGui as Gui
 
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from . import command_help, icon_theme, theme
-from .ribbon import clean_text, command_action
+from .ribbon import clean_text, command_action, trigger
 
 ROLE_CMD = Qt.UserRole + 1
 ROLE_TITLE = Qt.UserRole + 2
@@ -14,6 +14,44 @@ ROLE_SHORTCUT = Qt.UserRole + 4
 ROLE_DESCRIPTION = Qt.UserRole + 5
 ROLE_NATIVE = Qt.UserRole + 6
 ROLE_LOCATION = Qt.UserRole + 7
+
+
+def _run(name):
+    """Run a command the user picked. Std_New goes through its action, so the shell knows the user asked."""
+    if name == "Std_New":
+        trigger(name)
+    else:
+        Gui.runCommand(name)
+
+
+def rank_hits(query, entries):
+    """Command names best-first for Enter: exact/prefix title matches before substring
+    matches, and a hit only in the search metadata (location, shortcut, internal name
+    fragments) last, so Enter never runs an incidental alphabetical substring hit.
+    entries: dicts with name/title/native/location/shortcut."""
+    q = query.strip().lower()
+    if not q:
+        return []
+
+    def score(e):
+        title, native, name = e["title"].lower(), e["native"].lower(), e["name"].lower()
+        if q == title or q == native:
+            rank = 0
+        elif title.startswith(q) or native.startswith(q):
+            rank = 1
+        elif any(word.startswith(q) for word in title.split() + native.split()):
+            rank = 2
+        elif q in title or q in native:
+            rank = 3
+        elif q == name or name.startswith(q):
+            rank = 4
+        else:
+            rank = 5          # metadata only: location, shortcut, name fragment
+        return rank, title, name
+
+    hits = [e for e in entries
+            if q in f"{e['title']}  {e['native']}  {e['name']}  {e['location']}  {e['shortcut']}".lower()]
+    return [e["name"] for e in sorted(hits, key=score)]
 
 
 class ResultDelegate(QtWidgets.QStyledItemDelegate):
@@ -244,7 +282,7 @@ class CommandFinder(QtWidgets.QLineEdit):
         if self.on_run:
             self.on_run(name)
         # Recheck after queued document/selection updates, before native dispatch.
-        QtCore.QTimer.singleShot(0, lambda: Gui.runCommand(name) if self._enabled(name) else None)
+        QtCore.QTimer.singleShot(0, lambda: _run(name) if self._enabled(name) else None)
         # QLineEdit's completer connection fills the field after mouse activation.
         # Clear after that connection too, so search metadata never remains visible.
         QtCore.QTimer.singleShot(0, self.clear)
@@ -261,7 +299,11 @@ class CommandFinder(QtWidgets.QLineEdit):
         if popup.isVisible() and selected.isValid() and selected.data(ROLE_CMD) in hits:
             self._run(selected.data(ROLE_CMD))
             return
-        for name in hits:
+        entries = [{"name": item.data(ROLE_CMD), "title": item.data(ROLE_TITLE) or "",
+                    "native": item.data(ROLE_NATIVE) or "", "location": item.data(ROLE_LOCATION) or "",
+                    "shortcut": item.data(ROLE_SHORTCUT) or ""}
+                   for item in (self.model.item(row) for row in range(self.model.rowCount()))]
+        for name in rank_hits(self.text(), entries):
             if self._enabled(name):
                 self._run(name)
                 break

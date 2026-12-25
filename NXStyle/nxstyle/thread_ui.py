@@ -15,7 +15,8 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import config, precise_input, selection_filter as sf, thread_core as core, thread_feature as tf
-from .primitive_ui import (STYLE, Step, _EscFilter, _alive, _dialog_button, _ensure_partdesign, _int,
+from .primitive_ui import (STYLE, Step, _EscFilter, _alive, _close_transaction, _dialog_button,
+                           _ensure_partdesign, _foreign_transaction, _int, _open_transaction, _own_dialog_open,
                            _update_commands, body_of, mm, quantity_field, set_mm, solid_tip)
 from .qt import QtCore, QtWidgets
 
@@ -90,6 +91,7 @@ class ThreadPanel:
         self.available = None
         self.committed = []
         self.token = None
+        self.transaction = None
         self.timer = None
         self.selection = []
         self.undo_names = list(self.doc.UndoNames) if self.doc is not None else []
@@ -397,10 +399,11 @@ class ThreadPanel:
     # ------------------------------------------------------------ build
     def _abort_preview(self):
         self._restore_visibility()
-        if App.getActiveTransaction():
-            App.closeActiveTransaction(True)
+        if _foreign_transaction(self):
+            raise core.CommandError("another transaction is active; the preview was left to it")
+        _close_transaction(self, True)
         self.doc.recompute()
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         self.feature_name = self.sketch_name = None
         self.built = None
 
@@ -487,7 +490,7 @@ class ThreadPanel:
             self.status.setText(text)
             self.status.setStyleSheet(STYLE[kind])
         for which in (QtWidgets.QDialogButtonBox.Ok, QtWidgets.QDialogButtonBox.Apply):
-            b = _dialog_button(which)
+            b = _dialog_button(which, self.form)
             if b is not None:
                 b.setEnabled(self.error is None)
                 b.setToolTip(self.error or "")
@@ -497,13 +500,13 @@ class ThreadPanel:
         self.open = True
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
-        self.token = sf.manager().push(self.layer)
+        self.token = sf.manager().push(self.layer, own_dialog=True)
         Gui.Selection.addObserver(self)
         self.selection = [(x.DocumentName, x.ObjectName, sub) for x in Gui.Selection.getSelectionEx("", 0)
                           for sub in (x.SubElementNames or ("",))]
         Gui.Selection.clearSelection()
         self.undo_names = list(self.doc.UndoNames)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         if self.edit:
             base = getattr(self.feature(), "BaseFeature", None)
             self.base_volume = tf.volume(base) if base is not None else 0.0
@@ -547,7 +550,9 @@ class ThreadPanel:
             log(f"Thread: OK refused: {self.error}")
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._end("committed")
         return True
 
@@ -559,8 +564,9 @@ class ThreadPanel:
     def cancel(self):
         """Esc: as the Cancel button."""
         if self.open:
+            own = _own_dialog_open(self)
             self.reject()
-            if Gui.Control.activeDialog():
+            if own and Gui.Control.activeDialog():
                 Gui.Control.closeDialog()
 
     def apply(self):
@@ -569,26 +575,31 @@ class ThreadPanel:
         if self.error is not None or not self.open:
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._record("committed")
         self.visibility = {}
         self.feature_name = self.sketch_name = self.body_name = None
         self.built = None
         self.cyl = self.picked = self.start_s = None
         self.undo_names = list(self.doc.UndoNames)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         self.activate("cylinder")
         self._refresh_steps()
         self._poll(force=True)
         return True
 
     def _commit(self):
-        App.closeActiveTransaction(False)
+        if not _close_transaction(self, False):
+            self.error = "another transaction is active; nothing was committed"
+            return False
         f = self.feature()
         if f is not None:
             self.committed.append(f)
         if not self.edit:
             _remembered.update(type=self.type.currentText(), rotation=self.rotation.currentText())
+        return True
 
     def _end(self, outcome, note="", abort=False):
         if not self.open:
@@ -596,8 +607,10 @@ class ThreadPanel:
         if abort:
             try:
                 self._restore_visibility()
-                if App.getActiveTransaction():
-                    App.closeActiveTransaction(True)
+                if _foreign_transaction(self):
+                    note = (note + "; " if note else "") + "another transaction is active; left alone"
+                else:
+                    _close_transaction(self, True)
                 if self.doc.Name in App.listDocuments():
                     self.doc.recompute()
             except Exception as e:

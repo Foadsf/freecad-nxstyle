@@ -38,6 +38,13 @@ def judge(path, harness="smoke", child=0, **kw):
     return code, err.getvalue()
 
 
+class Modals(unittest.TestCase):
+    def test_a_question_nobody_expected_fails_the_replay_a_freecad_notice_does_not(self):
+        seen = ["Sketcher Constraint Substitution", "Save As", "Delete: sure? -> accepted", "Save As"]
+        self.assertEqual(harness_result.unexpected_modals(seen), ["Save As", "Save As"])
+        self.assertEqual(harness_result.expected_modals(seen), [seen[0], seen[2]])
+
+
 class Contract(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -107,6 +114,37 @@ class Contract(unittest.TestCase):
         p = write(self.dir, harness="tutorial", rows=rows, planned=("a_new", "a_part"), ran=("a_new", "a_part"),
                   dropped=["a_part"])
         self.assertEqual(judge(p, harness="tutorial")[0], 1)
+
+    def test_outcomes_and_tutorial_keys_are_the_same_on_both_sides(self):
+        self.assertEqual(launch_nx.TUTORIAL_OUTCOMES, harness_result.OUTCOMES)
+        self.assertEqual(launch_nx.TUTORIAL_KEYS, harness_result.TUTORIAL_KEYS)
+
+    def test_unknown_tutorial_outcome_is_not_a_pass(self):
+        # only "FAILED" fails a run, so a typo'd outcome must be an invalid result, never success
+        for outcome in ("FAIL", "failed", "FAILED ", ""):
+            with self.subTest(outcome=outcome):
+                rows = [{"tutorial": "A: x", "n": 1, "nx": "n", "replay": "r",
+                         "outcome": outcome, "detail": ""}]
+                p = write(self.dir, harness="tutorial", rows=rows)
+                self.assertEqual(judge(p, harness="tutorial")[0], launch_nx.EXIT_INVALID_RESULT)
+
+    def test_tutorial_row_missing_keys_is_an_invalid_result_not_a_crash(self):
+        p = write(self.dir, harness="tutorial", rows=[{"outcome": "same"}])
+        self.assertEqual(judge(p, harness="tutorial")[0], launch_nx.EXIT_INVALID_RESULT)
+
+    def test_unexpected_modal_and_late_misread_fail_the_run(self):
+        # recorded in info, outside the step rows: an auto-rejected dialog no step expected, and a
+        # typed number misread after the last step row
+        for info in ({"unexpected modal dialogs": ["Error: boom"]},
+                     {"typed numbers misread after the last step": ["typed '1', the field read 2"]}):
+            with self.subTest(info=info):
+                p = write(self.dir, harness="tutorial", info=info)
+                self.assertEqual(judge(p, harness="tutorial")[0], 1)
+
+    def test_expected_accepted_modal_does_not_fail_the_run(self):
+        p = write(self.dir, harness="tutorial",
+                  info={"unexpected modal dialogs": ["Delete? -> accepted"]})
+        self.assertEqual(judge(p, harness="tutorial")[0], 0)
 
     def test_writer_leaves_no_temporary_file(self):
         write(self.dir)

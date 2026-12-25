@@ -136,21 +136,29 @@ def profile(major, minor, pitch, angle, internal=False, surface=None):
         crest = 7.0 * pitch / 16.0                       # half the groove at the major diameter
         root = crest - depth * slope                     # half the groove at the minor diameter
         if root <= 1e-6 * pitch:
+            # depth is radial (r_maj - r_min); the flanks meet at radial depth crest/slope
             raise CommandError(f"the flanks meet before the Minor Diameter: with Pitch {pitch:g} and Angle "
-                               f"{angle:g} the thread is at most {2 * crest / slope:.4g} deep; make the Minor "
+                               f"{angle:g} the thread is at most {crest / slope:.4g} deep; make the Minor "
                                "Diameter larger")
         outer = max(r_maj, surface if surface else r_maj) + margin
-        return [(r_min, -root), (r_min, root), (r_maj, crest), (outer, crest), (outer, -crest), (r_maj, -crest)]
+        # extension past the surface at the flank half-width there (clamped to the flank segment),
+        # not always the major-diameter half-width: a blank turned under major diameter then has
+        # no step where the profile leaves its surface
+        at_surface = crest if not surface else min(crest, max(root, crest - (r_maj - surface) * slope))
+        return [(r_min, -root), (r_min, root), (r_maj, crest), (outer, at_surface), (outer, -at_surface),
+                (r_maj, -crest)]
     root = pitch / 16.0                                  # half the groove at the major diameter
     crest = root + depth * slope                         # half the groove at the minor diameter
     if crest >= 0.5 * pitch - 1e-6 * pitch:
         raise CommandError(f"the grooves of neighbouring turns would meet: with Pitch {pitch:g} and Angle "
-                           f"{angle:g} the thread is at most {2 * (0.5 * pitch - root) / slope:.4g} deep; make the "
+                           f"{angle:g} the thread is at most {(0.5 * pitch - root) / slope:.4g} deep; make the "
                            "Minor Diameter larger")
     inner = min(r_min, surface if surface else r_min) - margin
     if inner <= 0:
         inner = 0.5 * min(r_min, surface if surface else r_min)
-    return [(inner, -crest), (r_min, -crest), (r_maj, -root), (r_maj, root), (r_min, crest), (inner, crest)]
+    at_surface = crest if not surface else min(crest, max(root, crest - (surface - r_min) * slope))
+    return [(inner, -at_surface), (r_min, -crest), (r_maj, -root), (r_maj, root), (r_min, crest),
+            (inner, at_surface)]
 
 
 def half_span(points):

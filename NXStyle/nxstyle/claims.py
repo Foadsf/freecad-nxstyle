@@ -360,28 +360,31 @@ def parts(doc):
 
 
 def _inner(claim_shape, margin):
-    """The claim shrunk by the margin (members must stay inside this)."""
+    """(The claim shrunk by the margin, whether the offset worked): members must stay inside
+    this. A failed offset is reported by check() -- silently checking against the unshrunk
+    claim would report volumes as if the margin were zero while claiming it was applied."""
     if margin <= 0:
-        return claim_shape
+        return claim_shape, True
     try:
         s = claim_shape.makeOffsetShape(-margin, 1e-4, join=2)
-        if s.isValid() and s.Volume > 0:
-            return s
+        if s.isValid() and 0 < s.Volume < claim_shape.Volume:
+            return s, True
     except Exception:
         pass
-    return claim_shape
+    return claim_shape, False
 
 
 def _grown(claim_shape, margin):
+    """(The claim grown by the margin, whether the offset worked)."""
     if margin <= 0:
-        return claim_shape
+        return claim_shape, True
     try:
         s = claim_shape.makeOffsetShape(margin, 1e-4, join=2)
         if s.isValid() and s.Volume > claim_shape.Volume:
-            return s
+            return s, True
     except Exception:
         pass
-    return claim_shape
+    return claim_shape, False
 
 
 def check(doc):
@@ -401,8 +404,10 @@ def check(doc):
         margin = float(c.Margin)
         level = getattr(c, "Level", LEVELS[0])
         own = []
+        margin_failed = False
         if c.ClaimType == "Keep-in":
-            inner = _inner(cshape, margin)
+            inner, ok = _inner(cshape, margin)
+            margin_failed = not ok
             for m in c.Members:
                 for part in expand([m], level):
                     out = global_shape(part).cut(inner)
@@ -414,7 +419,12 @@ def check(doc):
                                          f": {out.Volume:.1f} mm³ outside"})
                         bad.append(out)
                 own.append(m.Name)
-        grown = _grown(cshape, margin)
+        grown, ok = _grown(cshape, margin)
+        if margin and (margin_failed or not ok):
+            findings.append({"kind": "margin", "claim": c.Label, "other": "", "volume": 0.0,
+                             "text": f"{c.Label}: the {margin:g} mm margin could not be applied "
+                                     "(offsetting the claim failed); the check below is against "
+                                     "the un-margined claim"})
         if level == "Components":
             if layout_components is None:
                 layout_components = [(p, p.Shape) for o, _ in layout for p in components(o)]
@@ -437,7 +447,7 @@ def check(doc):
         for b in cs[i + 1:]:
             if a.ClaimType == "Keep-out" and b.ClaimType == "Keep-out":
                 continue
-            common = a.Shape.common(b.Shape)
+            common = global_shape(a).common(global_shape(b))  # where the claims are, not local shapes
             if common.Volume > TOL:
                 findings.append({"kind": "overlap", "claim": a.Label, "other": b.Label, "volume": common.Volume,
                                  "text": f"{a.Label} and {b.Label} claim the same {common.Volume:.1f} mm³"})

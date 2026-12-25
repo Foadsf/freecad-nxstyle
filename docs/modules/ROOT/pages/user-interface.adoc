@@ -169,7 +169,7 @@ Macro commands from your normal FreeCAD come across with `"import_preferences": 
 
 == Touch Mode and FreeCAD's own interface
 
-* kbd:[F4] toggles *Touch Mode*: larger ribbon and bar icons.
+* *Touch Mode* (Command Finder) toggles larger ribbon and bar icons; kbd:[F4] repeats the last modelling command.
 * *Tools › FreeCAD Menus and Toolbars* brings back FreeCAD's own menu bar and toolbars at any time; the same button hides them again.
 
 == Look and theme

@@ -11,7 +11,7 @@ SMALL = 16
 ROWS = 3
 
 
-_sub_cache = {"count": -1, "index": {}}
+_sub_cache = {"names": None, "index": {}}
 
 
 def sub_actions():
@@ -20,9 +20,9 @@ def sub_actions():
     Some FreeCAD 'commands' (e.g. the draw styles) only exist as actions in a
     group command such as Std_DrawStyle; this lets specs name them directly.
     """
-    names = Gui.listCommands()
-    if _sub_cache["count"] != len(names):
-        index = {}
+    names = tuple(Gui.listCommands())
+    if _sub_cache.get("names") != names:   # identity, not count: a workbench swap can keep the count
+        index, ambiguous = {}, set()
         for n in names:
             try:
                 acts = list(Gui.Command.get(n).getAction() or [])
@@ -30,9 +30,15 @@ def sub_actions():
                 continue
             for a in acts:                 # a group lists only its entries; a plain command, its own action
                 key = a.objectName()
-                if key and key != n and key not in index:
+                if not key or key == n:
+                    continue
+                if key in index and index[key] is not a:
+                    ambiguous.add(key)     # two groups claim the name: dispatching either is a guess
+                else:
                     index[key] = a
-        _sub_cache.update(count=len(names), index=index)
+        for key in ambiguous:
+            index.pop(key, None)
+        _sub_cache.update(names=names, index=index)
     return _sub_cache["index"]
 
 
@@ -70,7 +76,7 @@ HOST_ACTIONS = {}
 
 def _themed_actions(actions, name):
     for action in actions:
-        icon_theme.bind(action, action.objectName() or name)
+        icon_theme.bind(action, icon_theme.command_of(action) or name)
     return actions
 
 
@@ -300,6 +306,7 @@ class DropdownButton(QtWidgets.QToolButton):
         self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.entries = []
         self.help_label = label
+        self._on_run = on_run
         menu = QtWidgets.QMenu(self)
         for name, text in entries:
             act = command_action(name)
@@ -309,7 +316,8 @@ class DropdownButton(QtWidgets.QToolButton):
             item = menu.addAction(act.icon(), text)
             item.setData(name)
             command_help.proxy_help(item, name, text, act)
-            item.triggered.connect(lambda _=False, n=name: (on_run and on_run(n), trigger(n)))
+            item.triggered.connect(lambda _=False, n=name: self._run_entry(n))
+        menu.aboutToShow.connect(self._sync_entries)
         self.setMenu(menu)
         command_help.bind_menu_help(menu, label + " commands")
         self._sync_help()
@@ -317,6 +325,24 @@ class DropdownButton(QtWidgets.QToolButton):
             self.setIcon(command_icon(entries[0][0]))
         if big:
             self.setMinimumWidth(52)
+
+    def _sync_entries(self):
+        """Each entry follows its command action's enabled state (and icon)."""
+        for item in self.menu().actions():
+            name = item.data()
+            if not isinstance(name, str):
+                continue
+            act = command_action(name)
+            item.setEnabled(act is not None and act.isEnabled())
+            if act is not None:
+                item.setIcon(act.icon())
+
+    def _run_entry(self, name):
+        if not is_enabled(name):
+            return          # a disabled entry must not become the Repeat target
+        if self._on_run:
+            self._on_run(name)
+        trigger(name)
 
     def _sync_help(self):
         tip = command_help.command_tooltip("", self.help_label)
@@ -437,6 +463,7 @@ class RibbonGroup(QtWidgets.QFrame):
             elif isinstance(w, DropdownButton):
                 sub = menu.addMenu(w.icon(), w.text())
                 sub.addActions(w.menu().actions())
+                sub.aboutToShow.connect(w._sync_entries)
             elif isinstance(w, QtWidgets.QToolButton) and w.defaultAction() is not None:
                 menu.addAction(w.defaultAction())
         command_help.bind_menu_help(menu, self.title + " commands")

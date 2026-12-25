@@ -41,7 +41,7 @@ Delete the profile folder (or run `--reset-profile`) and it is gone.
 | Feature workflow | Extrude (X) or Revolve with nothing selected: pick a plane, sketch, and Finish Sketch (Ctrl+Q) carries straight on into the feature dialog. A new part starts with a Body ready to sketch on. |
 | Sketch task environment | Contextual **Sketch** tab with Finish Sketch, Profile, Rapid Dimension, constraints; MB2 ends the active curve tool |
 | Mouse | MB2 rotate; hold MB2 to rotate about the point under the cursor; Shift+MB2 / MB2+MB3 pan; Ctrl+MB2 / MB1+MB2 zoom; wheel zoom; **MB2 click = OK**; **hold MB3 = radial menu** (view menu, or object menu over a part) |
-| Keys | All 65 bindings from [NXtips](https://github.com/Foadsf/NXtips): file, edit, view (Home, End, Ctrl+Alt+F/T/R/L, F5–F8, W, Ctrl+H), selection (Ctrl+B, Ctrl+Shift+I/K/U/B, Ctrl+J, Ctrl+I), sketch (Z, R, L, A, O, P, S, T, E, F, D, C, Ctrl+Q), applications (Ctrl+M, Ctrl+Shift+D/M/Y, Ctrl+Alt+S), Ctrl+1/2/E/L, F4 Touch Mode. Each one is pressed by the self-test; see [docs/SHORTCUTS.md](docs/SHORTCUTS.md). Ten more keys, NX-Style's own, work without a mouse: Alt+0 to Alt+5 for the ribbon and the panels, Alt+Q the Command Finder, Ctrl+Shift+Space selection by name, F12 a keyboard pointer, Ctrl+Alt+K their help |
+| Keys | All 65 bindings from [NXtips](https://github.com/Foadsf/NXtips): file, edit, view (Home, End, Ctrl+Alt+F/T/R/L, F5–F8, W, Ctrl+H), selection (Ctrl+B, Ctrl+Shift+I/K/U/B, Ctrl+J, Ctrl+I), sketch (Z, R, L, A, O, P, S, T, E, F, D, C, Ctrl+Q), applications (Ctrl+M, Ctrl+Shift+D/M/Y, Ctrl+Alt+S), Ctrl+1/2/E/L, F4 Repeat Command. Each one is pressed by the self-test; see [docs/SHORTCUTS.md](docs/SHORTCUTS.md). Ten more keys, NX-Style's own, work without a mouse: Alt+0 to Alt+5 for the ribbon and the panels, Alt+Q the Command Finder, Ctrl+Shift+Space selection by name, F12 a keyboard pointer, Ctrl+Alt+K their help |
 | Graphics window | Soft blue-grey studio gradient background (six NX presets on View › Background; studio is the default), red preselection, orange selection, grey bodies with dark edges, view triad bottom-left (drawn by NXStyle; FreeCAD 1.0 can only put its own bottom-right), no view cube until View › Visualization › View Cube switches FreeCAD's on (it stays on) |
 | Cue line | NX-style prompt at the bottom left |
 | Assemblies | NX's Assembly template (a new document in Assemblies starts with an empty Assembly) and NX constraint names: Touch Align, Concentric, Align Axes, Align/Lock, Fix, Bond, Parallel, Perpendicular, Angle |
@@ -135,13 +135,13 @@ Replays the tutorials through the UI (`--tutorials G,H` picks some). S to Z are 
 
 Each run uses a fresh throwaway profile. To test what a second start sees (settings saved by the first), give both runs the same `--profile DIR`; it is kept between runs.
 
-Self-test and tutorial runs are capped at 4 GB of memory (`--max-memory-gb`), run one at a time, and end with exit code 4 if FreeCAD asks for more.
+Self-test and tutorial runs run one at a time on every platform; on Windows they are also capped at 4 GB of memory (`--max-memory-gb`) and end with exit code 4 if FreeCAD asks for more (Linux/macOS have the lock and the time limit, but no memory ceiling).
 
 ```bash
 python launch_nx.py --run build.py --env PART=tank
 ```
 
-Runs your own script in FreeCAD with NX-Style and its bundled add-ons, under the same bounds (throwaway profile, hidden desktop, memory ceiling, time limit, one run at a time; `--lock-wait SECONDS` waits for another run). The launcher prints what the script printed and exits with its exit code. See [docs/testing](https://foadsf.github.io/freecad-nxstyle/nxstyle/testing.html#run).
+Runs your own script in FreeCAD with NX-Style and its bundled add-ons, under the same bounds (throwaway profile, hidden desktop and memory ceiling on Windows, time limit, one run at a time; `--lock-wait SECONDS` waits for another run). The launcher prints what the script printed and exits with its exit code. See [docs/testing](https://foadsf.github.io/freecad-nxstyle/nxstyle/testing.html#run).
 
 ```bash
 python -m unittest discover -s tests

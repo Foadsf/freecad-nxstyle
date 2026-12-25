@@ -117,9 +117,15 @@ def check_manifest(m):
     if not isinstance(files, list) or not files:
         problems.append("the manifest lists no files")
         files = []
+    seen = set()
     for e in files:
         if not isinstance(e, dict) or not e.get("path") or not e.get("sha256"):
             problems.append(f"a file entry without path or hash: {e!r}")
+        elif e["path"] in seen:
+            # a duplicate hides the earlier entry's hash from verification
+            problems.append(f"duplicate file entry in the manifest: {e['path']}")
+        else:
+            seen.add(e["path"])
     profile = m.get("profile", "release")
     if profile not in PROFILES:
         problems.append(f"unknown profile {profile!r}")
@@ -152,7 +158,10 @@ def verify(folder):
     entries = m.get("files") if isinstance(m, dict) and isinstance(m.get("files"), list) else []
     listed = {e["path"]: e for e in entries if isinstance(e, dict) and e.get("path")}
     present = set(files_in(folder))
-    for rel, e in listed.items():
+    for e in entries:                            # every entry, duplicates included
+        if not isinstance(e, dict) or not e.get("path"):
+            continue
+        rel = e["path"]
         p = os.path.join(folder, *rel.split("/"))
         if rel not in present:
             problems.append(f"missing: {rel}")

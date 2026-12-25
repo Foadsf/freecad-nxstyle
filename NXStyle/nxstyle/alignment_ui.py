@@ -82,8 +82,9 @@ def size_limits(dim, general=None):
 def spacing(c1, c2, axis):
     """Distance between two feature centres across the pins' axis direction."""
     d = c2 - c1
-    if axis is not None:
-        d = d - axis * d.dot(axis)
+    if axis is not None and axis.Length > 0:
+        unit = axis * (1.0 / axis.Length)       # projection needs a unit axis, whatever was passed
+        d = d - unit * d.dot(unit)
     return d.Length
 
 

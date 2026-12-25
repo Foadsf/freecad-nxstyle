@@ -24,7 +24,8 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import config, move_core as core, selection_filter as sf
-from .primitive_ui import (STYLE, PointStep, Step, _EscFilter, _alive, _dialog_button, _int, _update_commands, mm,
+from .primitive_ui import (STYLE, PointStep, Step, _EscFilter, _alive, _close_transaction, _dialog_button,
+                           _foreign_transaction, _int, _open_transaction, _own_dialog_open, _update_commands, mm,
                            quantity_field, set_mm)
 from .qt import QtCore, QtWidgets
 
@@ -174,6 +175,7 @@ class MovePanel:
         self.applied = 0                  # Apply presses committed in this dialog
         self.token = None
         self.timer = None
+        self.transaction = None
         self.esc = None
         self.selection = []
         self.undo_names = list(doc.UndoNames)
@@ -460,10 +462,11 @@ class MovePanel:
     def _reset(self):
         """Take the preview back: the open transaction holds only the preview, so aborting it is exact."""
         if self.previewed:
-            if App.getActiveTransaction():
-                App.closeActiveTransaction(True)
+            if _foreign_transaction(self):
+                raise core.CommandError("another transaction is active; the preview was left to it")
+            _close_transaction(self, True)
             self.doc.recompute()
-            App.setActiveTransaction(self.name, True)
+            _open_transaction(self)
         self.previewed = False
         self.copies = []
 
@@ -488,11 +491,11 @@ class MovePanel:
         if _alive(self.status):
             self.status.setText(text)
             self.status.setStyleSheet(STYLE[kind])
-        ok = _dialog_button(QtWidgets.QDialogButtonBox.Ok)
+        ok = _dialog_button(QtWidgets.QDialogButtonBox.Ok, self.form)
         if ok is not None:
             ok.setEnabled(self.error is None)
             ok.setToolTip(self.error or "")
-        apply = _dialog_button(QtWidgets.QDialogButtonBox.Apply)
+        apply = _dialog_button(QtWidgets.QDialogButtonBox.Apply, self.form)
         if apply is not None:
             apply.setEnabled(self.error is None and self.motion.currentText() != "Dynamic")
 
@@ -501,7 +504,7 @@ class MovePanel:
         self.open = True
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
-        self.token = sf.manager().push(self.layer)
+        self.token = sf.manager().push(self.layer, own_dialog=True)
         self.selection = [(x.DocumentName, x.ObjectName, sub) for x in Gui.Selection.getSelectionEx("", 0)
                           for sub in (x.SubElementNames or ("",))]
         for d, o, sub in self.selection:              # NX takes the selection as the objects
@@ -514,7 +517,7 @@ class MovePanel:
         Gui.Selection.addObserver(self)
         Gui.Selection.clearSelection()
         self.undo_names = list(self.doc.UndoNames)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         self.activate("objects")
         self._motion_changed(poll=False)
         self.timer = QtCore.QTimer()
@@ -548,7 +551,9 @@ class MovePanel:
             self._end("dynamic", f"handed {name} to FreeCAD's Transform dragger", abort=True)
             QtCore.QTimer.singleShot(0, lambda: dynamic(self.doc, name))
             return True
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._end("committed")
         return True
 
@@ -560,8 +565,9 @@ class MovePanel:
     def cancel(self):
         """Esc: as the Cancel button."""
         if self.open:
+            own = _own_dialog_open(self)
             self.reject()
-            if Gui.Control.activeDialog():
+            if own and Gui.Control.activeDialog():
                 Gui.Control.closeDialog()
 
     def apply(self):
@@ -571,31 +577,38 @@ class MovePanel:
         if self.error is not None or not self.open or self.motion.currentText() == "Dynamic":
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._record("committed")
         self.applied += 1
         self.copies = []
         self.previewed = False                    # committed: no longer the preview's to take back
         self.undo_names = list(self.doc.UndoNames)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         self.state = None
         self._poll(force=True)
         return True
 
     def _commit(self):
-        App.closeActiveTransaction(False)
+        if not _close_transaction(self, False):
+            self.error = "another transaction is active; nothing was committed"
+            return False
         v = self.values()
         _remembered.update({"motion": v["motion"], "vector": self.vector.currentText(),
                             "reverse": self.reverse.isChecked(), "distance": v["distance"], "angle": v["angle"],
                             "result": v["result"], "copies": v["copies"], "divisions": v["divisions"]})
+        return True
 
     def _end(self, outcome, note="", abort=False):
         if not self.open:
             return
         if abort:
             try:
-                if App.getActiveTransaction():
-                    App.closeActiveTransaction(True)
+                if _foreign_transaction(self):
+                    note = (note + "; " if note else "") + "another transaction is active; left alone"
+                else:
+                    _close_transaction(self, True)
                 if self.doc.Name in App.listDocuments():
                     self.doc.recompute()
             except Exception as e:
@@ -698,11 +711,14 @@ def body_plan(body):
             if src is not None:
                 if any(u is not o and u is not body for u in src.InList):
                     return f"its base feature {src.Label} is used elsewhere too"
-                plan.append((src, "source"))
+                if not any(x is src for x, _ in plan):
+                    plan.append((src, "source"))
             continue
         if o.isDerivedFrom("PartDesign::Boolean"):
             for tool in o.Group:
-                if tool.isDerivedFrom("PartDesign::Body"):
+                if not tool.isDerivedFrom("PartDesign::Body"):
+                    return f"{o.Label}'s tool {tool.Label} is not a Body"
+                if not any(x is tool for x, _ in plan):
                     plan.append((tool, "tool"))
             continue
         if o.isDerivedFrom("PartDesign::Feature"):
@@ -710,7 +726,12 @@ def body_plan(body):
                 return f"{o.Label} refers to the body's origin"
             continue                                     # built on its profile or the previous feature: follows
         return f"{o.Label} ({o.TypeId}) has a position of its own"
-    return plan
+    seen, unique = set(), []
+    for o, how in plan:              # one object, one move: twice would move it twice
+        if o.Name not in seen:
+            seen.add(o.Name)
+            unique.append((o, how))
+    return unique
 
 
 def move_body(body, m):
@@ -856,8 +877,10 @@ def start(doc=None):
         import traceback
         App.Console.PrintError(f"NXStyle: Move Object could not start: {e}\n{traceback.format_exc()}")
         panel.error = f"Move Object could not start: {type(e).__name__}: {e}"
+        own = _own_dialog_open(panel)
         panel._end("failed", panel.error, abort=True)
-        Gui.Control.closeDialog()
+        if own:
+            Gui.Control.closeDialog()
         return None
     return panel
 

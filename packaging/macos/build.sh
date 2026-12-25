@@ -12,16 +12,19 @@ OUT="$(mkdir -p "${2:?output folder}" && cd "$2" && pwd)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$ROOT/packaging/macos"
 WORK="${WORK:-$ROOT/build/release-macos-$ARCH}"
+mkdir -p "$WORK" && WORK="$(cd "$WORK" && pwd)"   # absolute: the script cd's into it, and mounts under it
 VERSION="$(python3 "$ROOT/packaging/bundle.py" version)"
 FREECAD_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/packaging/freecad.json")"
 NAME="NX-Style-$VERSION-macos-$ARCH"
 [ "$(uname -m)" = "$ARCH" ] || { echo "build $ARCH on an $ARCH Mac, not $(uname -m)" >&2; exit 2; }
 
-mkdir -p "$WORK"
 cd "$WORK"
 rm -rf stage mnt
 python3 "$ROOT/packaging/bundle.py" fetch "macos-$ARCH" dl
-DMG="$(ls dl/FreeCAD_*-macOS-"$ARCH"-*.dmg)"
+ASSET="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["assets"][sys.argv[2]]["name"])' \
+    "$ROOT/packaging/freecad.json" "macos-$ARCH")"
+DMG="dl/$ASSET"
+[ -f "$DMG" ] || { echo "pinned FreeCAD asset $DMG is missing after fetch" >&2; exit 1; }
 
 APP="stage/NX-Style.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" mnt
@@ -39,9 +42,11 @@ install -m 755 "$HERE/NX-Style" "$APP/Contents/MacOS/NX-Style"
 install -m 644 "$ROOT/packaging/icons/nxstyle.icns" "$APP/Contents/Resources/nxstyle.icns"
 python3 "$ROOT/packaging/bundle.py" stage "$APP/Contents/Resources/nxstyle"
 
-# Ad-hoc signature over the outer app only: FreeCAD.app inside keeps FreeCAD's own signature
-codesign --force --sign - "$APP" || echo "warning: the ad-hoc signature failed; the app is left unsigned" >&2
-codesign --verify --verbose "$APP" || true
+# Ad-hoc signature over the outer app only: FreeCAD.app inside keeps FreeCAD's own signature.
+# A failure fails the build: the README promises an ad-hoc-signed app, and an unsigned one
+# behaves differently under Gatekeeper
+codesign --force --sign - "$APP"
+codesign --verify --verbose "$APP"
 
 ln -s /Applications stage/Applications
 rm -f "$OUT/$NAME.dmg"

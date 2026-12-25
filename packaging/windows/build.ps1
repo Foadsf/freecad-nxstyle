@@ -26,6 +26,8 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path "$PSScriptRoot/../..").Path
 $Work = if ($env:WORK) { $env:WORK } else { Join-Path $Root "build/release-windows-$Arch" }
+New-Item -ItemType Directory -Force $Work | Out-Null
+$Work = (Resolve-Path $Work).Path          # absolute, whatever WORK was given as
 $Version = (python "$Root/packaging/bundle.py" version).Trim()
 $Name = "NX-Style-$Version-windows-$Arch"
 New-Item -ItemType Directory -Force $Out, $Work | Out-Null
@@ -41,7 +43,10 @@ if (-not $SevenZip -and (Test-Path "$env:ProgramFiles\7-Zip\7z.exe")) { $SevenZi
 if (-not $SevenZip) { throw "7-Zip is needed to unpack FreeCAD's .7z" }
 
 Invoke-Native "download" { python "$Root/packaging/bundle.py" fetch "windows-$Arch" (Join-Path $Work "dl") }
-$Archive = Get-ChildItem (Join-Path $Work "dl") -Filter "FreeCAD_*-Windows-*.7z" | Select-Object -First 1
+# the exact pinned asset, never the first glob match a stale download could win
+$Asset = (python -c "import json,sys; print(json.load(open(sys.argv[1]))['assets'][sys.argv[2]]['name'])" "$Root/packaging/freecad.json" "windows-$Arch").Trim()
+$Archive = Get-Item (Join-Path $Work "dl/$Asset") -ErrorAction SilentlyContinue
+if (-not $Archive) { throw "pinned FreeCAD asset $Asset is missing after fetch" }
 
 # the payload: FreeCAD\ (unmodified) and nxstyle\
 $Payload = Join-Path $Work "payload"
@@ -49,7 +54,9 @@ if (Test-Path $Payload) { Remove-Item -Recurse -Force $Payload }
 $Unpack = Join-Path $Work "unpack"
 if (Test-Path $Unpack) { Remove-Item -Recurse -Force $Unpack }
 Invoke-Native "7z x" { & $SevenZip x -y -bso0 -bsp0 "-o$Unpack" $Archive.FullName }
-$Top = Get-ChildItem $Unpack -Directory | Select-Object -First 1      # FreeCAD_<ver>-Windows-x86_64-py311
+$Tops = @(Get-ChildItem $Unpack -Directory)      # FreeCAD_<ver>-Windows-x86_64-py311, and only it
+if ($Tops.Count -ne 1) { throw "$($Archive.Name) unpacked to $($Tops.Count) top-level folders, not one" }
+$Top = $Tops[0]
 if (-not (Test-Path (Join-Path $Top.FullName "bin/freecad.exe"))) { throw "no bin/freecad.exe in $($Archive.Name)" }
 New-Item -ItemType Directory -Force $Payload | Out-Null
 Move-Item $Top.FullName (Join-Path $Payload "FreeCAD")
@@ -73,7 +80,16 @@ Invoke-Native "zstandard" { python -m pip install --disable-pip-version-check --
 
 # the launcher, then the launcher with the payload appended
 Invoke-Native "launcher build" { cmd /c "`"$PSScriptRoot\build_launcher.cmd`" $Version `"$Work\launcher`"" }
+# the compiler's target arch must be the one asked for (a wrong vcvarsall would otherwise ship)
+$Machine = python -c "import struct,sys; d=open(sys.argv[1],'rb').read(); o=struct.unpack_from('<I',d,0x3c)[0]; print(hex(struct.unpack_from('<H',d,o+4)[0]))" (Join-Path $Work "launcher/NX-Style.exe")
+$WantMachine = if ($Arch -eq "arm64") { "0xaa64" } else { "0x8664" }
+if ($Machine.Trim() -ne $WantMachine) { throw "launcher machine type $Machine is not $Arch ($WantMachine); run from the matching developer prompt" }
 $Exe = Join-Path $Out "$Name.exe"
+# the payload carries files only, and sfx_pack refuses a folder it would lose: FreeCAD's archive has empty ones
+# (numpy/random/lib), left out here by name. Deepest first, so a folder holding only empty folders goes too.
+Get-ChildItem -LiteralPath $Payload -Recurse -Directory -Force | Sort-Object { $_.FullName.Length } -Descending |
+    Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force | Select-Object -First 1) } |
+    ForEach-Object { Write-Host "empty folder left out of the payload: $($_.FullName)"; Remove-Item -LiteralPath $_.FullName }
 Invoke-Native "pack" { python "$PSScriptRoot/sfx_pack.py" (Join-Path $Work "launcher/NX-Style.exe") $Payload $Exe --key $Version }
 Invoke-Native "payload check" { python "$PSScriptRoot/sfx_pack.py" $Exe --verify }
 Get-Item $Exe | Format-Table Name, Length

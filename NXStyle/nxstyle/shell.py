@@ -12,12 +12,13 @@ Layout (top to bottom, left to right), following the NX textbooks:
 
 import html
 import os
+import time
 
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, motion_ui, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
-               selection_filter, shortcuts, theme)
+from . import (commands, config, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core, prefs,
+               ribbon_layout, selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,
@@ -149,6 +150,7 @@ class Shell(QtCore.QObject):
         self._last_sketch = None
         self._pending_idle = 0
         self._known_docs = set(App.listDocuments())
+        self._expected_new = []   # deadlines of documents File > New is making (template those only)
         self._waiting_docs = {}        # new empty documents not yet active: ticks waited
         self._open_checked = set()     # opened documents already checked for missing cached shapes
         self._open_waits = {}          # opened documents whose 3D view is not up yet: ticks waited
@@ -180,6 +182,7 @@ class Shell(QtCore.QObject):
             self.setup_errors.append(traceback.format_exc())
         self._track_commands()
         self._reclaim_keys()
+        self._watch_new_routes()
         self.watch = QtCore.QTimer(self)
         self.watch.timeout.connect(self._tick)
         self.watch.start(300)
@@ -366,8 +369,10 @@ class Shell(QtCore.QObject):
             pages.append((t["name"], groups))
         # once for the application, the Sketch tab included: the workbench is activated again, so not in sketch edit
         sketch = spec_groups(config.load_json("ribbons", "sketch.json")["tabs"][0])
-        provide_actions([c for _name, groups in pages + [("Sketch", sketch)] for c in spec_commands(groups, known)],
-                        self.reactivate_workbench)
+        # the icon catalogue too: a mapped legacy command no ribbon resolves to (Sketcher_ConstrainCoincident,
+        # superseded by the Unified command) still needs its action for the NX artwork to bind to
+        provide_actions([c for _name, groups in pages + [("Sketch", sketch)] for c in spec_commands(groups, known)]
+                        + list(icon_theme.catalogue()), self.reactivate_workbench)
         for name, groups in pages:
             r.add_tab(name, groups, known=known)
         if not r.select(app.get("first_tab", "")):
@@ -447,6 +452,17 @@ class Shell(QtCore.QObject):
         app = self._app(app_id)
         if app is None:
             return
+        # switching rebuilds the ribbon and reactivates a workbench: not mid-dialog
+        # or mid-sketch-edit, where it would disrupt the session in progress
+        try:
+            busy = bool(Gui.Control.activeDialog()) or navigation.in_sketch_edit()
+        except Exception:
+            busy = False
+        if busy and self.current_app is not None:
+            self.mw.statusBar().showMessage(
+                "Finish the open dialog or sketch before switching application", 4000)
+            return
+        commands.stop_immediate_hide()
         # Switching rebuilds the ribbon, deleting the button that was clicked; the focus then lands
         # on another document's window and FreeCAD makes that part active (measured: Ctrl+N, then
         # Application > Modeling, went back to the previous part). Keep the part the user is in.
@@ -599,7 +615,7 @@ class Shell(QtCore.QObject):
         lst = self.history_dock.widget()
         lst.clear()
         p = App.ParamGet("User parameter:BaseApp/Preferences/RecentFiles")
-        for i in range(max(p.GetInt("RecentFiles", 4), 12)):
+        for i in range(max(0, p.GetInt("RecentFiles", 4))):
             path = p.GetString(f"MRU{i}")
             if path:
                 item = QtWidgets.QListWidgetItem(os.path.basename(path))
@@ -795,20 +811,48 @@ class Shell(QtCore.QObject):
         return App.ActiveDocument is doc and Gui.ActiveDocument is not None \
             and Gui.ActiveDocument.Document is doc
 
+    def _expect_new_document(self):
+        """File > New (Std_New) is making a document: template the next empty one.
+        Documents a script/macro creates in the background are not templated and
+        never steal activation."""
+        self._expected_new = [d for d in getattr(self, "_expected_new", []) if d > time.monotonic()]
+        self._expected_new.append(time.monotonic() + 10.0)
+
+    def _watch_new_routes(self):
+        """Register the documents the user asks for (see _expect_new_document): the Std_New action is the
+        File menu, the ribbon, Quick Access and Ctrl+N; the Start page's tiles run the command without its
+        action and are connected as they appear. A script's App.newDocument or runCommand goes through
+        neither."""
+        try:
+            sources = [(a, a.triggered) for a in Gui.Command.get("Std_New").getAction()]
+            sources += [(b, b.clicked) for b in self.mw.findChildren(QtWidgets.QAbstractButton, "newFileButton")]
+        except Exception:
+            return
+        for source, signal in sources:
+            if not source.property("nx_new_watched"):
+                source.setProperty("nx_new_watched", True)
+                signal.connect(lambda *_: self._expect_new_document())
+
     def _new_part_template(self):
         """NX's Model template starts with a datum coordinate system; give a new
         empty document a Body ready to sketch on. In the Assemblies application
-        the new document gets an empty Assembly instead (NX's Assembly template)."""
+        the new document gets an empty Assembly instead (NX's Assembly template).
+        Only documents File > New made (see _expect_new_document) are templated."""
         names = set(App.listDocuments())
         new = names - self._known_docs
+        self._expected_new = [d for d in getattr(self, "_expected_new", []) if d > time.monotonic()]
         if not self.cfg.get("new_part_datum", True) or not self.current_app \
                 or self.current_app.get("id") not in ("modeling", "assemblies"):
             self._known_docs = names
             return
         for name in new:
+            if not self._expected_new:
+                self._known_docs.add(name)   # programmatic: leave it empty and unfocused
+                continue
             doc = App.getDocument(name)
             gdoc = Gui.getDocument(name)
             if doc.Objects or doc.FileName:
+                self._expected_new.pop(0)
                 self._known_docs.add(name)
                 continue
             views = gdoc.mdiViewsOfType("Gui::View3DInventor") if gdoc else []
@@ -832,6 +876,7 @@ class Shell(QtCore.QObject):
                 # makes the whole Body vanish from the 3D view after a view fit (seen in
                 # plain FreeCAD too). FreeCAD shows the planes while you pick a sketch plane.
                 Gui.runCommand("PartDesign_Body")
+            self._expected_new.pop(0)
             self._known_docs.add(name)
         self._known_docs &= names
         self._waiting_docs = {k: v for k, v in self._waiting_docs.items() if k in names}
@@ -887,14 +932,20 @@ class Shell(QtCore.QObject):
 
     def _tick(self):
         self._feature_flow()
+        self._watch_new_routes()
         self._new_part_template()
         self._rebuild_opened()
         sketch = navigation.in_sketch_edit()
         self._sketch_tab(sketch)
+        self.hide_native_toolbars()
         try:
             dialog = bool(Gui.Control.activeDialog())
         except Exception:
             dialog = False
+        if commands.immediate_hide.active and (
+                dialog or commands.immediate_hide.doc is not None
+                and (App.ActiveDocument is None or App.ActiveDocument.Name != commands.immediate_hide.doc)):
+            commands.stop_immediate_hide()
         gates = selection_filter.manager()
         try:
             gates.sync()
@@ -1051,15 +1102,21 @@ class Shell(QtCore.QObject):
             return
         if self.cfg.get("hide_menubar", True):
             self.mw.menuBar().hide()
-        if self.cfg.get("hide_native_toolbars", True):
-            for tb in self.native_toolbars():
-                if not tb.property("nxHooked"):
-                    tb.visibilityChanged.connect(self._toolbar_shown)
-                    tb.setProperty("nxHooked", True)
-                if tb.isVisible():
-                    tb.hide()
+        self.hide_native_toolbars()
         for tb in (self.ribbon_bar, self.border_bar, self.resource_bar):
             tb.show()
+
+    def hide_native_toolbars(self):
+        """FreeCAD's own toolbars stay hidden. Also called on every tick: a toolbar FreeCAD makes after the
+        last enforce_ui (a workbench activated again) carries no hook and would show in sketch mode."""
+        if self.native_ui or not self.cfg.get("hide_native_toolbars", True):
+            return
+        for tb in self.native_toolbars():
+            if not tb.property("nxHooked"):
+                tb.visibilityChanged.connect(self._toolbar_shown)
+                tb.setProperty("nxHooked", True)
+            if tb.isVisible():
+                tb.hide()
 
     def _toolbar_shown(self, visible):
         if visible and not self.native_ui:

@@ -106,6 +106,22 @@ def binding_of(action):
     return _bindings.get(key) if isinstance(key, int) else None
 
 
+def refresh_all():
+    """Re-sync every binding (a theme/config change reaches already-bound actions)."""
+    for binding in list(_bindings.values()):
+        binding.sync()
+
+
+def command_of(action):
+    """The command an action runs, or "". The entries of a Python group command (Assembly_Insert) carry no
+    objectName: FreeCAD names them only in their CommandName property (Command.cpp, PythonGroupCommand)."""
+    name = action.objectName()
+    if name:
+        return name
+    value = action.property("CommandName")
+    return value if isinstance(value, str) else bytes(value or b"").decode("utf-8", "replace")
+
+
 def bind(action, command, entries=None, owner=None):
     """Decorate a materialized action once; late workbench actions use the same path."""
     if action is None:
@@ -114,7 +130,7 @@ def bind(action, command, entries=None, owner=None):
     # its entries is mapped; its own icon follows the current entry thereafter.
     if entries is None and command not in catalogue():
         return action
-    if entries is not None and not any(a.objectName() in catalogue() for a in entries):
+    if entries is not None and not any(command_of(a) in catalogue() for a in entries):
         return action
     binding = binding_of(action)
     if binding is None:
@@ -123,6 +139,6 @@ def bind(action, command, entries=None, owner=None):
         action.setProperty(BINDING_KEY, key)
         binding = _bindings[key] = _Binding(key, action, command, entries, owner)
     else:
-        binding.entries, binding.owner = entries, owner
+        binding.command, binding.entries, binding.owner = command, entries, owner
     binding.sync()
     return action

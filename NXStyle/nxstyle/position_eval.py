@@ -84,6 +84,15 @@ def _nelder_mead(f, x0, steps, tol=1e-13, iters=4000):
 def best_fit(basics, actuals, zones, motions=TRANSLATE_ROTATE):
     """Move the framework of zones (basic positions, the zone sizes) by the allowed motions so that the
     largest deviation/zone ratio is smallest. Returns (utilisation, (tx, ty, rot radians), deviations)."""
+    basics, actuals, zones = list(basics), list(actuals), list(zones)
+    if not basics or not (len(basics) == len(actuals) == len(zones)):
+        raise ValueError("best_fit needs the same non-zero number of basics, actuals and zones "
+                         f"(got {len(basics)}, {len(actuals)}, {len(zones)})")
+    if any(z <= 0 for z in zones):
+        raise ValueError(f"zone sizes must be greater than zero, not {zones}")
+    unknown = [m for m in motions if m not in ("tx", "ty", "rot")]
+    if unknown:
+        raise ValueError(f"unknown motion(s) {unknown}: allowed are 'tx', 'ty', 'rot'")
     if not motions:
         devs = [deviation(a, b) for a, b in zip(actuals, basics)]
         return max(d / z for d, z in zip(devs, zones)), (0.0, 0.0, 0.0), devs
@@ -129,6 +138,13 @@ def evaluate(features, tolerance, modifier="", mmc=None, internal=True, lower=No
     def at(mod):
         return lmc if mod == "LMC" else mmc
 
+    features = list(features)
+    if not features:
+        raise ValueError("position evaluation needs at least one feature")
+    if tolerance <= 0:
+        raise ValueError(f"the tolerance must be greater than zero, not {tolerance:g}")
+    if lower and lower.get("tolerance", 0) <= 0:
+        raise ValueError("the lower row's tolerance must be greater than zero")
     rows = []
     for f in features:
         size = f.get("size")
@@ -146,16 +162,24 @@ def evaluate(features, tolerance, modifier="", mmc=None, internal=True, lower=No
         r["upper_ok"] = size_ok and r["deviation"] <= r["upper_zone"] + 1e-12
         rows.append(r)
     out = {"features": rows, "upper_pass": all(r["upper_ok"] for r in rows),
-           "upper_utilisation": max(r["deviation"] / r["upper_zone"] for r in rows)}
+           "upper_utilisation": max((r["deviation"] / r["upper_zone"] if r["upper_zone"] > 0
+                                      else float("inf")) for r in rows)}
     if lower:
         lm = lower.get("modifier", "")
         zones = [zone(lower["tolerance"], lm, r["size"], at(lm), internal) for r in rows]
         motions = TRANSLATE_ROTATE if lower_motions is None else lower_motions
-        util, fit, devs = best_fit([r["basic"] for r in rows], [r["actual"] for r in rows], zones, motions)
+        if any(z <= 0 for z in zones):
+            # a size beyond the material condition shrank a zone to nothing: rejected, and there
+            # is no framework fit to report
+            util, fit, devs = float("inf"), (0.0, 0.0, 0.0), [r["deviation"] for r in rows]
+        else:
+            util, fit, devs = best_fit([r["basic"] for r in rows], [r["actual"] for r in rows], zones, motions)
         for r, z, d in zip(rows, zones, devs):
             r["lower_zone"], r["lower_deviation"] = z, d
-            r["lower_ok"] = d <= z + 1e-12
-        out.update(lower_pass=util <= 1 + 1e-9, lower_utilisation=util, lower_fit=fit)
+            # a size reject fails the lower row too, however small the deviation in its zone
+            r["lower_ok"] = r["size_ok"] and d <= z + 1e-12
+        out.update(lower_pass=all(r["lower_ok"] for r in rows) and util <= 1 + 1e-9,
+                   lower_utilisation=util, lower_fit=fit)
     out["pass"] = out["upper_pass"] and out.get("lower_pass", True)
     return out
 
