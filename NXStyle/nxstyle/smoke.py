@@ -218,6 +218,7 @@ class Smoke:
         yield self.s_move, 300
         yield self.s_show_key, 300
         yield self.s_macros, 300
+        yield self.s_journal, 300
         yield self.s_view_cube, 300
         yield self.s_imported_prefs, 300
         yield self.s_nav_settings, 300
@@ -2552,6 +2553,12 @@ class Smoke:
         text = commands.object_information()
         self.check("Object Information (Ctrl+I) reports volume and face area",
                    "Volume" in text and "Face1" in text and "area" in text, text.splitlines()[:3])
+        block = doc.addObject("Part::Box", "NewPart")
+        doc.recompute()
+        text, rows = commands.measure_bodies([block])
+        doc.removeObject(block.Name)
+        self.check("Measure Bodies: a new part has no material assigned (FreeCAD's Default is a placeholder), so no "
+                   "mass", rows and rows[0]["mass_kg"] is None and "none assigned" in text and "Mass" not in text, text)
         Gui.Selection.clearSelection()
         Gui.runCommand("NXStyle_ImmediateHide")
         on = commands.immediate_hide.active
@@ -2852,7 +2859,22 @@ class Smoke:
             self.check("linked part in a moved assembly: claims and clearance use its global position",
                        got == [("BlockLink", 100.0, 50.0), ("Wall", 105.0, 55.0)] and abs(vol - 125) < 1e-6,
                        f"parts {got}; overlap with the wall {vol:.1f} mm³ (want 125)")
+            # the link moved without a recompute, as a drag in an assembly leaves it
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(doc.Name, asm.Name)
+            Gui.Selection.addSelection(doc.Name, wall.Name)
+            texts = []
+            for y in (50, 90):
+                link.Placement.Base = App.Vector(0, y, 0)
+                clearance.last.clear()
+                Gui.runCommand("NXStyle_SimpleInterference")
+                texts.append(clearance.last.get("text", "did not run"))
+            Gui.getMainWindow().findChild(QtWidgets.QDialog, "NXInformation").close()
+            self.check("Simple Interference on an assembly measures a part inside it where it was just moved, before "
+                       "any recompute", "containment interference, volume 125.00" in texts[0] and
+                       "no interference (distance 30.000 mm)" in texts[1], texts)
         finally:
+            Gui.Selection.clearSelection()
             App.closeDocument(doc.Name)
             if before is not None and before.Name in App.listDocuments():
                 App.setActiveDocument(before.Name)
@@ -2964,6 +2986,11 @@ class Smoke:
         it; removed again, its button goes (smoke_user_setup.py)."""
         from . import smoke_user_setup
         smoke_user_setup.run_macros(self)
+
+    def s_journal(self):
+        """Tools › Journal: an NXOpen journal played, recorded and played back (smoke_journal.py)."""
+        from . import smoke_journal
+        smoke_journal.run(self)
 
     def s_motion(self):
         """The Motion application (smoke_motion.py)."""

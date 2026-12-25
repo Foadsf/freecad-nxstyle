@@ -78,6 +78,11 @@
       {"name": "Algorithmic Modeling", "items": [
         {"cmd": "Katydid_Canvas", "label": "Canvas", "size": "large", "optional": true}
       ]},
+      {"name": "Journal", "items": [
+        {"cmd": "NXStyle_PlayJournal", "label": "Play", "size": "large"},
+        {"cmd": "NXStyle_RecordJournal", "label": "Record"},
+        {"cmd": "NXStyle_StopJournal", "label": "Stop Recording"}
+      ]},
       {"name": "Macros", "items": [
         {"cmd": "Std_DlgMacroExecute", "label": "Macros…", "size": "large"},
         {"cmd": "Std_DlgMacroRecord", "label": "Record"},

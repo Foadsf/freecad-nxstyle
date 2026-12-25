@@ -39,6 +39,7 @@ image::ui-radial-menu.png[Radial menu,320,role=borderless]
 | kbd:[F6] | Zoom to a rectangle you drag
 | kbd:[F7] | Rotate mode: MB1 drag rotates until kbd:[Esc], MB2 or MB3
 | kbd:[F5] | Redraw the view
+| kbd:[Ctrl+R] | Recompute the model (FreeCAD's own F5 binding, moved)
 |===
 
 The full list is on xref:keyboard-shortcuts.adoc[].
