@@ -246,19 +246,19 @@ class HoleTests(Harness):
         sk.AttachmentSupport = support if support is not None else [(FakeObj("Pad"), ("Face1",))]
         return sk
 
-    def test_point_only_sketch_does_not_reach_hole(self):
+    def test_point_only_sketch_reaches_hole(self):
         cmd = self.mods["commands"]
         cmd.pending_feature["command"] = "PartDesign_Hole"
         sk = self.sketch(["Part::GeomPoint"])
-        self.assertFalse(cmd.continue_pending_feature(sk))
-        self.assertNotIn(("runCommand", "PartDesign_Hole"), self.runs)
-        self.assertTrue(any("circle" in w.lower() for w in self.warnings))
+        self.assertTrue(cmd.continue_pending_feature(sk))
+        self.assertIn(("runCommand", "PartDesign_Hole"), self.runs)
 
     def test_line_sketch_does_not_reach_hole(self):
         cmd = self.mods["commands"]
         cmd.pending_feature["command"] = "PartDesign_Hole"
         self.assertFalse(cmd.continue_pending_feature(self.sketch(["Part::GeomLineSegment"] * 4)))
         self.assertNotIn(("runCommand", "PartDesign_Hole"), self.runs)
+        self.assertTrue(any("circle" in w.lower() for w in self.warnings))
 
     def test_construction_circle_only_does_not_reach_hole(self):
         cmd = self.mods["commands"]
