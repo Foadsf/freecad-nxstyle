@@ -4,6 +4,17 @@
 The recent work focuses on the path from a sketch to an editable part, and on carrying more of that intent through STEP.
 This page highlights the additions through 24 December 2026; the {repo}/commits/main/[commit history] has the full record.
 
+== Machines that run live
+
+*Motion › Machine* puts DC motors, stepper motors, servos and sensors on the joints of an assembly, and runs the mechanism live.
+Operate it by hand, or from a control panel in MyLibreLab, and see the parts move.
+*Export Machine* writes it as one file that runs with Python alone and is an FMU as well; with a wiring file, the real firmware on a simulated board drives it.
+
+image::machine-running.png[The motorised arm running, with its signals in the dialog]
+
+xref:machines.adoc[Read about motors, sensors and running machines].
+It is a virtual twin, not real time and not hardware in the loop.
+
 == NX journals
 
 Play Python journals written for NX Open with kbd:[Alt+F8], or without a window with `launch_nx.py --journal`.
