@@ -392,5 +392,12 @@
   ],
   "layers": [
     "NXStyle_LayerSettings"
+  ],
+  "recognize-features": [
+    "NXStyle_RecognizeFeatures"
+  ],
+  "step-exchange": [
+    "NXStyle_OpenCADFile",
+    "NXStyle_SaveBackSTEP"
   ]
 }

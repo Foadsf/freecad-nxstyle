@@ -10,7 +10,10 @@ This page lists the differences found by working through the xref:tutorials/inde
 
 * Units are a preference, not a choice in the New dialog. NX-Style makes them metric (FreeCAD's Standard schema: mm, kg) and switches an imperial schema back; `"units": "freecad"` leaves FreeCAD's choice alone.
 * Typed values keep their precision (3.175 mm stays 3.175).
-* Native documents save as `.FCStd`; Siemens NX `.prt` containers (SPLMSSTR v6) and Parasolid `.x_b`/`.x_t` files open and import directly into FreeCAD as validated OCCT B-rep solids via *File › Open*, *File › Import*, or *File › Import NX Part (.prt)* when a matching Parasolid `.sch_txt` schema is configured (`$NXPRT_SCHEMA` or `nx_prt_schema_dir` in settings; proprietary schema files are not bundled). A new part is named at its first save.
+* Native documents save as `.FCStd`, and both STEP (`.step`/`.stp`) and Siemens NX `.prt` (SPLMSSTR v6) / Parasolid `.x_b`/`.x_t` files are registered as first-class native CAD formats via *File › Open STEP / NX Part*, *File › Open*, *File › Import*, and *File › Save to STEP (Parametric)*.
+  - Opening a STEP file with ISO 10303-55/108 history rebuilds its full editable `PartDesign::Body`, sketches, constraints, and parameters automatically (and imports AP242 semantic PMI when present).
+  - Opening a plain B-rep STEP or `.prt` file wraps every solid in an editable `PartDesign::Body` (`BaseFeature`) ready for PartDesign features, live parametric Synchronous Modeling (*Pull Face*, *Offset Region*, *Replace Face*, *Resize Hole* driven by properties and `Expressions`), and analytical B-rep *Recognize Features* (which reconstructs DoF-0 sketches, `Pad`/`Pocket`/counterbore features, and `Expressions` verified against the original solid).
+  - *File › Save to STEP (Parametric)* writes modified parts back atomically as dual-model ISO 10303-42 B-rep + ISO 10303-55/108 parametric STEP (and writes `<stem>.step` beside `.prt` sources without touching proprietary `.prt` files). Proprietary Parasolid `.sch_txt` schemas remain user-supplied (`$NXPRT_SCHEMA` or `nx_prt_schema_dir`).
 
 == Sketching
 

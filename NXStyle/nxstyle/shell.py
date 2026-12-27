@@ -348,7 +348,7 @@ class Shell(QtCore.QObject):
         if menus:
             m.addActions(menus[0].actions())
         m.addSeparator()
-        for name in ("NXStyle_ImportNXPart", "NXStyle_InspectNXPart"):
+        for name in ("NXStyle_OpenCADFile", "NXStyle_SaveBackSTEP", "NXStyle_ImportNXPart", "NXStyle_InspectNXPart"):
             acts = command_actions(name)
             if acts:
                 m.addAction(acts[0])
