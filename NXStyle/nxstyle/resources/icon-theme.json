@@ -444,5 +444,17 @@
   ],
   "law-extension": [
     "NXStyle_LawExtension"
+  ],
+  "tolerance-alloc": [
+    "NXStyle_ToleranceAllocation"
+  ],
+  "inertia-dfa": [
+    "NXStyle_InertiaDFA"
+  ],
+  "derived-curves": [
+    "NXStyle_DerivedCurves"
+  ],
+  "clothoid-curve": [
+    "NXStyle_ClothoidCurve"
   ]
 }

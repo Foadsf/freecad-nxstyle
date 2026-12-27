@@ -142,9 +142,11 @@
         {"cmd": "PartDesign_NewSketch", "label": "Sketch", "size": "large"}
       ]},
       {"name": "Curve", "items": [
-        {"cmd": "Part_Primitives", "label": "Curve Primitives", "size": "large"}
+        {"cmd": "Part_Primitives", "label": "Curve Primitives", "size": "large"},
+        {"cmd": "NXStyle_ClothoidCurve", "label": "Clothoid (Euler Spiral)", "size": "large"}
       ]},
       {"name": "Derived Curve", "items": [
+        {"cmd": "NXStyle_DerivedCurves", "label": "Derived 3D Curves (Iso / Section / Project)", "size": "large"},
         {"cmd": "Part_Offset2D", "label": "Offset Curve", "size": "large"},
         {"cmd": "Part_ProjectionOnSurface", "label": "Project Curve"},
         {"cmd": "Part_Section", "label": "Intersection Curve"},
@@ -182,6 +184,7 @@
       {"name": "Measure", "items": [
         {"cmd": "NXStyle_Measure", "label": "Measure", "size": "large"},
         {"cmd": "NXStyle_MeasureBodies", "label": "Measure Bodies", "size": "large"},
+        {"cmd": "NXStyle_InertiaDFA", "label": "Principal Inertia, FEA & DFA", "size": "large"},
         {"cmd": "Std_MeasureDistance", "label": "Measure Distance (classic)", "optional": true}
       ]},
       {"name": "Check", "items": [
@@ -204,6 +207,7 @@
       {"name": "Tolerance", "items": [
         {"cmd": "NXStyle_ToleranceStackup", "label": "Tolerance Stackup", "size": "large"},
         {"cmd": "NXStyle_ToleranceND", "label": "2D/3D Tolerance Sensitivity", "size": "large"},
+        {"cmd": "NXStyle_ToleranceAllocation", "label": "Cost-Optimal Allocation", "size": "large"},
         {"cmd": "NXStyle_FastenerJoint", "label": "Fastener Joint GD&T"},
         {"cmd": "NXStyle_PinLocation", "label": "Pin Location", "size": "large"},
         {"cmd": "NXStyle_PositionEvaluation", "label": "Position Evaluation", "size": "large"},

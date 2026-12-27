@@ -27,29 +27,59 @@ def match_faces(
     """Classify faces between two revisions as unchanged, added, or removed.
 
     Matches faces sharing ``surface_type`` whose centroids lie within ``pos_tol`` mm and
-    areas agree within ``max(area_rel_tol * area, 1e-3)`` mm^2.
+    areas agree within ``max(area_rel_tol * area, 1e-3)`` mm^2. Uses a 3D spatial grid
+    hash over ``old_faces`` so large B-rep models (thousands of faces) match in O(F)
+    expected time instead of O(F^2).
     """
     matched_old: set[int] = set()
     matched_new: set[int] = set()
     unchanged: list[tuple[str, str]] = []
 
+    cell = max(float(pos_tol), 1e-6)
+    inv_cell = 1.0 / cell
+    pos_tol_sq = float(pos_tol) * float(pos_tol)
+
+    grid: dict[tuple[str, int, int, int], list[int]] = {}
+    for i, of in enumerate(old_faces):
+        ox, oy, oz = of.centroid
+        key = (
+            of.surface_type,
+            math.floor(ox * inv_cell),
+            math.floor(oy * inv_cell),
+            math.floor(oz * inv_cell),
+        )
+        grid.setdefault(key, []).append(i)
+
     for j, nf in enumerate(new_faces):
+        nx, ny, nz = nf.centroid
+        cx = math.floor(nx * inv_cell)
+        cy = math.floor(ny * inv_cell)
+        cz = math.floor(nz * inv_cell)
+        stype = nf.surface_type
+        nf_area = nf.area
+
         best_i = None
-        best_d = pos_tol + 1.0
-        for i, of in enumerate(old_faces):
-            if i in matched_old or of.surface_type != nf.surface_type:
-                continue
-            d = math.sqrt(
-                (of.centroid[0] - nf.centroid[0]) ** 2
-                + (of.centroid[1] - nf.centroid[1]) ** 2
-                + (of.centroid[2] - nf.centroid[2]) ** 2
-            )
-            if d > pos_tol:
-                continue
-            atol = max(area_rel_tol * max(of.area, nf.area), 1e-3)
-            if abs(of.area - nf.area) <= atol and d < best_d:
-                best_d = d
-                best_i = i
+        best_d_sq = pos_tol_sq + 1.0
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    bucket = grid.get((stype, cx + dx, cy + dy, cz + dz))
+                    if not bucket:
+                        continue
+                    for i in bucket:
+                        if i in matched_old:
+                            continue
+                        of = old_faces[i]
+                        ox, oy, oz = of.centroid
+                        d_sq = (ox - nx) ** 2 + (oy - ny) ** 2 + (oz - nz) ** 2
+                        if d_sq > pos_tol_sq:
+                            continue
+                        atol = max(area_rel_tol * max(of.area, nf_area), 1e-3)
+                        if abs(of.area - nf_area) <= atol and (
+                            d_sq < best_d_sq or (d_sq == best_d_sq and (best_i is None or i < best_i))
+                        ):
+                            best_d_sq = d_sq
+                            best_i = i
         if best_i is not None:
             matched_old.add(best_i)
             matched_new.add(j)
