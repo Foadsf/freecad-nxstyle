@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Headless unit tests for the NX Superior Suite (no FreeCAD required):
-- Synchronous Modeling math & validation (sync_core)
 - Part Families, ISO 13584-20 PLIB P21 export & Reuse Library tables (part_family_core)
 - Assembly Reference Sets & Arrangements (assembly_config_core)
 - 2D/3D nonlinear tolerance sensitivity & Cogorno fastener joints (tolerance_nd)
@@ -26,28 +25,9 @@ from nxstyle import (  # noqa: E402
     p21,
     part_family_core,
     stackup,
-    sync_core,
     theme,
     tolerance_nd,
 )
-
-
-class SyncCoreTests(unittest.TestCase):
-    def test_pull_offset_replace_validation(self):
-        self.assertEqual(sync_core.validate_pull_face(5.0, 1), [])
-        self.assertTrue(sync_core.validate_pull_face(0.0, 1))
-        self.assertTrue(sync_core.validate_pull_face(5.0, 0))
-        self.assertTrue(sync_core.validate_offset_region(float("nan"), 1))
-        self.assertEqual(sync_core.validate_replace_face(0.0, True, True), [])
-        self.assertEqual(len(sync_core.validate_replace_face(0.0, False, False)), 2)
-
-    def test_cylinder_resize_action(self):
-        self.assertEqual(sync_core.cylinder_resize_action(6.0, 10.0, is_hole=True), ("cut", 0.0, 5.0))
-        self.assertEqual(sync_core.cylinder_resize_action(10.0, 6.0, is_hole=True), ("fuse", 3.0, 5.0))
-        self.assertEqual(sync_core.cylinder_resize_action(8.0, 12.0, is_hole=False), ("fuse", 0.0, 6.0))
-        self.assertEqual(sync_core.cylinder_resize_action(12.0, 8.0, is_hole=False), ("cut", 4.0, 6.0))
-        self.assertTrue(sync_core.validate_resize_cylinder(10.0, 10.0))
-        self.assertTrue(sync_core.validate_resize_cylinder(10.0, -2.0))
 
 
 class PartFamilyAndReuseTests(unittest.TestCase):

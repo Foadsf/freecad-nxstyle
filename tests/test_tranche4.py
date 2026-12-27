@@ -15,21 +15,11 @@ sys.path.insert(0, str(ROOT / "NXStyle"))
 from nxstyle import (  # noqa: E402
     assembly_ops_core as aops,
     clearance_core as cc,
-    divide_emboss_core as dec,
     model_health_core as mh,
 )
 
 
-class DivideEmbossAndNurbsTests(unittest.TestCase):
-    def test_emboss_and_divide_validation(self):
-        self.assertEqual(dec.validate_emboss(3.0, 5.0), [])
-        self.assertEqual(dec.validate_emboss(-2.5, 0.0), [])
-        self.assertTrue(dec.validate_emboss(0.0, 0.0))
-        self.assertTrue(dec.validate_emboss(2.0, 88.0))
-        self.assertAlmostEqual(dec.emboss_taper_offset(10.0, 45.0), -10.0, places=6)
-        self.assertEqual(dec.validate_divide_face(True, True), [])
-        self.assertEqual(len(dec.validate_divide_face(False, False)), 2)
-
+class NurbsTests(unittest.TestCase):
     def test_nurbs_basis_iso10303_42(self):
         # Valid clamped cubic B-spline with 5 poles: degree=3, poles=5 -> sum(m)=9 (4+1+4)
         self.assertEqual(mh.validate_nurbs_basis(3, 5, [0.0, 0.5, 1.0], [4, 1, 4], weights=[1.0] * 5), [])

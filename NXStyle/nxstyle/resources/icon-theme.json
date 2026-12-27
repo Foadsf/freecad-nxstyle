@@ -228,7 +228,8 @@
     "Part_Scale"
   ],
   "delete-face": [
-    "Part_Defeaturing"
+    "Part_Defeaturing",
+    "NXStyle_DeleteFace"
   ],
   "edit-parameters": [
     "NXStyle_EditParameters"
@@ -369,6 +370,9 @@
   "pull-face": [
     "NXStyle_PullFace",
     "NXStyle_OffsetRegion"
+  ],
+  "move-face": [
+    "NXStyle_MoveFace"
   ],
   "replace-face": [
     "NXStyle_ReplaceFace"

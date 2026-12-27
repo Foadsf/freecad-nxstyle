@@ -52,8 +52,8 @@ import FreeCAD as App  # noqa: E402
 import Part  # noqa: E402
 
 from nxstyle import (  # noqa: E402
-    clothoid_ui,
-    derived_curves_ui,
+    design_shape,
+    direct_feature as df,
     inertia_dfa_ui,
 )
 
@@ -126,22 +126,21 @@ def main():
         f"Face{i}" for i, f in enumerate(cyl_obj.Shape.Faces, 1)
         if f.Surface.__class__.__name__ == "Cylinder"
     )
-    iso_u = derived_curves_ui.create_parametric_derived_curves(doc, "iso_u", cyl_obj, face_name=cyl_face, count=6)
-    iso_v = derived_curves_ui.create_parametric_derived_curves(doc, "iso_v", cyl_obj, face_name=cyl_face, count=4)
-    sec_z = derived_curves_ui.create_parametric_derived_curves(doc, "section", cyl_obj, count=5, direction=(0.0, 0.0, 1.0))
-    sec_x = derived_curves_ui.create_parametric_derived_curves(doc, "section", cyl_obj, count=3, direction=(1.0, 0.0, 0.0))
+    on = {"Faces": [(cyl_obj, cyl_face)]}
+    iso_u = df.create(df.IsoparametricCurve, doc, refs=on, Direction="U", Number=6)
+    iso_v = df.create(df.IsoparametricCurve, doc, refs=on, Direction="V", Number=4)
+    sec_z = df.create(df.SectionCurve, doc, refs={"Objects": [(cyl_obj, "")]}, Number=5)
+    sec_x = df.create(df.SectionCurve, doc, refs={"Objects": [(cyl_obj, "")]}, Number=3, Normal=App.Vector(1, 0, 0))
     # Project a 20 mm line at x=25 onto the curved cylindrical face along -X
     line_obj = doc.addObject("Part::Feature", "SourceLine")
     line_obj.Shape = Part.makeLine(App.Vector(25.0, -8.0, 10.0), App.Vector(25.0, 8.0, 30.0))
     doc.recompute()
-    proj = derived_curves_ui.create_parametric_derived_curves(
-        doc, "project", cyl_obj, face_name=cyl_face, curve_source=line_obj, direction=(-1.0, 0.0, 0.0)
-    )
+    proj = df.create(df.ProjectCurve, doc, refs={"Curves": [(line_obj, "")], **on}, Along=App.Vector(-1, 0, 0))
     # Every point on projected edge must lie on radius R=15 cylinder
     proj_radii = [math.hypot(p.x, p.y) for p in proj.Shape.Edges[0].discretize(15)]
     max_rad_err = max(abs(r - 15.0) for r in proj_radii)
     # Live parametric edit on iso_u Count: 6 -> 8
-    iso_u.Count = 8
+    iso_u.Number = 8
     doc.recompute()
     check(
         "derived_3d_curves_iso_section_and_curved_projection",
@@ -155,17 +154,17 @@ def main():
     )
 
     # 3. Live parametric ISO 10303-42 Clothoid (Euler Spiral) & Curvature-Bounded Offset Guard
-    cl = clothoid_ui.create_parametric_clothoid(doc, clothoid_constant=30.0, arc_length=40.0, offset_d=0.0, samples=41)
+    cl = df.create(df.Clothoid, doc, Constant=30.0, ArcLength=40.0)
     len_40 = cl.Shape.Edges[0].Length
     # Live parametric edit: add valid 2D offset d=5.0 mm (< rho_min=22.5 mm) and lengthen to 50.0 mm
     cl.ArcLength = 50.0
-    cl.OffsetDistance = 5.0
+    cl.Offset = 5.0
     doc.recompute()
     len_50 = cl.Shape.Edges[0].Length
     # Verify cusp-risk offset >= rho_min (A^2/s = 900/50 = 18.0 mm) is rejected
     rejected = False
     try:
-        clothoid_ui.build_clothoid_shape(30.0, 50.0, samples=41, offset_d=18.5)
+        design_shape.clothoid(30.0, 50.0, 18.5)
     except ValueError:
         rejected = True
     check(

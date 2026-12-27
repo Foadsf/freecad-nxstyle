@@ -69,13 +69,14 @@
       {"name": "Synchronous Modeling", "items": [
         {"cmd": "NXStyle_RecognizeFeatures", "label": "Recognize Features", "size": "large"},
         {"cmd": "NXStyle_PullFace", "label": "Pull Face", "size": "large"},
+        {"cmd": "NXStyle_MoveFace", "label": "Move Face", "size": "large"},
         {"cmd": "NXStyle_OffsetRegion", "label": "Offset Region"},
         {"cmd": "NXStyle_ReplaceFace", "label": "Replace Face"},
         {"cmd": "NXStyle_ResizeHole", "label": "Resize Face / Hole"},
         {"cmd": "NXStyle_ResizeBlend", "label": "Resize Blend"},
         {"cmd": "NXStyle_MakeCoplanar", "label": "Make Coplanar"},
         {"cmd": "NXStyle_MakeCoaxial", "label": "Make Coaxial"},
-        {"cmd": "Part_Defeaturing", "label": "Delete Face", "size": "large"}
+        {"cmd": ["NXStyle_DeleteFace", "Part_Defeaturing"], "label": "Delete Face", "size": "large"}
       ]},
       {"name": "Edit Feature", "items": [
         {"cmd": ["NXStyle_EditParameters", "Std_Edit"], "label": "Edit Parameters"},

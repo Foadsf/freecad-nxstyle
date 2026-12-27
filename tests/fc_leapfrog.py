@@ -53,7 +53,7 @@ from nxstyle import (  # noqa: E402
     part_family_ui,
     step_import,
     surface_analysis_ui,
-    sync_ui,
+    direct_feature,
 )
 
 OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_leapfrog"))
@@ -140,10 +140,10 @@ def main() -> None:
         doc_b = step_import.open(str(b_step))
         bbodies = [o for o in doc_b.Objects if o.TypeId == "PartDesign::Body"]
         b_idx = next(i for i, f in enumerate(bbodies[0].Shape.Faces) if f.Surface.__class__.__name__ == "Cylinder")
-        rb = sync_ui.create_parametric_resize_blend(doc_b, bbodies[0], f"Face{b_idx + 1}", 5.0)
+        rb = direct_feature.create(direct_feature.ResizeBlend, doc_b, bbodies[0], [f"Face{b_idx + 1}"], Radius=5.0)
         exp_r5 = 30.0 * 30.0 * 20.0 - (5.0**2 - math.pi * 5.0**2 / 4.0) * 20.0
         v_r5 = rb.Shape.Volume
-        rb.TargetRadius = 7.0
+        rb.Radius = 7.0
         doc_b.recompute()
         exp_r7 = 30.0 * 30.0 * 20.0 - (7.0**2 - math.pi * 7.0**2 / 4.0) * 20.0
         v_r7 = rb.Shape.Volume

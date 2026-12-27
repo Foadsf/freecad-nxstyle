@@ -51,7 +51,7 @@ from nxstyle import (  # noqa: E402
     layers_ui,
     part_family_core,
     part_family_ui,
-    sync_ui,
+    direct_shape,
 )
 
 OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_superior_suite"))
@@ -77,13 +77,13 @@ def main() -> None:
 
     # 1. Synchronous Modeling: Pull Face (+5 mm and -4 mm) on 20x20x20 box
     box = Part.makeBox(20.0, 20.0, 20.0)
-    pulled_up = sync_ui.apply_pull_face(box, [_top_face(box)], 5.0)
+    pulled_up = direct_shape.pull(box, [_top_face(box)], 5.0)
     check(
         "sync_pull_face_extend",
         pulled_up.isValid() and abs(pulled_up.Volume - 10000.0) < 1e-4,
         f"vol={pulled_up.Volume:.4f} expected=10000.0",
     )
-    pulled_dn = sync_ui.apply_pull_face(box, [_top_face(box)], -4.0)
+    pulled_dn = direct_shape.pull(box, [_top_face(box)], -4.0)
     check(
         "sync_pull_face_recede",
         pulled_dn.isValid() and abs(pulled_dn.Volume - 6400.0) < 1e-4,
@@ -91,7 +91,7 @@ def main() -> None:
     )
 
     # 2. Offset Region (+3 mm on planar face)
-    offset_res = sync_ui.apply_offset_region(box, [_top_face(box)], 3.0)
+    offset_res = direct_shape.offset_region(box, [_top_face(box)], 3.0)
     check(
         "sync_offset_region",
         offset_res.isValid() and abs(offset_res.Volume - 9200.0) < 1e-4,
@@ -100,14 +100,14 @@ def main() -> None:
 
     # 3. Replace Face: parallel extend (z=28), parallel trim (z=12), and angled plane through z=20 midline
     plane_hi = Part.makePlane(40.0, 40.0, App.Vector(-10, -10, 28.0), App.Vector(0, 0, 1))
-    rep_ext = sync_ui.apply_replace_face(box, _top_face(box), plane_hi.Faces[0])
+    rep_ext = direct_shape.replace_face(box, [_top_face(box)], plane_hi.Faces[0])
     check(
         "sync_replace_face_extend",
         rep_ext.isValid() and abs(rep_ext.Volume - 11200.0) < 1e-4,
         f"vol={rep_ext.Volume:.4f} expected=11200.0",
     )
     plane_lo = Part.makePlane(40.0, 40.0, App.Vector(-10, -10, 12.0), App.Vector(0, 0, 1))
-    rep_trim = sync_ui.apply_replace_face(box, _top_face(box), plane_lo.Faces[0])
+    rep_trim = direct_shape.replace_face(box, [_top_face(box)], plane_lo.Faces[0])
     check(
         "sync_replace_face_trim",
         rep_trim.isValid() and abs(rep_trim.Volume - 4800.0) < 1e-4,
@@ -119,7 +119,7 @@ def main() -> None:
     plane_ang = Part.makePlane(60.0, 60.0, App.Vector(10, 10, 20.0), n_ang)
     # Re-center plane_ang around (10, 10, 20)
     plane_ang.translate(App.Vector(10, 10, 20) - plane_ang.Faces[0].CenterOfMass)
-    rep_ang = sync_ui.apply_replace_face(box, _top_face(box), plane_ang.Faces[0])
+    rep_ang = direct_shape.replace_face(box, [_top_face(box)], plane_ang.Faces[0])
     check(
         "sync_replace_face_angled",
         rep_ang.isValid() and abs(rep_ang.Volume - 8000.0) < 1e-2 and abs(rep_ang.BoundBox.ZMax - 22.0) < 0.05,
@@ -131,7 +131,7 @@ def main() -> None:
     hole6 = Part.makeCylinder(3.0, 12.0, App.Vector(15, 15, -1.0))
     holed = plate.cut(hole6)
     cyl_face = next(f for f in holed.Faces if f.Surface.__class__.__name__ == "Cylinder")
-    enlarged = sync_ui.apply_resize_cylinder(holed, cyl_face, 10.0)
+    enlarged = direct_shape.resize_cylinder(holed, cyl_face, 10.0)
     exp_d10 = 30.0 * 30.0 * 10.0 - math.pi * 25.0 * 10.0
     check(
         "sync_resize_hole_enlarge",
@@ -139,7 +139,7 @@ def main() -> None:
         f"vol={enlarged.Volume:.4f} expected={exp_d10:.4f}",
     )
     cyl_face10 = next(f for f in enlarged.Faces if f.Surface.__class__.__name__ == "Cylinder")
-    shrunk = sync_ui.apply_resize_cylinder(enlarged, cyl_face10, 6.0)
+    shrunk = direct_shape.resize_cylinder(enlarged, cyl_face10, 6.0)
     exp_d6 = 30.0 * 30.0 * 10.0 - math.pi * 9.0 * 10.0
     check(
         "sync_resize_hole_shrink",

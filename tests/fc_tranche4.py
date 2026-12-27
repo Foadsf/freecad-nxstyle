@@ -53,7 +53,8 @@ import Part  # noqa: E402
 
 from nxstyle import (  # noqa: E402
     assembly_ops_ui,
-    divide_emboss_ui,
+    design_shape,
+    direct_feature,
     model_health_ui,
 )
 
@@ -83,7 +84,7 @@ def main():
     div_line.Shape = Part.makeLine(App.Vector(20.0, -5.0, 20.0), App.Vector(20.0, 35.0, 20.0))
     doc.recompute()
     top_fname = next(f"Face{i}" for i, f in enumerate(blk.Shape.Faces, 1) if abs(f.CenterOfMass.z - 20.0) < 1e-3)
-    df_obj = divide_emboss_ui.create_parametric_divide_face(doc, blk, div_line, face_name=top_fname)
+    df_obj = direct_feature.create(direct_feature.DivideFace, doc, blk, [top_fname], {"Dividers": [(div_line, "")]})
     top_pieces = [f for f in df_obj.Shape.Faces if abs(f.CenterOfMass.z - 20.0) < 1e-3]
     check(
         "divide_face_imprints_subfaces_exact_volume",
@@ -101,9 +102,10 @@ def main():
     ]
     prof.Shape = Part.makePolygon(pts)
     doc.recompute()
-    emb = divide_emboss_ui.create_parametric_emboss(doc, blk, prof, depth=5.0, draft_angle_deg=0.0)
+    emb = direct_feature.create(direct_feature.Emboss, doc, blk, [design_shape.face_under(blk.Shape, prof.Shape)],
+                                {"Section": [(prof, "")]}, Height=5.0)
     vol_raise = emb.Shape.Volume  # 24000 + 20*10*5 = 25000
-    emb.Depth = -3.0
+    emb.Height = -3.0
     doc.recompute()
     vol_recess = emb.Shape.Volume  # 24000 - 20*10*3 = 23400
     check(
@@ -119,9 +121,7 @@ def main():
     circ_prof.Shape = Part.Wire([Part.makeCircle(5.0, App.Vector(25.0, 0.0, 25.0), App.Vector(1.0, 0.0, 0.0))])
     doc.recompute()
     cyl_fname = next(f"Face{i}" for i, f in enumerate(cyl_obj.Shape.Faces, 1) if f.Surface.__class__.__name__ == "Cylinder")
-    c_emb = divide_emboss_ui.create_parametric_emboss(
-        doc, cyl_obj, circ_prof, depth=2.0, target_face_name=cyl_fname, direction=(1.0, 0.0, 0.0)
-    )
+    c_emb = direct_feature.create(direct_feature.Emboss, doc, cyl_obj, [cyl_fname], {"Section": [(circ_prof, "")]}, Height=2.0)
     base_cyl_vol = math.pi * 20.0**2 * 50.0
     added_v = c_emb.Shape.Volume - base_cyl_vol
     # Approximate projected patch volume: pi * r_pad^2 * depth (~157 mm^3, slightly larger due to cylindrical curvature)
