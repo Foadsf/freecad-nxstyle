@@ -18,6 +18,7 @@ OPERATIONS = [
     ("offset_region", "Offset Region"),
     ("replace_face", "Replace Face"),
     ("resize_hole", "Resize Face / Hole"),
+    ("resize_blend", "Resize Blend"),
 ]
 
 
@@ -88,6 +89,20 @@ def cylinder_resize_action(
     if r_tgt > r_cur:
         return "fuse", 0.0, r_tgt
     return "cut", r_tgt, r_cur
+
+
+def validate_resize_blend(current_radius: float, target_radius: float) -> list[str]:
+    problems: list[str] = []
+    if not _finite(current_radius) or current_radius <= 0:
+        problems.append("Selected face is not a valid cylindrical blend")
+    if not _finite(target_radius) or target_radius <= 0:
+        problems.append("Target blend radius must be positive")
+    if (
+        _finite(current_radius) and _finite(target_radius)
+        and abs(float(target_radius) - float(current_radius)) < 1e-6
+    ):
+        problems.append("Target radius equals current blend radius")
+    return problems
 
 
 def signed_plane_distance(

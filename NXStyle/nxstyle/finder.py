@@ -1,5 +1,13 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""NX-style Command Finder: search native commands, see their location, run them."""
+"""NX-style Command Finder: search native commands, see their location, run them.
+
+Enhancements beyond Siemens NX Command Finder:
+- Multi-token and typo-tolerant fuzzy matching (e.g. 'pull fc', 'exturde')
+- Most-recently-used (MRU) command recency boost
+- Inline safe math calculator when prefixing a query with '=' (e.g. '= 25.4 * 3/8')
+"""
+
+import difflib
 
 import FreeCADGui as Gui
 
@@ -24,36 +32,63 @@ def _run(name):
         Gui.runCommand(name)
 
 
-def rank_hits(query, entries):
-    """Command names best-first for Enter: exact/prefix title matches before substring
-    matches, and a hit only in the search metadata (location, shortcut, internal name
-    fragments) last, so Enter never runs an incidental alphabetical substring hit.
+def evaluate_quick_calc(query):
+    """Evaluate an inline '= <expr>' engineering calculation, or return None."""
+    s = (query or "").strip()
+    if not s.startswith("="):
+        return None
+    expr = s[1:].strip().replace("^", "**")
+    if not expr:
+        return None
+    from . import tolerance_nd_ui
+    val = tolerance_nd_ui.safe_eval_formula(expr, {})
+    return f"{val:.6g}"
+
+
+def rank_hits(query, entries, recent=None):
+    """Command names best-first for Enter: exact/prefix title matches before substring,
+    multi-token, and typo-tolerant fuzzy matches, with MRU recency tie-breaking.
     entries: dicts with name/title/native/location/shortcut."""
     q = query.strip().lower()
-    if not q:
+    if not q or q.startswith("="):
         return []
+    tokens = [t for t in q.split() if t]
+    recent_pos = {name: i for i, name in enumerate(reversed(recent or []))}
 
-    def score(e):
+    scored = []
+    for e in entries:
         title, native, name = e["title"].lower(), e["native"].lower(), e["name"].lower()
-        if q == title or q == native:
-            rank = 0
-        elif title.startswith(q) or native.startswith(q):
-            rank = 1
-        elif any(word.startswith(q) for word in title.split() + native.split()):
-            rank = 2
-        elif q in title or q in native:
-            rank = 3
-        elif q == name or name.startswith(q):
-            rank = 4
-        else:
-            rank = 5          # metadata only: location, shortcut, name fragment
+        hay = f"{title}  {native}  {name}  {e['location']}  {e['shortcut']}".lower()
+        rank = None
+        if q in hay:
+            if q == title or q == native:
+                rank = 0
+            elif title.startswith(q) or native.startswith(q):
+                rank = 1
+            elif any(word.startswith(q) for word in title.split() + native.split()):
+                rank = 2
+            elif q in title or q in native:
+                rank = 3
+            elif q == name or name.startswith(q):
+                rank = 4
+            else:
+                rank = 5          # metadata only: location, shortcut, name fragment
+        elif len(tokens) >= 2 and all(t in hay for t in tokens):
+            rank = 6              # multi-token match across title/native/location
+        elif len(q) >= 4 and " " not in q and "-" not in q:
+            words = title.split() + native.split()
+            best = max((difflib.SequenceMatcher(None, q, w).ratio() for w in words), default=0.0)
+            if best >= 0.72:
+                rank = 7 + (1.0 - best)  # typo-tolerant fuzzy match
+        if rank is None:
+            continue
+        mru = recent_pos.get(e["name"], 9999)
         # Among equal-rank matches (e.g. View › Fit vs Assembly Constraints › Fit),
-        # prefer a command with a shortcut (View › Fit, Ctrl+F) over an unbound one.
-        return rank, not bool(e.get("shortcut")), title, name
+        # prefer a command with a shortcut (View › Fit, Ctrl+F), then recently used.
+        scored.append(((rank, not bool(e.get("shortcut")), mru, title, name), e["name"]))
 
-    hits = [e for e in entries
-            if q in f"{e['title']}  {e['native']}  {e['name']}  {e['location']}  {e['shortcut']}".lower()]
-    return [e["name"] for e in sorted(hits, key=score)]
+    scored.sort(key=lambda item: item[0])
+    return [name for _, name in scored]
 
 
 class ResultDelegate(QtWidgets.QStyledItemDelegate):
@@ -293,7 +328,21 @@ class CommandFinder(QtWidgets.QLineEdit):
         self._run(index.data(ROLE_CMD))
 
     def _return(self):
-        if not self.text().strip():
+        raw = self.text().strip()
+        if not raw:
+            return
+        if raw.startswith("="):
+            try:
+                ans = evaluate_quick_calc(raw)
+                if ans is not None:
+                    QtWidgets.QApplication.clipboard().setText(ans)
+                    self.setText(ans)
+                    try:
+                        Gui.getMainWindow().statusBar().showMessage(f"{raw} = {ans} (copied)", 5000)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
             return
         popup = self.completer.popup()
         selected = popup.currentIndex()
@@ -305,7 +354,13 @@ class CommandFinder(QtWidgets.QLineEdit):
                     "native": item.data(ROLE_NATIVE) or "", "location": item.data(ROLE_LOCATION) or "",
                     "shortcut": item.data(ROLE_SHORTCUT) or ""}
                    for item in (self.model.item(row) for row in range(self.model.rowCount()))]
-        for name in rank_hits(self.text(), entries):
+        recent = []
+        try:
+            from . import commands
+            recent = list(commands.last_command.get("history") or [])
+        except Exception:
+            pass
+        for name in rank_hits(self.text(), entries, recent=recent):
             if self._enabled(name):
                 self._run(name)
                 break

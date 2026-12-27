@@ -75,7 +75,7 @@ This page lists the differences found by working through the xref:tutorials/inde
 == What cannot be matched
 
 * NX's icons are Siemens' and are not copied; NX-Style uses FreeCAD's icons and its own original SVG icons.
-* Synchronous modelling covers *Pull Face*, *Offset Region*, *Replace Face*, *Resize Face / Hole*, and *Delete Face* (direct B-rep edits that also work on history-free imported `.prt`/STEP solids); NX's full constraint-preserving synchronous move/relate solver is not matched.
+* Synchronous modelling covers *Pull Face*, *Offset Region*, *Replace Face*, *Resize Face / Hole*, *Resize Blend*, and *Delete Face* (live parametric direct B-rep edits that work on both PartDesign bodies and history-free imported `.prt`/STEP solids); NX's full constraint-preserving synchronous move/relate solver is not matched.
 * Layer Settings (kbd:[Ctrl+L]) provides NX 1-256 layers with standard categories (Solids 1-10, Sketches 21-40, Curves 41-60, Datums 61-80, Sheets 81-100, PMI 101-120, Reference 121-140) and work/selectable/visible-only/invisible states persisted in the document.
 * Feature dialogs are FreeCAD's task panels, in the Dialog tab (or floating, with `floating_task_panel`).
 
@@ -84,7 +84,7 @@ This page lists the differences found by working through the xref:tutorials/inde
 * The *File* button opens a menu, not NX's full-page File tab: the host gives a menu button, so Customize, Roles, Theme and Preferences sit under the File menu instead of a backstage page.
 * Ribbon customisation covers the NX-Style ribbon model (tabs, groups, commands, order) for applications with a ribbon file; an application whose ribbon is built from its workbench's toolbars keeps that ribbon, and the contextual Sketch tab is not customised. There is no drag-a-button-onto-the-ribbon editing.
 * Roles switch application, tabs, navigator and Quick Access; they do not carry customer defaults, modelling tolerances or per-role shortcuts.
-* View styles are the host renderer's: Wireframe with Hidden Edges also draws the triangles of the display mesh, Static Wireframe draws no silhouettes of curved faces, and Studio, Shaded with Deselected Edges, face-analysis/curvature shading and Partially Shaded are not offered (no such shader in the host view).
+* View styles are the host renderer's: Wireframe with Hidden Edges also draws the triangles of the display mesh, Static Wireframe draws no silhouettes of curved faces, and Studio, Shaded with Deselected Edges and Partially Shaded are not offered (no such shader in the host view). Per-face draft-angle (undercut) and principal-curvature / minimum-radius color analysis are provided via *Analysis › Check › Face Analysis (Draft / Curvature)*.
 * Clip Section supports One Plane (datum plane or selected face, offset, flip), Two Parallel Planes (slice thickness), and Box (6-plane Coin3D clip box), with optional cap and section curves drawn in the view only (nothing is added to the part).
 * Long-tail design features: Tube (solid or hollow circular pipe sweep with Boolean), Groove, Trim / Split Body, Scale Body and Sew are placed (Feature *More* gallery, Surface); Emboss and Divide Face are not offered.
 * F4 repeats the last modelling or host command and reopens its dialog with remembered values (NX-Style dialogs remember theirs; a host dialog remembers what the host does). It does not replay a command's picks.

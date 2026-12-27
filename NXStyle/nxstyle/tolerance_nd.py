@@ -72,6 +72,7 @@ def analyse_nonlinear(
     seed: int = 1,
     sigma: float = 3.0,
     step: float = 1e-6,
+    response_vec: Callable | None = None,
 ) -> dict:
     """Evaluate a 2D/3D nonlinear tolerance function with Jacobian sensitivity + Monte Carlo."""
     if not variables:
@@ -141,37 +142,69 @@ def analyse_nonlinear(
 
     mc = None
     if samples > 0:
-        rng = random.Random(seed)
-        ys: list[float] = []
-        below = above = 0
-        for _ in range(int(samples)):
-            xs = []
+        n = int(samples)
+        if _np is not None:
+            rng = _np.random.default_rng(int(seed))
+            cols = []
             for v in variables:
-                if v.tolerance == 0:
-                    xs.append(v.mean)
+                if v.tolerance == 0.0:
+                    cols.append(_np.full(n, v.mean, dtype=_np.float64))
                 elif v.distribution == "uniform":
-                    xs.append(rng.uniform(v.lower, v.upper))
+                    cols.append(rng.uniform(v.lower, v.upper, size=n))
                 else:
-                    xs.append(rng.gauss(v.mean, v.tolerance / sigma))
-            val = float(response_fn(xs))
-            ys.append(val)
-            if lsl is not None and val < lsl:
-                below += 1
-            if usl is not None and val > usl:
-                above += 1
-        m_mc = sum(ys) / len(ys)
-        sd_mc = math.sqrt(max(sum((y - m_mc) ** 2 for y in ys) / len(ys), 0.0))
-        mc = {
-            "samples": int(samples),
-            "seed": seed,
-            "mean": m_mc,
-            "sd": sd_mc,
-            "min": min(ys),
-            "max": max(ys),
-            "below": below,
-            "above": above,
-            "ppm": (below + above) / len(ys) * 1e6,
-        }
+                    cols.append(rng.normal(v.mean, v.tolerance / sigma, size=n))
+            if response_vec is not None:
+                arr = _np.asarray(response_vec(cols), dtype=_np.float64)
+            else:
+                py_cols = [c.tolist() for c in cols]
+                arr = _np.fromiter((float(response_fn(row)) for row in zip(*py_cols)), dtype=_np.float64, count=n)
+            m_mc = float(arr.mean())
+            sd_mc = float(arr.std())
+            below = int(_np.count_nonzero(arr < lsl)) if lsl is not None else 0
+            above = int(_np.count_nonzero(arr > usl)) if usl is not None else 0
+            mc = {
+                "samples": n,
+                "seed": seed,
+                "mean": m_mc,
+                "sd": sd_mc,
+                "min": float(arr.min()),
+                "max": float(arr.max()),
+                "below": below,
+                "above": above,
+                "ppm": (below + above) / n * 1e6,
+            }
+        else:
+            rng = random.Random(seed)
+            ys: list[float] = []
+            below = above = 0
+            for _ in range(n):
+                xs = []
+                for v in variables:
+                    if v.tolerance == 0:
+                        xs.append(v.mean)
+                    elif v.distribution == "uniform":
+                        xs.append(rng.uniform(v.lower, v.upper))
+                    else:
+                        xs.append(rng.gauss(v.mean, v.tolerance / sigma))
+                val = float(response_fn(xs))
+                ys.append(val)
+                if lsl is not None and val < lsl:
+                    below += 1
+                if usl is not None and val > usl:
+                    above += 1
+            m_mc = sum(ys) / len(ys)
+            sd_mc = math.sqrt(max(sum((y - m_mc) ** 2 for y in ys) / len(ys), 0.0))
+            mc = {
+                "samples": n,
+                "seed": seed,
+                "mean": m_mc,
+                "sd": sd_mc,
+                "min": min(ys),
+                "max": max(ys),
+                "below": below,
+                "above": above,
+                "ppm": (below + above) / len(ys) * 1e6,
+            }
 
     return {
         "nominal": y_nom,

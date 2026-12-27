@@ -69,6 +69,7 @@
         {"cmd": "NXStyle_OffsetRegion", "label": "Offset Region"},
         {"cmd": "NXStyle_ReplaceFace", "label": "Replace Face"},
         {"cmd": "NXStyle_ResizeHole", "label": "Resize Face / Hole"},
+        {"cmd": "NXStyle_ResizeBlend", "label": "Resize Blend"},
         {"cmd": "Part_Defeaturing", "label": "Delete Face", "size": "large"}
       ]},
       {"name": "Edit Feature", "items": [
@@ -174,7 +175,8 @@
         {"cmd": "Std_MeasureDistance", "label": "Measure Distance (classic)", "optional": true}
       ]},
       {"name": "Check", "items": [
-        {"cmd": "Part_CheckGeometry", "label": "Examine Geometry", "size": "large"}
+        {"cmd": "Part_CheckGeometry", "label": "Examine Geometry", "size": "large"},
+        {"cmd": "NXStyle_FaceAnalysis", "label": "Face Analysis (Draft / Curvature)", "size": "large"}
       ]},
       {"name": "Molded Part Validation", "items": [
         {"cmd": "DFM_SetupAnalysis", "label": "Moldability Validation", "size": "large", "optional": true},

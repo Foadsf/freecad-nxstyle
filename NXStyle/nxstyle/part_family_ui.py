@@ -76,6 +76,56 @@ def build_reuse_solid(spec: dict):
         )
         # Keep as a single compound bearing assembly shape with inner and outer rings
         solid = Part.makeCompound([inner_ring, outer_ring])
+    elif cat == "tslot":
+        w, bore, s_open, s_inner, s_depth, length = (
+            spec["width"], spec["bore"], spec["slot_open"], spec["slot_inner"], spec["slot_depth"], spec["length"]
+        )
+        half = 0.5 * w
+        lip = 0.28 * s_depth
+        x_lip = half - lip
+        x_bot = half - s_depth
+        y_open = 0.5 * s_open
+        y_in = 0.5 * s_inner
+        web = max(1.1, 0.08 * w)
+        x_mid = max(x_bot, min(x_lip - 0.5, y_in + web))
+        y_bot = max(0.5 * y_open, min(y_in, x_bot - web))
+        base = Part.makeBox(w, w, length, App.Vector(-half, -half, 0))
+        center_hole = Part.makeCylinder(0.5 * bore, length + 0.4, App.Vector(0, 0, -0.2))
+        solid = base.cut(center_hole)
+        # Cut 4 symmetrical beveled T-slots (+X, -X, +Y, -Y) preserving diagonal webs
+        slot_pts = [
+            App.Vector(half + 0.2, -y_open, -0.2),
+            App.Vector(x_lip, -y_open, -0.2),
+            App.Vector(x_lip, -y_in, -0.2),
+            App.Vector(x_mid, -y_in, -0.2),
+            App.Vector(x_bot, -y_bot, -0.2),
+            App.Vector(x_bot, y_bot, -0.2),
+            App.Vector(x_mid, y_in, -0.2),
+            App.Vector(x_lip, y_in, -0.2),
+            App.Vector(x_lip, y_open, -0.2),
+            App.Vector(half + 0.2, y_open, -0.2),
+            App.Vector(half + 0.2, -y_open, -0.2),
+        ]
+        slot_proto = Part.Face(Part.makePolygon(slot_pts)).extrude(App.Vector(0, 0, length + 0.4))
+        for angle in (0, 90, 180, 270):
+            slot = slot_proto.copy()
+            if angle:
+                slot.rotate(App.Vector(0, 0, 0), App.Vector(0, 0, 1), angle)
+            solid = solid.cut(slot)
+        solid = solid.removeSplitter()
+    elif cat == "en10219":
+        w, h, t, length = spec["width"], spec["height"], spec["wall"], spec["length"]
+        outer = Part.makeBox(w, h, length, App.Vector(-0.5 * w, -0.5 * h, 0))
+        inner = Part.makeBox(w - 2.0 * t, h - 2.0 * t, length + 0.4, App.Vector(-0.5 * w + t, -0.5 * h + t, -0.2))
+        solid = outer.cut(inner).removeSplitter()
+    elif cat == "en10056":
+        a, t, length = spec["leg"], spec["thickness"], spec["length"]
+        pts = [
+            App.Vector(0, 0, 0), App.Vector(a, 0, 0), App.Vector(a, t, 0),
+            App.Vector(t, t, 0), App.Vector(t, a, 0), App.Vector(0, a, 0), App.Vector(0, 0, 0),
+        ]
+        face = Part.Face(Part.makePolygon(pts))
+        solid = face.extrude(App.Vector(0, 0, length)).removeSplitter()
     else:
         raise ValueError(f"Unsupported reuse category {cat!r}")
 

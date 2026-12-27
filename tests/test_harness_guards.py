@@ -169,9 +169,10 @@ class CatalogueCounts(unittest.TestCase):
     def test_icon_catalogue_count(self):
         # 91 through tranche 8; tranche 9 extended coverage to 166; NX .prt import/inspect
         # and Tube add 3 (169); Superior Suite adds 11 (180); First-class STEP/.prt
-        # exchange and Feature Recognition add 3 (183). Smoke asserts 100% materialize.
+        # exchange and Feature Recognition add 3 (183); Resize Blend & Face Analysis
+        # add 2 (185). Smoke asserts 100% materialize.
         groups = json.loads(source("NXStyle", "nxstyle", "resources", "icon-theme.json"))
-        self.assertEqual(len({c for commands in groups.values() for c in commands}), 183)
+        self.assertEqual(len({c for commands in groups.values() for c in commands}), 185)
 
     def test_smoke_asserts_the_exact_counts(self):
         # source check (FreeCAD-only path)
