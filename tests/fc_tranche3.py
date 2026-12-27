@@ -60,17 +60,23 @@ from nxstyle import (  # noqa: E402
     sync_ui,
 )
 
+OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_tranche3"))
+OUT.mkdir(parents=True, exist_ok=True)
+RESULTS = OUT / "results.txt"
 failures: list[str] = []
 
 
 def check(name: str, ok: bool, detail: str = ""):
-    tag = "PASS" if ok else "FAIL"
-    print(f"{tag} {name}" + (f" ({detail})" if detail else ""), flush=True)
+    line = f"{'PASS' if ok else 'FAIL'} {name}" + (f" ({detail})" if detail else "")
+    print(line, flush=True)
+    with RESULTS.open("a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
     if not ok:
         failures.append(f"{name}: {detail}")
 
 
 def main():
+    RESULTS.write_text("", encoding="utf-8")
     # 1. ISO 10303-42 Euler-Poincare manifold check on real OCCT solids & open shell
     box = Part.makeBox(40.0, 30.0, 20.0)
     e_box, _ = model_health_ui.analyze_shape_topology(box)

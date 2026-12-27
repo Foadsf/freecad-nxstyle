@@ -225,6 +225,8 @@ class File:
         return [i for i in self if name in i.names]
 
     def next_id(self):
+        if self._max_id == 0 and any(s.instances for s in self.sections):
+            self._max_id = max(int(k) for s in self.sections for k in s.instances)
         return self._max_id + 1
 
     def add(self, name, *params, section=None):
@@ -579,6 +581,8 @@ def loads(text):
                 raise P21Error(f"#{iid} is defined twice (9.1)", pos, r.text)
             seen[iid] = True
             sec.instances[iid] = Instance(iid, recs, sec)
+            if iid > f._max_id:
+                f._max_id = iid
         r.special("ENDSEC")
         f.sections.append(sec)
     r.special(END[:-1])

@@ -179,6 +179,9 @@ class SurfaceDiagnosticsAndVectorLoopTests(unittest.TestCase):
         self.assertEqual(len(f2), 2)
         self.assertEqual(f2[r1].params[0], "Plain")
         self.assertEqual(f2[r2].params[0], "O'Reilly \\ dir")
+        # Adding to a loaded File must continue above max existing ID (#3, not #1)
+        r3 = f2.add("CARTESIAN_POINT", "Appended", [7.0, 8.0, 9.0])
+        self.assertEqual(int(r3), 3)
 
 
 if __name__ == "__main__":
