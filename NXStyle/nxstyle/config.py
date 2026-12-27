@@ -102,6 +102,7 @@ DEFAULTS = {
     "motion": "jmodelica",             # the Motion application: "jmodelica" (compiled by it), or "none"
     "jmodelica_home": "",              # a JModelica of your own (its folder); "" = the installed one is found
     "nxt": False,                      # the FreeCAD-Nxt add-on (model panel, Property Inspector), trial: off by default
+    "nx_prt_schema_dir": "",           # folder containing user-supplied Parasolid .sch_txt schemas for native .prt/.x_b import
     "part_navigator": True,            # NXStyle's own Part Navigator; false = FreeCAD's tree renamed (with --nxt, Nxt's panel is the Part Navigator either way)
     "manufacturing": "carbon",         # manufacturing ERP/MES/quality: "carbon" (a Carbon server), or "none"
     "carbon": {                        # The Carbon connection; PLM › Manufacturing Connection sets it, never the API key.

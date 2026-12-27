@@ -94,6 +94,8 @@ It is a FreeCAD module that rebuilds the main window at start, plus a launcher t
 | `twin_client.py`, `twin_ui.py` | The server as a child process, the live dialog and the commands of the Machine tab. xref:machines.adoc[]
 | `jmodelica.py`, `fmi2.py`, `background.py` | Finding, installing and running JModelica (standard library only; the launcher loads it too); running an FMI 2.0 co-simulation FMU in a process of its own; work outside FreeCAD's thread with progress and Cancel.
 | `carbon.py`, `carbon_ui.py` | Carbon as the manufacturing system: the HTTP client, publishing a release package (item, revision, model, documents, BOM, inspection plan) and the status (no FreeCAD; also `python -m nxstyle.carbon`); the Manufacturing commands, the connection dialog and the assembly's BOM from FreeCAD links. xref:manufacturing.adoc[]
+| `nx_prt_core.py`, `nx_prt_occt.py`, `nx_prt_import.py`, `nx_prt_ui.py` | Clean-room Siemens NX `.prt` (SPLMSSTR v6) and Parasolid `.x_b`/`.x_t` probe, bounded extractor, schema-driven decoder and B-rep entity graph (no FreeCAD); bottom-up OCCT solid builder; FreeCAD native `File > Open`/`Import` hooks (`Init.py`) and UI commands.
+| `tube_core.py`, `tube_ui.py` | NX Tube: solid or hollow circular pipe sweep validation and Block UI dialog with Boolean.
 | `qt.py` | Qt shims: the same code on FreeCAD 1.0 (PySide2) and 1.1 (PySide6).
 | `smoke.py`, `tutorial.py` | The self-test and the tutorial replay (xref:testing.adoc[]); `smoke_selection.py` holds the self-test's selection scenarios and `smoke_section.py` its Extrude and Revolve sections; `tutorial_katydid.py`, `tutorial_precision.py` and `tutorial_inspection.py` hold tutorials O–R, S–Z and AA–AC.
 |===
