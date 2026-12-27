@@ -64,6 +64,7 @@
         {"cmd": "PartDesign_MultiTransform", "label": "Multi-Transform"}
       ]},
       {"name": "Synchronous Modeling", "items": [
+        {"cmd": "NXStyle_RecognizeFeatures", "label": "Recognize Features", "size": "large"},
         {"cmd": "NXStyle_PullFace", "label": "Pull Face", "size": "large"},
         {"cmd": "NXStyle_OffsetRegion", "label": "Offset Region"},
         {"cmd": "NXStyle_ReplaceFace", "label": "Replace Face"},
@@ -236,6 +237,9 @@
         {"cmd": "NXStyle_PMIShowAll", "label": "Show All PMI"}
       ]},
       {"name": "Exchange", "items": [
+        {"cmd": "NXStyle_OpenCADFile", "label": "Open STEP / NX Part", "size": "large"},
+        {"cmd": "NXStyle_SaveBackSTEP", "label": "Save to STEP (Parametric)", "size": "large"},
+        {"cmd": "NXStyle_RecognizeFeatures", "label": "Recognize Features"},
         {"cmd": "NXStyle_ImportNXPart", "label": "Import NX Part (.prt)", "size": "large"},
         {"cmd": "NXStyle_InspectNXPart", "label": "Inspect NX Part (.prt)"},
         {"cmd": "NXStyle_PMIExportSTEP", "label": "STEP with PMI", "size": "large"},

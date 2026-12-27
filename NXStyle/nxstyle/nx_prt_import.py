@@ -101,19 +101,35 @@ def import_into_document(
     filename: str,
     schema_path: str | None = None,
 ) -> tuple[core.ProbeResult, list[tuple[str, object, dict]]]:
-    """Decode ``filename`` and add its validated B-rep solids into ``doc``."""
+    """Decode ``filename`` and add its validated B-rep solids into ``doc`` as editable Bodies."""
+    from . import feature_rec_occt, step_import
+
     probe, solids = occt.decode_file_to_solids(
         filename,
         schema_path=schema_path or _schema_dir(),
         profile_dir=_profile_dir(),
     )
+    summaries: list[str] = []
     doc.openTransaction("Import NX Part")
     try:
         for label, solid, rep in solids:
-            obj = doc.addObject("Part::Feature", re.sub(r"[^A-Za-z0-9_]", "_", label) or "NXBody")
-            obj.Label = label
-            obj.Shape = solid
-            _attach_metadata(obj, filename, probe, rep)
+            safe = re.sub(r"[^A-Za-z0-9_]", "_", label) or "NXBody"
+            body, raw = step_import.wrap_solid_in_editable_body(doc, solid, label, safe)
+            _attach_metadata(raw, filename, probe, rep)
+            _attach_metadata(body, filename, probe, rep)
+            try:
+                plan = feature_rec_occt.analyze_shape(solid)
+                rep["recognized"] = plan.summary_line()
+                summaries.append(plan.summary_line())
+            except Exception:
+                pass
+        step_import.record_exchange_meta(
+            doc,
+            filename,
+            source_format=probe.container_format.lower(),
+            has_parametric=False,
+            recognized_summary="; ".join(summaries),
+        )
         doc.recompute()
         doc.commitTransaction()
     except Exception:

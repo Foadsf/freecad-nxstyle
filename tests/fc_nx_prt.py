@@ -60,11 +60,15 @@ def main():
             scale=1000.0,
         )
 
-        # Native FreeCAD open() hook
+        # Native FreeCAD open() hook: wraps decoded solid in an editable PartDesign Body
         doc = nx_prt_import.open(str(prt_path), schema_path=str(sch_path))
-        objs = [o for o in doc.Objects if hasattr(o, "Shape")]
-        check(len(objs) == 1, "native .prt open creates one solid object", len(objs))
-        solid = objs[0].Shape.Solids[0]
+        bodies = [o for o in doc.Objects if o.TypeId == "PartDesign::Body"]
+        check(
+            len(bodies) == 1 and bodies[0].BaseFeature is not None,
+            "native .prt open creates one editable PartDesign Body",
+            len(bodies),
+        )
+        solid = bodies[0].Shape.Solids[0]
         check(solid.isValid() and solid.Shells[0].isClosed(), "decoded solid is valid and closed")
         check(
             len(solid.Faces) == 6 and len(solid.Edges) == 12 and len(solid.Vertexes) == 8,
@@ -74,8 +78,8 @@ def main():
         vol_err = abs(solid.Volume - oracle_vol)
         check(vol_err < 1e-6, "OCCT volume matches pure-Python oracle", f"{solid.Volume:.6f} vs {oracle_vol:.6f}")
         check(
-            getattr(objs[0], "NXSourceFile", "") == "synthetic_cube.prt"
-            and getattr(objs[0], "NXContainerFormat", "") == "SPLMSSTR",
+            getattr(bodies[0], "NXSourceFile", "") == "synthetic_cube.prt"
+            and getattr(bodies[0], "NXContainerFormat", "") == "SPLMSSTR",
             "NX metadata properties attached",
         )
         App.closeDocument(doc.Name)

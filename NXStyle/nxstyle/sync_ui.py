@@ -222,23 +222,188 @@ def _selected_object_and_faces():
     faces = []
     owner = None
     for sel in sels:
-        for sub in sel.SubObjects:
+        for sub_name, sub in zip(sel.SubElementNames, sel.SubObjects):
             if getattr(sub, "ShapeType", "") == "Face":
-                faces.append((sel.Object, sub))
+                faces.append((sel.Object, sub, sub_name))
                 if owner is None:
                     owner = sel.Object
     return owner, faces
 
 
-def _commit_sync_result(doc, source_obj, new_shape, feature_name: str, label: str):
+class ParametricPullFaceProxy:
+    """Live parametric Synchronous Pull Face / Offset Region feature (works on STEP/.prt solids)."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self._ensure_props(obj)
+
+    @staticmethod
+    def _ensure_props(obj):
+        if "Base" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "Base", "Synchronous", "Source solid to direct-edit")
+        if "FaceNames" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyStringList", "FaceNames", "Synchronous", "Sub-face names on Base")
+        if "Distance" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyFloat", "Distance", "Synchronous", "Signed normal pull/offset distance (mm)")
+        if "Mode" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "Mode", "Synchronous", "'pull_face' or 'offset_region'")
+
+    def onDocumentRestored(self, obj):
+        self._ensure_props(obj)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def execute(self, obj):
+        if obj.Base is None or getattr(obj.Base, "Shape", None) is None or obj.Base.Shape.isNull():
+            return
+        faces = [obj.Base.Shape.getElement(nm) for nm in (obj.FaceNames or []) if nm]
+        if not faces:
+            return
+        if obj.Mode == "offset_region":
+            obj.Shape = apply_offset_region(obj.Base.Shape, faces, float(obj.Distance))
+        else:
+            obj.Shape = apply_pull_face(obj.Base.Shape, faces, float(obj.Distance))
+
+
+class ParametricResizeHoleProxy:
+    """Live parametric Synchronous Resize Hole / Cylinder feature (works on STEP/.prt solids)."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self._ensure_props(obj)
+
+    @staticmethod
+    def _ensure_props(obj):
+        if "Base" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "Base", "Synchronous", "Source solid to direct-edit")
+        if "FaceName" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "FaceName", "Synchronous", "Cylindrical sub-face name on Base")
+        if "TargetDiameter" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyFloat", "TargetDiameter", "Synchronous", "Target hole/boss diameter (mm)")
+
+    def onDocumentRestored(self, obj):
+        self._ensure_props(obj)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def execute(self, obj):
+        if obj.Base is None or getattr(obj.Base, "Shape", None) is None or obj.Base.Shape.isNull():
+            return
+        if not obj.FaceName:
+            return
+        face = obj.Base.Shape.getElement(obj.FaceName)
+        obj.Shape = apply_resize_cylinder(obj.Base.Shape, face, float(obj.TargetDiameter))
+
+
+class ParametricReplaceFaceProxy:
+    """Live parametric Synchronous Replace Face feature (works on STEP/.prt solids)."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self._ensure_props(obj)
+
+    @staticmethod
+    def _ensure_props(obj):
+        if "Base" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "Base", "Synchronous", "Source solid to direct-edit")
+        if "SourceFace" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "SourceFace", "Synchronous", "Source face name on Base")
+        if "TargetObject" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "TargetObject", "Synchronous", "Object owning replacement plane")
+        if "TargetFace" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "TargetFace", "Synchronous", "Target face name on TargetObject")
+        if "Offset" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyFloat", "Offset", "Synchronous", "Offset from replacement plane (mm)")
+
+    def onDocumentRestored(self, obj):
+        self._ensure_props(obj)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def execute(self, obj):
+        if obj.Base is None or obj.TargetObject is None:
+            return
+        sface = obj.Base.Shape.getElement(obj.SourceFace)
+        tface = obj.TargetObject.Shape.getElement(obj.TargetFace)
+        obj.Shape = apply_replace_face(obj.Base.Shape, sface, tface, float(obj.Offset))
+
+
+def create_parametric_pull_face(doc, base_obj, face_names: list[str], distance: float, mode: str = "pull_face"):
+    """Create a live parametric Pull Face or Offset Region feature over ``base_obj``."""
+    feat_name = "OffsetRegion" if mode == "offset_region" else "PullFace"
+    label = "Offset Region" if mode == "offset_region" else "Pull Face"
     doc.openTransaction(label)
     try:
-        obj = doc.addObject("Part::Feature", feature_name)
+        obj = doc.addObject("Part::FeaturePython", feat_name)
+        ParametricPullFaceProxy(obj)
         obj.Label = label
-        obj.Shape = new_shape
-        if getattr(source_obj, "ViewObject", None) is not None:
-            source_obj.ViewObject.Visibility = False
+        obj.Base = base_obj
+        obj.FaceNames = list(face_names)
+        obj.Distance = float(distance)
+        obj.Mode = mode
+        if getattr(base_obj, "ViewObject", None) is not None:
+            base_obj.ViewObject.Visibility = False
         doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+            raise ValueError(f"{label} produced an invalid solid")
+        doc.commitTransaction()
+        return obj
+    except Exception:
+        doc.abortTransaction()
+        raise
+
+
+def create_parametric_resize_hole(doc, base_obj, face_name: str, target_diameter: float):
+    """Create a live parametric Resize Hole / Cylinder feature over ``base_obj``."""
+    doc.openTransaction("Resize Hole")
+    try:
+        obj = doc.addObject("Part::FeaturePython", "ResizeHole")
+        ParametricResizeHoleProxy(obj)
+        obj.Label = "Resize Hole"
+        obj.Base = base_obj
+        obj.FaceName = str(face_name)
+        obj.TargetDiameter = float(target_diameter)
+        if getattr(base_obj, "ViewObject", None) is not None:
+            base_obj.ViewObject.Visibility = False
+        doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+            raise ValueError("Resize Hole produced an invalid solid")
+        doc.commitTransaction()
+        return obj
+    except Exception:
+        doc.abortTransaction()
+        raise
+
+
+def create_parametric_replace_face(doc, base_obj, source_face_name: str, target_obj, target_face_name: str, offset: float = 0.0):
+    """Create a live parametric Replace Face feature over ``base_obj``."""
+    doc.openTransaction("Replace Face")
+    try:
+        obj = doc.addObject("Part::FeaturePython", "ReplaceFace")
+        ParametricReplaceFaceProxy(obj)
+        obj.Label = "Replace Face"
+        obj.Base = base_obj
+        obj.SourceFace = str(source_face_name)
+        obj.TargetObject = target_obj
+        obj.TargetFace = str(target_face_name)
+        obj.Offset = float(offset)
+        if getattr(base_obj, "ViewObject", None) is not None:
+            base_obj.ViewObject.Visibility = False
+        doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+            raise ValueError("Replace Face produced an invalid solid")
         doc.commitTransaction()
         return obj
     except Exception:
@@ -247,17 +412,18 @@ def _commit_sync_result(doc, source_obj, new_shape, feature_name: str, label: st
 
 
 class PullFacePanel:
-    def __init__(self, owner, faces, mode: str = "pull_face"):
+    def __init__(self, owner, faces, face_names=None, mode: str = "pull_face"):
         self.doc = App.ActiveDocument
         self.owner = owner
         self.faces = list(faces)
+        self.face_names = list(face_names or [])
         self.mode = mode
         title = "Offset Region" if mode == "offset_region" else "Pull Face"
         dlg = BlockDialog(title)
         self.form = dlg
         sec = dlg.add_section("Face")
         sec.add_widget(QtWidgets.QLabel(f"{owner.Label}: {len(self.faces)} face(s) selected"))
-        sec_d = dlg.add_section("Distance")
+        sec_d = dlg.add_section("Distance (Parametric)")
         self.distance = LengthField("nxSyncDistance", minimum=-1e6, maximum=1e6)
         self.distance.set_value_mm(5.0)
         sec_d.add_row("Distance", self.distance)
@@ -266,12 +432,7 @@ class PullFacePanel:
     def accept(self):
         dist = self.distance.value_mm()
         try:
-            if self.mode == "offset_region":
-                new_shape = apply_offset_region(self.owner.Shape, self.faces, dist)
-                _commit_sync_result(self.doc, self.owner, new_shape, "OffsetRegion", "Offset Region")
-            else:
-                new_shape = apply_pull_face(self.owner.Shape, self.faces, dist)
-                _commit_sync_result(self.doc, self.owner, new_shape, "PullFace", "Pull Face")
+            create_parametric_pull_face(self.doc, self.owner, self.face_names, dist, mode=self.mode)
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self.form, "Synchronous Modeling", str(exc))
             return False
@@ -284,17 +445,20 @@ class PullFacePanel:
 
 
 class ReplaceFacePanel:
-    def __init__(self, owner, source_face, target_face):
+    def __init__(self, owner, source_face, source_name, target_obj, target_face, target_name):
         self.doc = App.ActiveDocument
         self.owner = owner
         self.source_face = source_face
+        self.source_name = source_name
+        self.target_obj = target_obj
         self.target_face = target_face
+        self.target_name = target_name
         dlg = BlockDialog("Replace Face")
         self.form = dlg
         sec = dlg.add_section("Faces")
-        sec.add_widget(QtWidgets.QLabel(f"Source solid: {owner.Label}"))
-        sec.add_widget(QtWidgets.QLabel("Target: selected planar replacement face"))
-        sec_o = dlg.add_section("Offset")
+        sec.add_widget(QtWidgets.QLabel(f"Source solid: {owner.Label} ({source_name})"))
+        sec.add_widget(QtWidgets.QLabel(f"Target plane: {target_obj.Label} ({target_name})"))
+        sec_o = dlg.add_section("Offset (Parametric)")
         self.offset = LengthField("nxReplaceOffset", minimum=-1e6, maximum=1e6)
         self.offset.set_value_mm(0.0)
         sec_o.add_row("Offset", self.offset)
@@ -302,10 +466,9 @@ class ReplaceFacePanel:
 
     def accept(self):
         try:
-            new_shape = apply_replace_face(
-                self.owner.Shape, self.source_face, self.target_face, self.offset.value_mm()
+            create_parametric_replace_face(
+                self.doc, self.owner, self.source_name, self.target_obj, self.target_name, self.offset.value_mm()
             )
-            _commit_sync_result(self.doc, self.owner, new_shape, "ReplaceFace", "Replace Face")
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self.form, "Replace Face", str(exc))
             return False
@@ -318,14 +481,15 @@ class ReplaceFacePanel:
 
 
 class ResizeHolePanel:
-    def __init__(self, owner, face):
+    def __init__(self, owner, face, face_name):
         self.doc = App.ActiveDocument
         self.owner = owner
         self.face = face
+        self.face_name = face_name
         cur_d = 2.0 * float(face.Surface.Radius)
         dlg = BlockDialog("Resize Face / Hole")
         self.form = dlg
-        sec = dlg.add_section("Cylinder")
+        sec = dlg.add_section("Cylinder (Parametric)")
         sec.add_row("Current Diameter", QtWidgets.QLabel(f"{cur_d:.4f} mm"))
         self.diameter = LengthField("nxResizeDiameter", minimum=0.01, maximum=1e6)
         self.diameter.set_value_mm(cur_d + 2.0)
@@ -334,8 +498,7 @@ class ResizeHolePanel:
 
     def accept(self):
         try:
-            new_shape = apply_resize_cylinder(self.owner.Shape, self.face, self.diameter.value_mm())
-            _commit_sync_result(self.doc, self.owner, new_shape, "ResizeHole", "Resize Hole")
+            create_parametric_resize_hole(self.doc, self.owner, self.face_name, self.diameter.value_mm())
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self.form, "Resize Hole", str(exc))
             return False
@@ -351,7 +514,7 @@ class PullFaceCommand:
     def GetResources(self):
         return {
             "MenuText": "Pull Face",
-            "ToolTip": "Direct-edit planar face(s) along their outward normal on any solid (NX: Synchronous Modeling > Pull Face)",
+            "ToolTip": "Live parametric direct-edit of planar face(s) along their outward normal on any solid (STEP / .prt / Body)",
             "Pixmap": "",
         }
 
@@ -359,12 +522,12 @@ class PullFaceCommand:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        owner, pairs = _selected_object_and_faces()
-        faces = [f for o, f in pairs if o is owner]
-        if owner is None or not faces:
+        owner, triples = _selected_object_and_faces()
+        picked = [(f, nm) for o, f, nm in triples if o is owner]
+        if owner is None or not picked:
             Gui.getMainWindow().statusBar().showMessage("Pull Face: select one or more planar faces first", 4000)
             return None
-        panel = PullFacePanel(owner, faces, mode="pull_face")
+        panel = PullFacePanel(owner, [f for f, _ in picked], [nm for _, nm in picked], mode="pull_face")
         Gui.Control.showDialog(panel)
         return panel
 
@@ -373,7 +536,7 @@ class OffsetRegionCommand:
     def GetResources(self):
         return {
             "MenuText": "Offset Region",
-            "ToolTip": "Offset selected face region(s) along outward normals (NX: Synchronous Modeling > Offset Region)",
+            "ToolTip": "Live parametric offset of selected face region(s) along outward normals (STEP / .prt / Body)",
             "Pixmap": "",
         }
 
@@ -381,12 +544,12 @@ class OffsetRegionCommand:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        owner, pairs = _selected_object_and_faces()
-        faces = [f for o, f in pairs if o is owner]
-        if owner is None or not faces:
+        owner, triples = _selected_object_and_faces()
+        picked = [(f, nm) for o, f, nm in triples if o is owner]
+        if owner is None or not picked:
             Gui.getMainWindow().statusBar().showMessage("Offset Region: select one or more faces first", 4000)
             return None
-        panel = PullFacePanel(owner, faces, mode="offset_region")
+        panel = PullFacePanel(owner, [f for f, _ in picked], [nm for _, nm in picked], mode="offset_region")
         Gui.Control.showDialog(panel)
         return panel
 
@@ -395,7 +558,7 @@ class ReplaceFaceCommand:
     def GetResources(self):
         return {
             "MenuText": "Replace Face",
-            "ToolTip": "Extend or trim a solid face to a target replacement plane (NX: Synchronous Modeling > Replace Face)",
+            "ToolTip": "Live parametric trim or extend of a solid face to a target replacement plane (STEP / .prt / Body)",
             "Pixmap": "",
         }
 
@@ -403,13 +566,16 @@ class ReplaceFaceCommand:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        owner, pairs = _selected_object_and_faces()
-        if len(pairs) < 2:
+        owner, triples = _selected_object_and_faces()
+        if len(triples) < 2:
             Gui.getMainWindow().statusBar().showMessage(
                 "Replace Face: select the source face first, then the target replacement face", 4000
             )
             return None
-        panel = ReplaceFacePanel(pairs[0][0], pairs[0][1], pairs[1][1])
+        panel = ReplaceFacePanel(
+            triples[0][0], triples[0][1], triples[0][2],
+            triples[1][0], triples[1][1], triples[1][2],
+        )
         Gui.Control.showDialog(panel)
         return panel
 
@@ -418,7 +584,7 @@ class ResizeHoleCommand:
     def GetResources(self):
         return {
             "MenuText": "Resize Face / Hole",
-            "ToolTip": "Directly change the diameter of a cylindrical hole or boss (NX: Synchronous Modeling > Resize Face)",
+            "ToolTip": "Live parametric diameter resize of a cylindrical hole or boss (STEP / .prt / Body)",
             "Pixmap": "",
         }
 
@@ -426,14 +592,14 @@ class ResizeHoleCommand:
         return App.ActiveDocument is not None and not Gui.Control.activeDialog()
 
     def Activated(self):
-        owner, pairs = _selected_object_and_faces()
-        cyl = [(o, f) for o, f in pairs if f.Surface.__class__.__name__ == "Cylinder"]
+        owner, triples = _selected_object_and_faces()
+        cyl = [(o, f, nm) for o, f, nm in triples if f.Surface.__class__.__name__ == "Cylinder"]
         if not cyl:
             Gui.getMainWindow().statusBar().showMessage(
                 "Resize Face / Hole: select a cylindrical hole or boss face first", 4000
             )
             return None
-        panel = ResizeHolePanel(cyl[0][0], cyl[0][1])
+        panel = ResizeHolePanel(cyl[0][0], cyl[0][1], cyl[0][2])
         Gui.Control.showDialog(panel)
         return panel
 
