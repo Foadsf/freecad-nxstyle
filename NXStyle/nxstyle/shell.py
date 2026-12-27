@@ -17,8 +17,8 @@ import time
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
-               selection_filter, shortcuts, theme)
+from . import (commands, config, customize_core, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core,
+               prefs, ribbon_layout, selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,
@@ -153,6 +153,11 @@ class Shell(QtCore.QObject):
         self._overlay_guard = OverlayGuard(self)
         self._last_sketch = None
         self._pending_idle = 0
+        self.shell_store = customize_core.ShellStore(config.profile_dir())
+        if self.shell_store.error:
+            App.Console.PrintWarning(f"NXStyle: {self.shell_store.error}\n")
+        self._customize_dialog = None
+        self._ribbon_spec_tabs = []
         self._known_docs = set(App.listDocuments())
         self._expected_new = []   # deadlines of documents File > New is making (template those only)
         self._waiting_docs = {}        # new empty documents not yet active: ticks waited
@@ -177,7 +182,7 @@ class Shell(QtCore.QObject):
         self.switch_application(default if self._app(default) else self.apps[0]["id"])
         try:
             if self.cfg.get("nx_shortcuts", True):    # off: FreeCAD's own keys, the access keys too
-                self.shortcut_rows = shortcuts.apply(self)
+                self.shortcut_rows = shortcuts.apply(self, self.shell_store.shortcut_overrides)
                 shortcuts.report(self.shortcut_rows)
             from . import keyboard_ui
             self.keyboard = keyboard_ui.install(self)
@@ -201,7 +206,7 @@ class Shell(QtCore.QObject):
         App.Console.PrintLog("NXStyle: ready\n")
 
     def _prefs(self):
-        prefs.apply(self.cfg)
+        prefs.apply(self.cfg, variant=self._theme_variant())
         prefs.apply_navigation_to_open_views(self.cfg)
 
     def _register_commands(self):
@@ -264,6 +269,8 @@ class Shell(QtCore.QObject):
     def _build_ribbon_bar(self):
         self.ribbon = Ribbon()
         self.ribbon.on_run = commands.remember
+        self.ribbon.on_button_context = self._ribbon_button_menu
+        self.ribbon.on_customize = lambda: self.open_customize("Ribbon")
         self.ribbon.store = ribbon_layout.LayoutStore(config.profile_dir())
         if self.ribbon.store.error:
             App.Console.PrintWarning(f"NXStyle: {self.ribbon.store.error}\n")
@@ -281,10 +288,10 @@ class Shell(QtCore.QObject):
         self._file_menu = QtWidgets.QMenu(self.ribbon.file_button)
         self._file_menu.aboutToShow.connect(self._fill_file_menu)
         self.ribbon.file_button.setMenu(self._file_menu)
-        known = known_commands()
-        for name in QUICK_ACCESS:
-            if name in known:
-                self.ribbon.qat.addWidget(self._icon_button(name))
+        self.ribbon.qat.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.ribbon.qat.customContextMenuRequested.connect(
+            lambda pos: self._qat_menu(self.ribbon.qat.mapToGlobal(pos)))
+        self.rebuild_qat()
 
     # A main window less high than this (logical pixels, e.g. 1366x768 at 200 %) minimises the ribbon to
     # its tab row; a tab then drops its page down over the graphics window.
@@ -332,11 +339,24 @@ class Shell(QtCore.QObject):
                 yield act.menu()
 
     def _fill_file_menu(self):
+        # NX's File tab is a full-page backstage; the host gives a menu button, so this is
+        # as close as it allows: the File menu, then Customize/Roles/Theme/Preferences.
+        # The limit is named in docs (differences.adoc), not faked with a fake page.
         m = self._file_menu
         m.clear()
         menus = list(self._menubar_menus())
         if menus:
             m.addActions(menus[0].actions())
+        m.addSeparator()
+        for name in ("NXStyle_Customize", "NXStyle_Roles"):
+            acts = command_actions(name)
+            if acts:
+                m.addAction(acts[0])
+        theme_menu = m.addMenu("Theme")
+        for name in ("NXStyle_ThemeLight", "NXStyle_ThemeDark", "NXStyle_ThemeSystem"):
+            acts = command_actions(name)
+            if acts:
+                theme_menu.addAction(acts[0])
         m.addSeparator()
         for name in ("Std_DlgPreferences", "Std_DlgCustomize"):
             acts = command_actions(name)
@@ -360,6 +380,15 @@ class Shell(QtCore.QObject):
             tabs = [{"name": app["title"], "groups": None}] + expand_tabs(
                 {"tabs": [{"include": "common:View"}, {"include": "common:Tools"},
                           {"include": "common:Application"}]})
+        self._ribbon_spec_tabs = tabs if app.get("ribbon") else []
+        if app.get("ribbon"):
+            custom = self.shell_store.ribbon_customisation(app.get("id", ""))
+            role = self._active_role()
+            if role and role["application"] == app.get("id"):
+                hidden = list(dict.fromkeys((custom.get("hidden_tabs") or [])
+                                            + role["hidden_tabs"]))
+                custom = {**custom, "hidden_tabs": hidden}
+            tabs = customize_core.apply_ribbon_customisation(tabs, custom)
         pages = []
         for t in tabs:
             if t.get("requires") and not any(c in known for c in t["requires"]):
@@ -379,7 +408,10 @@ class Shell(QtCore.QObject):
                         + list(icon_theme.catalogue()), self.reactivate_workbench)
         for name, groups in pages:
             r.add_tab(name, groups, known=known)
-        if not r.select(app.get("first_tab", "")):
+        role = self._active_role()
+        first = role["first_tab"] if role and role["application"] == app.get("id") \
+            and role["first_tab"] else app.get("first_tab", "")
+        if not r.select(first):
             r.tabs.setCurrentIndex(0)
         self._sketch_tab(navigation.in_sketch_edit(), force=True)
         self.finder.invalidate()
@@ -450,6 +482,176 @@ class Shell(QtCore.QObject):
             self._loading = False
         self._track_commands()
         self._reclaim_keys()
+
+
+    # ------------------------------------------------- customisation / roles / QAT
+    def _active_role(self):
+        name = self.shell_store.active_role
+        return self.shell_store.role(name) if name else None
+
+    def _effective_qat(self):
+        return self.shell_store.effective_qat
+
+    def rebuild_qat(self):
+        """The Quick Access Toolbar from the store (or the active role's own list)."""
+        qat = self.ribbon.qat
+        for action in list(qat.actions()):
+            qat.removeAction(action)
+            widget = qat.widgetForAction(action)
+            if widget is not None:
+                widget.deleteLater()
+        names = self._effective_qat()
+        known = known_commands()
+        provide_actions([n for n in names if n not in known], self.reactivate_workbench)
+        known = known_commands()
+        for name in names:
+            if name not in known:
+                continue
+            label = self.ribbon.labels.get(name) or self._freecad_label(name)
+            button = self._icon_button(name, label)
+            button.setToolTip(button.toolTip() or label)
+            button.on_context = lambda b, pos, n=name: self._qat_button_menu(n, pos)
+            qat.addWidget(button)
+        self.ribbon._fit_header()
+
+    def _qat_menu(self, pos, command=None):
+        menu = QtWidgets.QMenu(self.ribbon.qat)
+        if command:
+            menu.addAction("Remove from Quick Access Toolbar").triggered.connect(
+                lambda _=False: self._qat_remove(command))
+        menu.addAction("Customize Quick Access Toolbar…").triggered.connect(
+            lambda _=False: self.open_customize("Quick Access"))
+        menu.addAction("Reset Quick Access Toolbar").triggered.connect(
+            lambda _=False: (self.shell_store.reset_effective_qat(), self.rebuild_qat()))
+        from .qt import exec_menu
+        exec_menu(menu, pos)
+
+    def _qat_button_menu(self, command, pos):
+        self._qat_menu(pos, command)
+
+    def _qat_remove(self, command):
+        self.shell_store.set_effective_qat(
+            customize_core.qat_remove(self.shell_store.effective_qat, command))
+        self.rebuild_qat()
+
+    def _ribbon_button_menu(self, button, pos):
+        """MB3 on a ribbon button: Add to Quick Access Toolbar (NX), Customize."""
+        from .qt import exec_menu
+        menu = QtWidgets.QMenu(button)
+        entries = getattr(button, "entries", None)
+        if entries:                       # a More gallery / drop-down: add one of its commands
+            sub = menu.addMenu("Add to Quick Access Toolbar")
+            for name, label in entries:
+                sub.addAction(label).triggered.connect(
+                    lambda _=False, n=name: self._qat_add(n))
+        elif getattr(button, "command", ""):
+            name = button.command
+            if name in self._effective_qat():
+                menu.addAction("Remove from Quick Access Toolbar").triggered.connect(
+                    lambda _=False: self._qat_remove(name))
+            else:
+                menu.addAction("Add to Quick Access Toolbar").triggered.connect(
+                    lambda _=False: self._qat_add(name))
+        menu.addSeparator()
+        menu.addAction("Customize Ribbon…").triggered.connect(
+            lambda _=False: self.open_customize("Ribbon"))
+        menu.addAction("Customize Keyboard…").triggered.connect(
+            lambda _=False: self.open_customize("Keyboard"))
+        exec_menu(menu, pos)
+
+    def _qat_add(self, command):
+        self.shell_store.set_effective_qat(
+            customize_core.qat_add(self.shell_store.effective_qat, command))
+        self.rebuild_qat()
+        self.mw.statusBar().showMessage(f"Added {command} to the Quick Access Toolbar", 2500)
+
+    def current_layout(self):
+        """The current shell layout as a role dict, for Save Current as Role."""
+        app = self.current_app or {}
+        hidden = []
+        role = self._active_role()
+        if role and role["application"] == app.get("id"):
+            hidden = list(role["hidden_tabs"])
+        custom = self.shell_store.ribbon_customisation(app.get("id", ""))
+        hidden = list(dict.fromkeys(hidden + (custom.get("hidden_tabs") or [])))
+        navigator = "part"
+        if self.assembly_navigator_dock is not None and self.assembly_navigator_dock.isVisible() \
+                and not self.assembly_navigator_dock.visibleRegion().isEmpty():
+            navigator = "assembly"
+        return {"application": app.get("id", "modeling"),
+                "first_tab": self.ribbon.tabs.tabText(self.ribbon.tabs.currentIndex()),
+                "hidden_tabs": hidden, "navigator": navigator,
+                "qat": self._effective_qat()}
+
+    def apply_role(self, name, role=None):
+        """Switch the shell to a role: application, front tab, hidden tabs, navigator, QAT."""
+        role = role or self.shell_store.role(name)
+        if role is None:
+            return False
+        self.shell_store.set_active_role(name)
+        app = self._app(role["application"])
+        if app is not None and (self.current_app or {}).get("id") != app["id"]:
+            self.switch_application(app["id"])
+        elif self.current_app is not None:
+            self.build_ribbon(self.current_app)
+        if role["first_tab"]:
+            self.ribbon.select(role["first_tab"])
+        self._show_navigator(role["navigator"])
+        self.rebuild_qat()
+        self.mw.statusBar().showMessage(f"Role: {name}", 2500)
+        return True
+
+    def _show_navigator(self, which):
+        dock = {"part": self.part_navigator_dock
+                or self.mw.findChild(QtWidgets.QDockWidget, "Model"),
+                "assembly": self.assembly_navigator_dock,
+                "history": getattr(self, "history_dock", None)}.get(which)
+        if dock is not None:
+            dock.show()
+            dock.raise_()
+            if which == "assembly":
+                self._assembly_nav_front = True
+
+    def open_customize(self, tab=None):
+        """The Customise dialog (QAT / ribbon / keyboard / roles / theme), fed live data."""
+        from . import customize_ui
+        from .ribbon import clean_text, menu_text
+        labels = dict(self.ribbon.labels)
+        commands = []
+        for name in sorted(known_commands()):
+            label = labels.get(name) or clean_text(menu_text(name) or "") or name
+            commands.append((name, label))
+        app_id = (self.current_app or {}).get("id", "")
+
+        def ribbon_changed():
+            if self.current_app is not None:
+                current = self.ribbon.tabs.tabText(self.ribbon.tabs.currentIndex())
+                self.build_ribbon(self.current_app)
+                self.ribbon.select(current)
+
+        def shortcuts_changed():
+            if self.cfg.get("nx_shortcuts", True):
+                self.shortcut_rows = shortcuts.apply(self, self.shell_store.shortcut_overrides)
+                shortcuts.report(self.shortcut_rows)
+                self.finder.invalidate()
+
+        dlg = customize_ui.CustomizeDialog(
+            self.shell_store, commands=commands, ribbon_tabs=self._ribbon_spec_tabs,
+            app_id=app_id,
+            shortcut_entries=[(e.nx, e.keys, e.context) for e in shortcuts.TABLE],
+            callbacks={"qat_changed": self.rebuild_qat, "ribbon_changed": ribbon_changed,
+                       "shortcuts_changed": shortcuts_changed,
+                       "role_applied": self.apply_role, "theme_changed": self.set_theme_mode,
+                       "current_layout": self.current_layout},
+            theme_default=self.cfg.get("theme_mode", "light"),
+            parent=self.mw)
+        if tab:
+            dlg.show_tab(tab)
+        self._customize_dialog = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        return dlg
 
     # ------------------------------------------------------- applications
     def switch_application(self, app_id):
@@ -610,6 +812,14 @@ class Shell(QtCore.QObject):
             act.setToolTip(title)
             tb.addAction(act)
             self.resource_actions[title] = act
+        roles = QtWidgets.QToolButton(tb)
+        roles.setObjectName("NXRolesButton")
+        roles.setIcon(QtGui.QIcon(config.resource("icons", "roles.svg")))
+        roles.setToolTip("Roles: named layouts (Modeling, Assembly, Drafting, PMI, your own)")
+        roles.setAccessibleName("Roles")
+        roles.clicked.connect(lambda: self.open_customize("Roles"))
+        tb.addWidget(roles)
+        self.roles_button = roles
         self.mw.addToolBar(Qt.LeftToolBarArea, tb)
         self.resource_bar = tb
 
@@ -757,9 +967,43 @@ class Shell(QtCore.QObject):
                 d.setTitleBarWidget(blank)
 
     # --------------------------------------------------------------- theme
+    def _theme_mode(self):
+        return self.shell_store.theme_mode or self.cfg.get("theme_mode", "light")
+
+    @staticmethod
+    def _system_dark():
+        try:
+            scheme = QtGui.QGuiApplication.styleHints().colorScheme()
+            return scheme == Qt.ColorScheme.Dark
+        except Exception:
+            palette = QtWidgets.QApplication.instance().palette()
+            return palette.color(QtGui.QPalette.Window).lightnessF() < 0.5
+
+    def _theme_variant(self):
+        return theme.resolve_mode(self._theme_mode(), self._system_dark())
+
+    def set_theme_mode(self, mode):
+        """Light / dark / follow-system, from the Customise dialog, File > Theme or the
+        theme commands. Persisted in the profile; returns the active variant."""
+        self.shell_store.set_theme_mode(mode)
+        variant = self._apply_theme()
+        # FreeCAD reloads its own stylesheet when the Theme parameter changes, dropping
+        # the NX layer; re-apply once it has settled (the tick guard also catches it)
+        QtCore.QTimer.singleShot(400, self._apply_theme)
+        self.mw.statusBar().showMessage(
+            f"Theme: {self._theme_mode()}"
+            + (f" ({variant})" if self._theme_mode() == "system" else ""), 2500)
+        return variant
+
     def _apply_theme(self):
+        variant = theme.set_variant(self._theme_variant())
         if self.cfg.get("theme", "nx") != "nx":
-            return
+            return variant
+        if prefs.freecad_version() >= (1, 1):
+            main = App.ParamGet(prefs.MAIN)
+            wanted = "FreeCAD Dark" if variant == "dark" else "FreeCAD Light"
+            if main.GetString("Theme") != wanted:
+                main.SetString("Theme", wanted)
         app = QtWidgets.QApplication.instance()
         dirs = [os.path.join(App.getUserAppDataDir(), "Gui", "Stylesheets"),
                 os.path.join(App.getResourceDir(), "Gui", "Stylesheets")]
@@ -779,6 +1023,24 @@ class Shell(QtCore.QObject):
         # FreeCAD fills its placeholders when it loads a stylesheet itself; an
         # unfilled one makes Qt drop the rules around it. Use the NX accent tints.
         app.setStyleSheet(theme.fill_freecad(base) + "\n" + theme.stylesheet("nx_theme.qss"))
+        ribbon = getattr(self, "ribbon", None)
+        if ribbon is not None:
+            ribbon.setStyleSheet(theme.stylesheet("ribbon.qss"))
+            for i in range(ribbon.tabs.count()):
+                if ribbon.tabs.tabText(i) in ribbon._contextual:
+                    ribbon.tabs.setTabTextColor(i, QtGui.QColor(theme.color("contextual")))
+        cue = getattr(self, "cue", None)
+        if cue is not None:
+            cue.setStyleSheet(f"QLabel#NXCueLine {{ color: {theme.color('accent')}; padding-left: 6px; }}")
+        icon_theme.refresh_all()        # dark variant of the artwork, or back to light
+        for navigator in (getattr(self, "part_navigator", None),
+                          getattr(self, "assembly_navigator", None)):
+            if navigator is not None:
+                try:
+                    navigator.restyle()
+                except Exception:
+                    pass
+        return variant
 
     def theme_active(self):
         return THEME_MARK in QtWidgets.QApplication.instance().styleSheet()
@@ -1013,7 +1275,7 @@ class Shell(QtCore.QObject):
         elif getattr(self, "navigation", None) is not None and self.navigation.mode == "rotate":
             text = CUE_ROTATE
         elif refused:      # why the pick under the cursor (or the last one) was not taken
-            text = f"<span style='color:#C62828'>{html.escape(refused)}</span>"
+            text = f"<span style='color:{theme.color('error')}'>{html.escape(refused)}</span>"
         if self.cue.text() != text:
             self.cue.setText(text)
         if nxt.expected():
@@ -1038,14 +1300,18 @@ class Shell(QtCore.QObject):
         # NX keeps the Part Navigator in front; FreeCAD leaves its (often empty)
         # Tasks panel in front after start-up, new documents and closed dialogs.
         self._ticks += 1
+        if self._ticks % 2 == 0:
+            # FreeCAD reloads its own stylesheet after a Theme parameter
+            # change (and at start-up), dropping the NX layer; restore it
+            # promptly so dock/document tabs never sit in the base theme.
+            if self.cfg.get("theme", "nx") == "nx" and not self.theme_active():
+                self._apply_theme()
         if self._ticks % 5 == 0:   # FreeCAD may re-apply its own stylesheet or dock headers
             try:
                 self.update_guide()
                 self.scroll_tall_docks()
             except Exception as e:
                 App.Console.PrintLog(f"NXStyle: workflow guide / panels: {e}\n")
-            if self.cfg.get("theme", "nx") == "nx" and not self.theme_active():
-                self._apply_theme()
             self._blank_titles()
             self._hide_stale_overlays()
             self.hide_stray_tab_bars()

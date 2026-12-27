@@ -90,7 +90,9 @@ image::ui-simulation.png[Pre/Post application: the Home tab shows the analysis s
 
 == Quick Access Toolbar and Command Finder
 
-Left of the tabs: New, Open, Save, Undo, Redo, Cut, Copy, Paste and *Repeat Command* (runs the last command again).
+Left of the tabs: New, Open, Save, Undo, Redo, Cut, Copy, Paste and *Repeat Command* (kbd:[F4] runs the last command again, with its remembered values; view, file and shell commands never replace it).
+The toolbar is yours: MB3 a ribbon button for *Add to Quick Access Toolbar*, MB3 a Quick Access button to remove it, and MB3 the toolbar itself to customise or reset it.
+While a role with its own Quick Access list is active (*Essentials*), these edit that role's list.
 
 Right of the tabs, the *Command Finder* searches NX names, FreeCAD names, command IDs, ribbon locations and shortcuts.
 Results show the command title above its location and native alias, with a separate shortcut badge.
@@ -169,14 +171,36 @@ A macro you make into a command in *Tools › Customize › Macros* gets its own
 The buttons appear the next time the ribbon is built: switch application or start NX-Style again.
 Macro commands from your normal FreeCAD come across with `"import_preferences": ["macros"]` (xref:settings.adoc#import[]).
 
+== Customize, roles and Repeat
+
+kbd:[Ctrl+1] (or *Tools › Customize*, or MB3 on the ribbon) opens *Customize*, with five tabs; every change applies at once and is saved in the profile (`nxstyle.shell.json`), with no JSON to edit by hand:
+
+* *Quick Access*: add, remove and reorder Quick Access commands.
+* *Ribbon*: tick the tabs, groups and commands the ribbon shows and reorder them. The *Application* tab always stays, so there is always a way back. Commands a later NX-Style adds still appear.
+* *Keyboard*: rebind any NX key (click the cell, press the key; clear it to unbind). A key another command uses in the same context is refused and named; a sketch key may share with a document key, as in NX.
+* *Roles*: named layouts — *Modeling*, *Assembly*, *Drafting*, *PMI* and *Essentials* ship with NX-Style; applying one switches application, front tab, hidden tabs, navigator and Quick Access. *Save Current as Role* keeps your layout under a name, and roles export/import as one JSON file. The *Roles* button on the Resource Bar opens this tab.
+* *Theme*: Light, Dark, or Follow system (below).
+
+*Reset* buttons on each tab, and *Reset All to Defaults*, return to the shipped layout; *Reset All to Defaults* keeps your saved roles. Saving or importing a role under a name you already use asks before replacing it.
+FreeCAD's own customiser stays available as *Tools › FreeCAD Customize*.
+
+== Measure, view styles and clip sections
+
+* *Analysis › Measure* infers distance, angle, radius, area or volume from the selection (point, edge, face, body), keeps a result list with *Keep Measurements*, and switches mm/inch. *Measure Bodies* adds mass, centre of mass, the inertia tensor, principal moments and axes and radii of gyration, with an assembly roll-up over the selected bodies or assembly. Without an assigned material the properties are at unit density and say so; FreeCAD's placeholder *Default* material does not count as assigned.
+* *View › Style* offers NX's view styles mapped to the host renderer (Shaded with Edges, Shaded, Wireframe with Hidden Edges, Static Wireframe, No Shading, Points); each button's tooltip names where the host drawing differs. Studio and the analysis shadings are not offered (xref:differences.adoc[]).
+* *View › Clip Section* (kbd:[Ctrl+H]) sections the view at a datum plane or a selected planar face, with offset and flip; *Cap* fills the cut face and *Section curves* draws the cut edges, computed from the solids and drawn in the view only, so the part, its undo and redo are not touched. The section lasts while the dialog is open: closing it removes the clipping plane, cap and curves. The host view holds one clipping plane, so two-plane and box sections are not offered.
+* *Home › Feature › More* is the NX More gallery: Block, Cylinder, Cone, Sphere, Thread, Groove, Sweep (Subtract), Trim / Split Body and Scale Body. *Surface › Sew* joins selected sheet bodies or faces into a shell.
+
 == Touch Mode and FreeCAD's own interface
 
-* *Touch Mode* (Command Finder) toggles larger ribbon and bar icons; kbd:[F4] repeats the last modelling command.
+* *Touch Mode* (Command Finder) toggles larger ribbon and bar icons; kbd:[F4] repeats the last command.
 * *Tools › FreeCAD Menus and Toolbars* brings back FreeCAD's own menu bar and toolbars at any time; the same button hides them again.
 
 == Look and theme
 
-NX-Style layers one light theme over FreeCAD's own *FreeCAD Light* stylesheet: a single teal accent with its tints, line icons on the Resource Bar, the left panels in one tab strip, and the document tabs above the graphics window.
+NX-Style layers its theme over FreeCAD's own stylesheet (*FreeCAD Light* or *FreeCAD Dark*): a single teal accent with its tints, line icons on the Resource Bar, the left panels in one tab strip, and the document tabs above the graphics window.
+*Tools › Customize › Theme* (or *File › Theme*) switches Light, Dark and Follow system; the dark variant covers the ribbon, dialogs, navigators and cue line, and the command icons take their dark palette.
+The graphics background is separate (*View › Background*) and model colours do not change.
 Cool neutral surfaces and rounded fields and menus give the workspace a consistent hierarchy.
 Keyboard focus shows as an outline on every ribbon control, *File*, the Quick Access buttons and the collapse arrow included.
 Task-panel fields, menus, document tabs and the Resource Bar use the same palette.
@@ -191,12 +215,12 @@ Set `"theme": "none"` in the xref:settings.adoc[settings] to keep FreeCAD's look
 
 === Command icons
 
-Modeling and Sketch use an original, NX-inspired SVG icon set: blue solids, gold feature faces,
-red sketch curves and consistent outlines. These are independently authored illustrations,
+Modeling, Sketch, Assembly, Drafting and PMI use an original, NX-inspired SVG icon set: blue solids, gold feature faces,
+red sketch curves and consistent outlines, with a dark-palette variant for the dark theme. These are independently authored illustrations,
 not Siemens icon files or a claim of pixel-identical NX 2212 artwork.
 The same command action supplies the ribbon, native menus and toolbars, Command Finder and radial menu.
 Grouped tools keep the icon of their remembered subcommand; tools without replacement artwork retain
-their native FreeCAD icon. Other applications continue to use their own workbench icons.
+their native FreeCAD icon.
 
 .Original Modeling and Sketch icons at toolbar sizes, with disabled states
 image::nx-icon-theme.png[NXStyle icon catalogue at 16, 24, 32 and 44 pixels]

@@ -67,6 +67,19 @@ def ribbon_click(smoke, label):
             r.select(r.tabs.tabText(i))
             break
     if button is None:
+        # tranche 9: primitives live in the Feature More gallery (NX placement);
+        # run the gallery entry the way a user picks it from the menu
+        from .ribbon import DropdownButton
+        for i in range(r.stack.count()):
+            gallery = next((b for b in r.stack.widget(i).findChildren(DropdownButton)
+                            if any(text == label for _n, text in b.entries)), None)
+            if gallery is not None:
+                r.select(r.tabs.tabText(i))
+                QtWidgets.QApplication.processEvents()
+                act = next(a for a in gallery.menu().actions() if a.text() == label)
+                act.trigger()
+                qwait(300)
+                return primitive_ui.current()
         return None
     QtWidgets.QApplication.processEvents()
     for _ in range(20):                              # FreeCAD refreshes command states on a timer
@@ -443,7 +456,7 @@ def ribbon(smoke):
         names = {c: primitive_ui.COMMANDS[f"NXStyle_{c}"].GetResources()["MenuText"] for c in where}
     finally:
         cfg["labels"] = before
-    smoke.check("Block, Cylinder, Cone and Sphere are separate buttons in Home > Feature, with icons; labels: "
+    smoke.check("Block, Cylinder, Cone and Sphere are in the Home > Feature More gallery, with icons; labels: "
                 "freecad names them Additive Box, Cylinder, Cone, Sphere",
                 all(w == "Home › Feature" for w in where.values()) and all(icons.values())
                 and names["Block"] == "Additive Box" and names["Sphere"] == "Additive Sphere",

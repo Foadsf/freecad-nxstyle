@@ -1,53 +1,362 @@
 {
-  "sketch": ["PartDesign_NewSketch", "Sketcher_NewSketch"],
-  "finish-sketch": ["Sketcher_LeaveSketch"],
-  "extrude": ["NXStyle_Extrude", "PartDesign_Pad", "Part_Extrude"],
-  "extrude-cut": ["NXStyle_ExtrudeSubtract", "PartDesign_Pocket"],
-  "revolve": ["NXStyle_Revolve", "PartDesign_Revolution", "Part_Revolve"],
-  "revolve-cut": ["NXStyle_RevolveSubtract", "PartDesign_Groove"],
-  "hole": ["NXStyle_Hole", "PartDesign_Hole"],
-  "blend": ["NXStyle_EdgeBlend", "PartDesign_Fillet", "Part_Fillet"],
-  "sketch-fillet": ["Sketcher_CreateFillet"],
-  "chamfer": ["PartDesign_Chamfer", "Part_Chamfer"],
-  "draft": ["PartDesign_Draft"],
-  "shell": ["PartDesign_Thickness", "Part_Thickness"],
-  "boolean": ["PartDesign_Boolean", "Part_Fuse", "Part_Cut", "Part_Common"],
-  "datum-plane": ["PartDesign_Plane"],
-  "datum-axis": ["PartDesign_Line"],
-  "point": ["PartDesign_Point", "Sketcher_CreatePoint"],
-  "csys": ["PartDesign_CoordinateSystem"],
-  "block": ["NXStyle_Block", "Part_Box", "PartDesign_AdditiveBox"],
-  "cylinder": ["NXStyle_Cylinder", "Part_Cylinder", "PartDesign_AdditiveCylinder"],
-  "cone": ["NXStyle_Cone", "Part_Cone", "PartDesign_AdditiveCone"],
-  "sphere": ["NXStyle_Sphere", "Part_Sphere", "PartDesign_AdditiveSphere"],
-  "thread": ["NXStyle_Thread"],
-  "loft": ["PartDesign_AdditiveLoft", "Part_Loft"],
-  "sweep": ["PartDesign_AdditivePipe", "Part_Sweep"],
-  "helix": ["PartDesign_AdditiveHelix", "PartDesign_SubtractiveHelix"],
-  "body": ["PartDesign_Body"],
-  "linear-pattern": ["PartDesign_LinearPattern", "Sketcher_RectangularArray"],
-  "circular-pattern": ["PartDesign_PolarPattern"],
-  "mirror": ["PartDesign_Mirrored", "Part_Mirror", "Sketcher_Symmetry", "Sketcher_ConstrainSymmetric"],
-  "move": ["NXStyle_MoveObject"],
-  "profile": ["Sketcher_CreatePolyline"],
-  "line": ["Sketcher_CreateLine"],
-  "rectangle": ["Sketcher_CreateRectangle"],
-  "circle": ["Sketcher_CreateCircle"],
-  "arc": ["Sketcher_CreateArc"],
-  "spline": ["Sketcher_CreateBSpline", "Sketcher_CreateBSplineByInterpolation"],
-  "ellipse": ["Sketcher_CreateEllipseByCenter"],
-  "slot": ["Sketcher_CreateSlot"],
-  "polygon": ["Sketcher_CreateRegularPolygon", "Sketcher_CreateHexagon"],
-  "trim": ["Sketcher_Trimming"],
-  "extend": ["Sketcher_Extend"],
-  "dimension": ["Sketcher_Dimension", "Sketcher_ConstrainDistance", "Sketcher_ConstrainDistanceX", "Sketcher_ConstrainDistanceY", "Sketcher_ConstrainRadius", "Sketcher_ConstrainDiameter"],
-  "coincident": ["Sketcher_ConstrainCoincident", "Sketcher_ConstrainCoincidentUnified"],
-  "horizontal": ["Sketcher_ConstrainHorizontal"],
-  "vertical": ["Sketcher_ConstrainVertical"],
-  "parallel": ["Sketcher_ConstrainParallel"],
-  "perpendicular": ["Sketcher_ConstrainPerpendicular"],
-  "tangent": ["Sketcher_ConstrainTangent"],
-  "equal": ["Sketcher_ConstrainEqual"],
-  "lock": ["Sketcher_ConstrainLock", "Sketcher_ConstrainBlock"],
-  "angle": ["Sketcher_ConstrainAngle"]
+  "sketch": [
+    "PartDesign_NewSketch",
+    "Sketcher_NewSketch"
+  ],
+  "finish-sketch": [
+    "Sketcher_LeaveSketch"
+  ],
+  "extrude": [
+    "NXStyle_Extrude",
+    "PartDesign_Pad",
+    "Part_Extrude"
+  ],
+  "extrude-cut": [
+    "NXStyle_ExtrudeSubtract",
+    "PartDesign_Pocket"
+  ],
+  "revolve": [
+    "NXStyle_Revolve",
+    "PartDesign_Revolution",
+    "Part_Revolve"
+  ],
+  "revolve-cut": [
+    "NXStyle_RevolveSubtract",
+    "PartDesign_Groove"
+  ],
+  "hole": [
+    "NXStyle_Hole",
+    "PartDesign_Hole"
+  ],
+  "blend": [
+    "NXStyle_EdgeBlend",
+    "PartDesign_Fillet",
+    "Part_Fillet"
+  ],
+  "sketch-fillet": [
+    "Sketcher_CreateFillet"
+  ],
+  "chamfer": [
+    "PartDesign_Chamfer",
+    "Part_Chamfer",
+    "NXStyle_Chamfer"
+  ],
+  "draft": [
+    "PartDesign_Draft",
+    "NXStyle_Draft"
+  ],
+  "shell": [
+    "PartDesign_Thickness",
+    "Part_Thickness",
+    "NXStyle_Shell"
+  ],
+  "boolean": [
+    "PartDesign_Boolean",
+    "Part_Fuse",
+    "Part_Cut",
+    "Part_Common"
+  ],
+  "datum-plane": [
+    "PartDesign_Plane"
+  ],
+  "datum-axis": [
+    "PartDesign_Line"
+  ],
+  "point": [
+    "PartDesign_Point",
+    "Sketcher_CreatePoint"
+  ],
+  "csys": [
+    "PartDesign_CoordinateSystem"
+  ],
+  "block": [
+    "NXStyle_Block",
+    "Part_Box",
+    "PartDesign_AdditiveBox"
+  ],
+  "cylinder": [
+    "NXStyle_Cylinder",
+    "Part_Cylinder",
+    "PartDesign_AdditiveCylinder"
+  ],
+  "cone": [
+    "NXStyle_Cone",
+    "Part_Cone",
+    "PartDesign_AdditiveCone"
+  ],
+  "sphere": [
+    "NXStyle_Sphere",
+    "Part_Sphere",
+    "PartDesign_AdditiveSphere"
+  ],
+  "thread": [
+    "NXStyle_Thread"
+  ],
+  "loft": [
+    "PartDesign_AdditiveLoft",
+    "Part_Loft"
+  ],
+  "sweep": [
+    "PartDesign_AdditivePipe",
+    "Part_Sweep"
+  ],
+  "helix": [
+    "PartDesign_AdditiveHelix",
+    "PartDesign_SubtractiveHelix"
+  ],
+  "body": [
+    "PartDesign_Body"
+  ],
+  "linear-pattern": [
+    "PartDesign_LinearPattern",
+    "Sketcher_RectangularArray"
+  ],
+  "circular-pattern": [
+    "PartDesign_PolarPattern",
+    "NXStyle_PatternCircular"
+  ],
+  "mirror": [
+    "PartDesign_Mirrored",
+    "Part_Mirror",
+    "Sketcher_Symmetry",
+    "Sketcher_ConstrainSymmetric",
+    "NXStyle_MirrorFeature"
+  ],
+  "move": [
+    "NXStyle_MoveObject"
+  ],
+  "profile": [
+    "Sketcher_CreatePolyline"
+  ],
+  "line": [
+    "Sketcher_CreateLine"
+  ],
+  "rectangle": [
+    "Sketcher_CreateRectangle"
+  ],
+  "circle": [
+    "Sketcher_CreateCircle"
+  ],
+  "arc": [
+    "Sketcher_CreateArc"
+  ],
+  "spline": [
+    "Sketcher_CreateBSpline",
+    "Sketcher_CreateBSplineByInterpolation"
+  ],
+  "ellipse": [
+    "Sketcher_CreateEllipseByCenter"
+  ],
+  "slot": [
+    "Sketcher_CreateSlot"
+  ],
+  "polygon": [
+    "Sketcher_CreateRegularPolygon",
+    "Sketcher_CreateHexagon"
+  ],
+  "trim": [
+    "Sketcher_Trimming"
+  ],
+  "extend": [
+    "Sketcher_Extend"
+  ],
+  "dimension": [
+    "Sketcher_Dimension",
+    "Sketcher_ConstrainDistance",
+    "Sketcher_ConstrainDistanceX",
+    "Sketcher_ConstrainDistanceY",
+    "Sketcher_ConstrainRadius",
+    "Sketcher_ConstrainDiameter",
+    "NXStyle_LinearDimension",
+    "NXStyle_PMILinearDimension",
+    "NXStyle_PMIRadialDimension",
+    "NXStyle_PMIAngularDimension",
+    "NXStyle_PMICoordinateDimension"
+  ],
+  "coincident": [
+    "Sketcher_ConstrainCoincident",
+    "Sketcher_ConstrainCoincidentUnified"
+  ],
+  "horizontal": [
+    "Sketcher_ConstrainHorizontal"
+  ],
+  "vertical": [
+    "Sketcher_ConstrainVertical"
+  ],
+  "parallel": [
+    "Sketcher_ConstrainParallel"
+  ],
+  "perpendicular": [
+    "Sketcher_ConstrainPerpendicular"
+  ],
+  "tangent": [
+    "Sketcher_ConstrainTangent"
+  ],
+  "equal": [
+    "Sketcher_ConstrainEqual"
+  ],
+  "lock": [
+    "Sketcher_ConstrainLock",
+    "Sketcher_ConstrainBlock"
+  ],
+  "angle": [
+    "Sketcher_ConstrainAngle"
+  ],
+  "rib": [
+    "NXStyle_Rib"
+  ],
+  "pattern-feature": [
+    "NXStyle_PatternFeature"
+  ],
+  "measure": [
+    "NXStyle_Measure",
+    "NXStyle_MeasureBodies",
+    "Std_Measure"
+  ],
+  "clip-section": [
+    "NXStyle_ClipSection",
+    "Std_ToggleClipPlane",
+    "Part_SectionCut"
+  ],
+  "sew": [
+    "NXStyle_Sew"
+  ],
+  "trim-body": [
+    "Part_SliceApart"
+  ],
+  "scale-body": [
+    "Part_Scale"
+  ],
+  "delete-face": [
+    "Part_Defeaturing"
+  ],
+  "edit-parameters": [
+    "NXStyle_EditParameters"
+  ],
+  "suppress": [
+    "NXStyle_ToggleSuppress"
+  ],
+  "customize": [
+    "NXStyle_Customize",
+    "Std_DlgCustomize"
+  ],
+  "roles": [
+    "NXStyle_Roles"
+  ],
+  "theme": [
+    "NXStyle_ThemeLight",
+    "NXStyle_ThemeDark",
+    "NXStyle_ThemeSystem"
+  ],
+  "shaded-edges": [
+    "NXStyle_ViewStyle_shaded_with_edges",
+    "Std_DrawStyleFlatLines"
+  ],
+  "shaded": [
+    "NXStyle_ViewStyle_shaded",
+    "Std_DrawStyleShaded"
+  ],
+  "wireframe-hidden": [
+    "NXStyle_ViewStyle_wireframe_hidden",
+    "Std_DrawStyleHiddenLine"
+  ],
+  "static-wireframe": [
+    "NXStyle_ViewStyle_static_wireframe",
+    "Std_DrawStyleWireframe"
+  ],
+  "no-shading": [
+    "NXStyle_ViewStyle_no_shading",
+    "Std_DrawStyleNoShading"
+  ],
+  "points": [
+    "NXStyle_ViewStyle_points",
+    "Std_DrawStylePoints"
+  ],
+  "touch-align": [
+    "NXStyle_TouchAlign"
+  ],
+  "fit": [
+    "NXStyle_Fit"
+  ],
+  "center": [
+    "NXStyle_Center"
+  ],
+  "add-component": [
+    "Assembly_Insert",
+    "Assembly_InsertLink"
+  ],
+  "new-assembly": [
+    "Assembly_CreateAssembly"
+  ],
+  "assembly-navigator": [
+    "NXStyle_AssemblyNavigator"
+  ],
+  "exploded-view": [
+    "NXStyle_ExplodedView"
+  ],
+  "bom": [
+    "Assembly_CreateBom"
+  ],
+  "pattern-component": [
+    "NXStyle_PatternComponent"
+  ],
+  "distance-constraint": [
+    "Assembly_CreateJointDistance"
+  ],
+  "fix": [
+    "Assembly_ToggleGrounded"
+  ],
+  "bond": [
+    "Assembly_CreateJointFixed"
+  ],
+  "projected-view": [
+    "NXStyle_ProjectedView"
+  ],
+  "rapid-dimension": [
+    "NXStyle_RapidDimension",
+    "NXStyle_DraftingRapidDimension",
+    "NXStyle_PMIRapidDimension"
+  ],
+  "note": [
+    "NXStyle_DraftingNote",
+    "NXStyle_PMINote"
+  ],
+  "parts-list": [
+    "NXStyle_PartsList"
+  ],
+  "pmi-tolerancing": [
+    "NXStyle_PMITolerancing",
+    "NXStyle_PMIFeatureControlFrame"
+  ],
+  "pmi-datum": [
+    "NXStyle_PMIDatumFeatureSymbol",
+    "NXStyle_PMIDatumTarget"
+  ],
+  "split-curve": [
+    "Sketcher_Split"
+  ],
+  "offset-curve": [
+    "Sketcher_Offset"
+  ],
+  "pattern-curve": [
+    "NXStyle_PatternCurve"
+  ],
+  "project-curve": [
+    "NXStyle_ProjectCurve"
+  ],
+  "construction": [
+    "Sketcher_ToggleConstruction"
+  ],
+  "point-on-curve": [
+    "Sketcher_ConstrainPointOnObject"
+  ],
+  "relations": [
+    "NXStyle_RelationsBrowser"
+  ],
+  "geometric-constraints": [
+    "NXStyle_GeometricConstraints"
+  ],
+  "inference": [
+    "NXStyle_InferenceSettings"
+  ]
 }

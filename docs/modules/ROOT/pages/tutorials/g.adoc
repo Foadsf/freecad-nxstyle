@@ -3,7 +3,7 @@
 
 [horizontal]
 Book:: Shih, _Parametric Modeling with Siemens NX_, ch. 14
-You learn:: Assembly template, Add Component, Touch Align, Align Axes, Parallel, Align/Lock, degrees of freedom, parts list
+You learn:: Assembly template, Add Component, Touch/Align, Align Axes, Parallel, Align/Lock, degrees of freedom, parts list
 Sizes:: The four parts' sizes are in figures only; the parts here are metric ones of this project's own, built to fit the book's constraint sequence.
 
 image::tutorial-G-shaft-support.png[The Shaft Support assembly]

@@ -216,6 +216,7 @@ class CommandButton(QtWidgets.QToolButton):
             fm = self.fontMetrics()
             widest = max(fm.horizontalAdvance(line) for line in self.text().split("\n"))
             self.setMinimumWidth(max(52, widest + (26 if menu is not None else 12)))
+        self.on_context = None          # shell: MB3 menu (Add to Quick Access Toolbar...)
         self.clicked.connect(self._run)
         if self.action is not None:
             self.action.changed.connect(self._sync)
@@ -258,6 +259,13 @@ class CommandButton(QtWidgets.QToolButton):
             self.on_run(self.command)
         self.action.trigger()
 
+    def contextMenuEvent(self, ev):
+        if self.on_context is not None:
+            self.on_context(self, ev.globalPos())
+            ev.accept()
+        else:
+            super().contextMenuEvent(ev)
+
 
 class ActionButton(QtWidgets.QToolButton):
     """Ribbon button for a raw toolbar QAction (auto-generated ribbons)."""
@@ -277,6 +285,9 @@ class ActionButton(QtWidgets.QToolButton):
         if big:
             self.setMinimumWidth(52)
             self.setMaximumWidth(112)
+        self.command = action.objectName()
+        self.nx_label = clean_text(action.text())
+        self.on_context = None
         action.changed.connect(self._sync_help)
         self._sync_help()
 
@@ -292,6 +303,13 @@ class ActionButton(QtWidgets.QToolButton):
             self._sync_help()
         return super().event(ev)
 
+    def contextMenuEvent(self, ev):
+        if self.on_context is not None:
+            self.on_context(self, ev.globalPos())
+            ev.accept()
+        else:
+            super().contextMenuEvent(ev)
+
 
 class DropdownButton(QtWidgets.QToolButton):
     def __init__(self, label, entries, size, parent=None, on_run=None):
@@ -305,6 +323,9 @@ class DropdownButton(QtWidgets.QToolButton):
         self.setAccessibleName(label)
         self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
         self.entries = []
+        self.command = ""
+        self.nx_label = label
+        self.on_context = None
         self.help_label = label
         self._on_run = on_run
         menu = QtWidgets.QMenu(self)
@@ -355,6 +376,13 @@ class DropdownButton(QtWidgets.QToolButton):
         if ev.type() == QtCore.QEvent.ToolTip:
             self._sync_help()
         return super().event(ev)
+
+    def contextMenuEvent(self, ev):
+        if self.on_context is not None:
+            self.on_context(self, ev.globalPos())
+            ev.accept()
+        else:
+            super().contextMenuEvent(ev)
 
 
 class RibbonGroup(QtWidgets.QFrame):
@@ -721,6 +749,8 @@ class Ribbon(QtWidgets.QWidget):
         self.locations = {}        # command -> "Tab > Group" (for the Command Finder)
         self.labels = {}           # command -> NX label
         self.on_run = None         # callback(command) for Repeat Command tracking
+        self.on_button_context = None   # callback(button, global pos): MB3 on a ribbon button
+        self.on_customize = None        # callback(): open the Customise dialog
         self.app_id = ""           # the application whose ribbon this is (keys the user's layout)
         self.store = None          # ribbon_layout.LayoutStore: the user's layout choices
         self.essential = set()     # commands whose groups give up space last
@@ -932,6 +962,8 @@ class Ribbon(QtWidgets.QWidget):
             a.setActionGroup(choices)
             a.triggered.connect(lambda _=False, v=value: self.set_group_preference(tab, group, v))
         menu.addSeparator()
+        if self.on_customize is not None:
+            menu.addAction("Customize Ribbon…").triggered.connect(lambda _=False: self.on_customize())
         menu.addAction("Reset Ribbon Layout").triggered.connect(lambda _=False: self.reset_layout())
         exec_menu(menu, group.mapToGlobal(pos))
 
@@ -1082,7 +1114,9 @@ class Ribbon(QtWidgets.QWidget):
                     self.missing.append((tab, group, sub["cmd"]))
             if not entries:
                 return None, size
-            return DropdownButton(item["dropdown"], entries, size, on_run=self._ran), size
+            button = DropdownButton(item["dropdown"], entries, size, on_run=self._ran)
+            button.on_context = self.on_button_context
+            return button, size
         if "cmd" not in item:            # a {"macros": true} marker is expanded before (spec_groups): malformed
             import FreeCAD
             FreeCAD.Console.PrintWarning(f"NXStyle: ribbon item without a command in {tab} › {group}: {item}\n")
@@ -1097,7 +1131,9 @@ class Ribbon(QtWidgets.QWidget):
         self._register(cmd, label, tab, group)
         if item.get("default") and item["default"] != cmd:
             set_group_default(cmd, item["default"])
-        return CommandButton(cmd, label, size, on_run=self._ran), size
+        button = CommandButton(cmd, label, size, on_run=self._ran)
+        button.on_context = self.on_button_context
+        return button, size
 
     def _ran(self, cmd):
         self.hide_popup()                # a command run from the drop-down closes it, as in NX

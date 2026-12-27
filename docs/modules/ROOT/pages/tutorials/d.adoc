@@ -12,7 +12,7 @@ image::tutorial-D-pulley.png[The pulley]
 
 . *Revolve* with nothing selected: sketch the half section, kbd:[Ctrl+Q], revolve.
 . Select the feature, then *Mirror Feature*.
-. One hole as the pattern leader, then *Circular Pattern* with 5 occurrences.
+. One hole as the pattern leader, then *Pattern Feature*, Layout Circular, Count 5.
 . kbd:[Ctrl+Shift+D]: *New Sheet*, *Base View* (right view), *Section View* through the centre.
 
 image::tutorial-D-drawing.png[The pulley drawing: right view and section A-A]

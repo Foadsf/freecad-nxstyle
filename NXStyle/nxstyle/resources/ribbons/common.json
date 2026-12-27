@@ -21,11 +21,12 @@
         {"cmd": ["Std_OrthographicCamera", "Std_ViewOrthographic"], "label": "Orthographic"}
       ]},
       {"name": "Style", "items": [
-        {"cmd": "Std_DrawStyleFlatLines", "label": "Shaded with Edges", "size": "large"},
-        {"cmd": "Std_DrawStyleShaded", "label": "Shaded"},
-        {"cmd": ["Std_DrawStyleHiddenLine", "Std_DrawStyleHidden"], "label": "Wireframe with Hidden Edges"},
-        {"cmd": "Std_DrawStyleWireframe", "label": "Static Wireframe"},
-        {"cmd": "Std_DrawStyleNoShading", "label": "No Shading"},
+        {"cmd": "NXStyle_ViewStyle_shaded_with_edges", "label": "Shaded with Edges", "size": "large"},
+        {"cmd": "NXStyle_ViewStyle_shaded", "label": "Shaded"},
+        {"cmd": "NXStyle_ViewStyle_wireframe_hidden", "label": "Wireframe with Hidden Edges"},
+        {"cmd": "NXStyle_ViewStyle_static_wireframe", "label": "Static Wireframe"},
+        {"cmd": "NXStyle_ViewStyle_no_shading", "label": "No Shading"},
+        {"cmd": "NXStyle_ViewStyle_points", "label": "Points"},
         {"dropdown": "Background", "size": "large", "items": [
           {"cmd": "NXStyle_Background_studio", "label": "Studio Background"},
           {"cmd": "NXStyle_Background_white", "label": "White Background"},
@@ -46,7 +47,7 @@
       {"name": "Visualization", "items": [
         {"cmd": ["Std_SetAppearance", "Std_DlgDisplayProperties"], "label": "Edit Object Display", "size": "large"},
         {"cmd": "Std_SetMaterial", "label": "Assign Material"},
-        {"cmd": "Std_ToggleClipPlane", "label": "Clip Section"},
+        {"cmd": "NXStyle_ClipSection", "label": "Clip Section"},
         {"cmd": "NXStyle_ViewCube", "label": "View Cube"}
       ]},
       {"name": "Window", "items": [
@@ -91,8 +92,15 @@
         {"macros": true}
       ]},
       {"name": "Customize", "items": [
-        {"cmd": "Std_DlgCustomize", "label": "Customize", "size": "large"},
+        {"cmd": "NXStyle_Customize", "label": "Customize", "size": "large"},
+        {"cmd": "NXStyle_Roles", "label": "Roles"},
+        {"dropdown": "Theme", "items": [
+          {"cmd": "NXStyle_ThemeLight", "label": "Light Theme"},
+          {"cmd": "NXStyle_ThemeDark", "label": "Dark Theme"},
+          {"cmd": "NXStyle_ThemeSystem", "label": "Follow System"}
+        ]},
         {"cmd": "Std_DlgPreferences", "label": "Preferences"},
+        {"cmd": "Std_DlgCustomize", "label": "FreeCAD Customize"},
         {"cmd": "Std_AddonMgr", "label": "Add-on Manager"},
         {"cmd": "NXStyle_ToggleNativeUI", "label": "FreeCAD Menus and Toolbars"}
       ]},

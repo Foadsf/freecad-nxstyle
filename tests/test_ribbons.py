@@ -56,6 +56,24 @@ class RibbonTests(unittest.TestCase):
                         self.assertTrue((RIBBONS / a["ribbon"]).is_file())
 
 
+class MoreGalleryTests(unittest.TestCase):
+    def test_primitives_and_thread_in_feature_more_gallery(self):
+        # tranche 9 placement audit: NX puts these in the Feature More gallery,
+        # not as top-level buttons
+        spec = load("modeling.json")
+        home = next(t for t in spec["tabs"] if t.get("name") == "Home")
+        feature = next(g for g in home["groups"] if g["name"] == "Feature")
+        top = [i.get("cmd") for i in feature["items"]]
+        for cmd in ("NXStyle_Block", "NXStyle_Cylinder", "NXStyle_Cone",
+                    "NXStyle_Sphere", "NXStyle_Thread"):
+            self.assertNotIn(cmd, top)
+        more = next(i for i in feature["items"] if i.get("dropdown") == "More")
+        labels = [i["label"] for i in more["items"]]
+        for label in ("Block", "Cylinder", "Cone", "Sphere", "Thread", "Groove",
+                      "Trim / Split Body", "Scale Body"):
+            self.assertIn(label, labels)
+
+
 class LaserCutRibbonTests(unittest.TestCase):
     """Laser Cut: NX-style names on LCInterlocking's own commands."""
 

@@ -218,9 +218,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return None, "", ""
 
     def click_ribbon(self, label, tab=None):
-        b, tab, where = self.ribbon_button(label, tab)
+        b, found, where = self.ribbon_button(label, tab)
         if b is None:
-            return None, ""
+            return self.click_in_dropdown(label, tab)
+        tab = found
         self.shell.ribbon.select(tab)
         QtWidgets.QApplication.processEvents()
         # FreeCAD refreshes command states on a timer after the selection changes;
@@ -1139,6 +1140,18 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 a.trigger()
                 return r.tabs.tabText(i)
         return None
+
+    def click_in_dropdown(self, label, tab=None):
+        """A command that is an entry of one of the ribbon's NX drop-downs (More > Cylinder): (its button, place)."""
+        from .ribbon import DropdownButton
+        r = self.shell.ribbon
+        order = sorted(range(r.stack.count()), key=lambda i: tab is not None and r.tabs.tabText(i) != tab)
+        for i in order:
+            for b in r.stack.widget(i).findChildren(DropdownButton):
+                if b.menu() is not None and label in [clean_text(a.text()) for a in b.menu().actions()]:
+                    name = r.tabs.tabText(i)
+                    return (b, f"{name} › {b.text()}") if self.click_dropdown(b.text(), label, name) else (None, "")
+        return None, ""
 
     def newest(self, type_id):
         objs = [o for o in App.ActiveDocument.Objects if o.TypeId == type_id]
