@@ -155,6 +155,7 @@ class File:
         self.header = []
         self.sections = [Section()]
         self.notes = []
+        self._max_id = 0
         if schemas:
             self.set_header(schemas, description, name, author, organization, preprocessor, system,
                             authorization, time_stamp, level)
@@ -196,8 +197,11 @@ class File:
         return out
 
     def get(self, ref):
+        k = int(ref)
+        if len(self.sections) == 1:
+            return self.sections[0].instances.get(k)
         for s in self.sections:
-            i = s.instances.get(int(ref))
+            i = s.instances.get(k)
             if i is not None:
                 return i
         return None
@@ -221,7 +225,7 @@ class File:
         return [i for i in self if name in i.names]
 
     def next_id(self):
-        return max((int(k) for s in self.sections for k in s.instances), default=0) + 1
+        return self._max_id + 1
 
     def add(self, name, *params, section=None):
         """Append a simple instance; returns its Ref."""
@@ -240,6 +244,8 @@ class File:
         if self.get(i) is not None:
             raise P21Error(f"#{i} is defined twice")
         s.instances[i] = Instance(i, records, s)
+        if i > self._max_id:
+            self._max_id = i
         return Ref(i)
 
     def references(self, inst):
@@ -271,6 +277,8 @@ _HEX = "0123456789ABCDEF"
 
 def decode_string(s):
     """Effective contents of a string as stored (without its apostrophes)."""
+    if "'" not in s and "\\" not in s:
+        return s
     out, i, n, page = [], 0, len(s), "A"
     while i < n:
         c = s[i]
@@ -413,14 +421,16 @@ _TOKEN = re.compile(r"""
 
 def _tokens(text):
     pos, n = 0, len(text)
-    while pos < n:
-        m = _TOKEN.match(text, pos)
-        if not m:
+    for m in _TOKEN.finditer(text):
+        start = m.start()
+        if start != pos:
             raise P21Error("unexpected character", pos, text)
         kind = m.lastgroup
-        if kind not in ("sp", "comment"):
-            yield kind, m.group(kind), pos
+        if kind != "sp" and kind != "comment":
+            yield kind, m.group(), start
         pos = m.end()
+    if pos < n:
+        raise P21Error("unexpected character", pos, text)
 
 
 def _strip_lines(text):

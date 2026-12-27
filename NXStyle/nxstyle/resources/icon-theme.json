@@ -405,5 +405,17 @@
   ],
   "face-analysis": [
     "NXStyle_FaceAnalysis"
+  ],
+  "model-health": [
+    "NXStyle_ModelHealth"
+  ],
+  "make-coplanar": [
+    "NXStyle_MakeCoplanar"
+  ],
+  "make-coaxial": [
+    "NXStyle_MakeCoaxial"
+  ],
+  "edit-rollback": [
+    "NXStyle_EditWithRollback"
   ]
 }

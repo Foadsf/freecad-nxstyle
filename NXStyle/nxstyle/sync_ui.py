@@ -14,6 +14,7 @@ from __future__ import annotations
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from . import face_finder_core as ff_core
 from . import sync_core as core
 from .block_ui import BlockDialog, LengthField
 from .qt import QtWidgets
@@ -513,6 +514,265 @@ def create_parametric_replace_face(doc, base_obj, source_face_name: str, target_
         raise
 
 
+def apply_make_coplanar(shape, move_face, target_face, offset: float = 0.0):
+    """Make ``move_face`` coplanar with ``target_face`` (plus optional normal ``offset``).
+
+    If normals are parallel (within 0.5 deg), computes exact signed pull distance along
+    the moving face's outward normal and delegates to ``apply_pull_face``; otherwise falls
+    back to ``apply_replace_face`` so tilted planar faces also align seamlessly.
+    """
+    if move_face.Surface.__class__.__name__ != "Plane" or target_face.Surface.__class__.__name__ != "Plane":
+        raise ValueError("Make Coplanar requires two planar faces")
+    mn = _outward_plane_normal(shape, move_face)
+    tn = _outward_plane_normal(shape, target_face)
+    mo = move_face.CenterOfMass
+    to = target_face.CenterOfMass
+    is_par, dist = core.coplanar_shift_distance(
+        (mo.x, mo.y, mo.z), (mn.x, mn.y, mn.z),
+        (to.x, to.y, to.z), (tn.x, tn.y, tn.z),
+        offset=offset,
+    )
+    if is_par:
+        if abs(dist) < 1e-6:
+            return shape.copy()
+        return apply_pull_face(shape, [move_face], dist)
+    return apply_replace_face(shape, move_face, target_face, offset=offset)
+
+
+def apply_make_coaxial(shape, move_cyl_face, target_cyl_face):
+    """Relocate a cylindrical hole or boss ``move_cyl_face`` so its axis is coaxial with ``target_cyl_face``."""
+    import Part
+
+    if move_cyl_face.Surface.__class__.__name__ != "Cylinder" or target_cyl_face.Surface.__class__.__name__ != "Cylinder":
+        raise ValueError("Make Coaxial requires two cylindrical faces")
+    mc = move_cyl_face.Surface.Center
+    ma = move_cyl_face.Surface.Axis
+    tc = target_cyl_face.Surface.Center
+    ta = target_cyl_face.Surface.Axis
+    shift_xyz = core.coaxial_radial_shift(
+        (mc.x, mc.y, mc.z), (ma.x, ma.y, ma.z),
+        (tc.x, tc.y, tc.z), (ta.x, ta.y, ta.z),
+    )
+    shift = App.Vector(*shift_xyz)
+    if shift.Length < 1e-6:
+        return shape.copy()
+
+    # Determine whether moving cylinder is a hole (concave) or boss (convex)
+    u0, u1, v0, v1 = move_cyl_face.ParameterRange
+    pt = move_cyl_face.valueAt(0.5 * (u0 + u1), 0.5 * (v0 + v1))
+    out_n = _outward_plane_normal(shape, move_cyl_face)
+    axis_u = App.Vector(ma.x, ma.y, ma.z)
+    axis_u.normalize()
+    rad_vec = pt - mc
+    rad_vec = rad_vec - axis_u * rad_vec.dot(axis_u)
+    is_hole = out_n.dot(rad_vec) < 0.0
+    radius = float(move_cyl_face.Surface.Radius)
+
+    # Measure axial span of moving face along axis
+    vs = [v.Point for v in move_cyl_face.Vertexes]
+    t_vals = [(p - mc).dot(axis_u) for p in vs] if vs else [v0, v1]
+    t_min, t_max = min(t_vals), max(t_vals)
+    span = max(t_max - t_min, 1.0)
+
+    # 1) Defeature original hole/boss (include circular end-cap face for blind holes/bosses)
+    cyl_circles = {
+        (round(e.CenterOfMass.x, 3), round(e.CenterOfMass.y, 3), round(e.CenterOfMass.z, 3))
+        for e in move_cyl_face.Edges
+        if e.Curve.__class__.__name__ == "Circle"
+    }
+    caps = []
+    for f in shape.Faces:
+        if (
+            f.Surface.__class__.__name__ == "Plane"
+            and len(f.Wires) == 1
+            and len(f.Edges) == 1
+            and f.Edges[0].Curve.__class__.__name__ == "Circle"
+        ):
+            ec = f.Edges[0].CenterOfMass
+            if (round(ec.x, 3), round(ec.y, 3), round(ec.z, 3)) in cyl_circles:
+                caps.append(f)
+    cleaned = shape.defeaturing([move_cyl_face] + caps)
+    if cleaned.isNull() or not cleaned.Solids:
+        raise ValueError("Could not defeature original cylinder before Make Coaxial relocation")
+
+    # 2) Re-create cylinder at shifted coaxial center
+    pad = 0.5 if is_hole else 0.0
+    new_base = mc + shift + axis_u * (t_min - pad)
+    cyl = Part.makeCylinder(radius, span + 2.0 * pad, new_base, axis_u)
+    result = cleaned.cut(cyl) if is_hole else cleaned.fuse(cyl)
+    result = result.removeSplitter()
+    if result.isNull() or not result.Solids or not result.isValid():
+        raise ValueError("Make Coaxial produced an invalid solid")
+    return result
+
+
+class ParametricMakeCoplanarProxy:
+    """Live parametric Synchronous Make Coplanar feature."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self._ensure_props(obj)
+
+    @staticmethod
+    def _ensure_props(obj):
+        if "Base" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "Base", "Synchronous", "Source solid to direct-edit")
+        if "MoveFace" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "MoveFace", "Synchronous", "Moving planar face name on Base")
+        if "TargetObject" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "TargetObject", "Synchronous", "Object owning target reference plane")
+        if "TargetFace" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "TargetFace", "Synchronous", "Target planar face name")
+        if "Offset" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyFloat", "Offset", "Synchronous", "Optional coplanar offset (mm)")
+
+    def onDocumentRestored(self, obj):
+        self._ensure_props(obj)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def execute(self, obj):
+        if obj.Base is None or obj.TargetObject is None:
+            return
+        mface = obj.Base.Shape.getElement(obj.MoveFace)
+        tface = obj.TargetObject.Shape.getElement(obj.TargetFace)
+        obj.Shape = apply_make_coplanar(obj.Base.Shape, mface, tface, float(obj.Offset))
+
+
+class ParametricMakeCoaxialProxy:
+    """Live parametric Synchronous Make Coaxial feature."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self._ensure_props(obj)
+
+    @staticmethod
+    def _ensure_props(obj):
+        if "Base" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "Base", "Synchronous", "Source solid to direct-edit")
+        if "MoveFace" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "MoveFace", "Synchronous", "Moving cylindrical face name on Base")
+        if "TargetObject" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "TargetObject", "Synchronous", "Object owning target axis cylinder")
+        if "TargetFace" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "TargetFace", "Synchronous", "Target cylindrical face name")
+
+    def onDocumentRestored(self, obj):
+        self._ensure_props(obj)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def execute(self, obj):
+        if obj.Base is None or obj.TargetObject is None:
+            return
+        mface = obj.Base.Shape.getElement(obj.MoveFace)
+        tface = obj.TargetObject.Shape.getElement(obj.TargetFace)
+        obj.Shape = apply_make_coaxial(obj.Base.Shape, mface, tface)
+
+
+def create_parametric_make_coplanar(doc, base_obj, move_face_name: str, target_obj, target_face_name: str, offset: float = 0.0):
+    """Create a live parametric Make Coplanar feature over ``base_obj``."""
+    doc.openTransaction("Make Coplanar")
+    try:
+        obj = doc.addObject("Part::FeaturePython", "MakeCoplanar")
+        ParametricMakeCoplanarProxy(obj)
+        obj.Label = "Make Coplanar"
+        obj.Base = base_obj
+        obj.MoveFace = str(move_face_name)
+        obj.TargetObject = target_obj
+        obj.TargetFace = str(target_face_name)
+        obj.Offset = float(offset)
+        if getattr(base_obj, "ViewObject", None) is not None:
+            base_obj.ViewObject.Visibility = False
+        doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+            raise ValueError("Make Coplanar produced an invalid solid")
+        doc.commitTransaction()
+        return obj
+    except Exception:
+        doc.abortTransaction()
+        raise
+
+
+def create_parametric_make_coaxial(doc, base_obj, move_face_name: str, target_obj, target_face_name: str):
+    """Create a live parametric Make Coaxial feature over ``base_obj``."""
+    doc.openTransaction("Make Coaxial")
+    try:
+        obj = doc.addObject("Part::FeaturePython", "MakeCoaxial")
+        ParametricMakeCoaxialProxy(obj)
+        obj.Label = "Make Coaxial"
+        obj.Base = base_obj
+        obj.MoveFace = str(move_face_name)
+        obj.TargetObject = target_obj
+        obj.TargetFace = str(target_face_name)
+        if getattr(base_obj, "ViewObject", None) is not None:
+            base_obj.ViewObject.Visibility = False
+        doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+            raise ValueError("Make Coaxial produced an invalid solid")
+        doc.commitTransaction()
+        return obj
+    except Exception:
+        doc.abortTransaction()
+        raise
+
+
+def find_similar_faces(shape, seed_face_name: str, mode: str = "equal_radius_holes") -> list[str]:
+    """Use Analytical Face Finder on ``shape`` from ``seed_face_name``."""
+    descs = ff_core.extract_face_descriptors_occt(shape)
+    by_name = {d.name: d for d in descs}
+    seed = by_name.get(seed_face_name)
+    if seed is None:
+        return []
+    if mode == "equal_radius_holes":
+        return ff_core.find_equal_radius_faces(seed, descs, match_concavity=True, holes_only=True)
+    if mode == "equal_radius_blends":
+        return ff_core.find_equal_radius_faces(seed, descs, match_concavity=True, holes_only=False)
+    if mode == "coplanar":
+        return ff_core.find_coplanar_faces(seed, descs)
+    if mode == "parallel":
+        return ff_core.find_parallel_faces(seed, descs)
+    if mode == "coaxial":
+        return ff_core.find_coaxial_faces(seed, descs)
+    raise ValueError(f"Unknown Face Finder mode {mode!r}")
+
+
+def apply_resize_equal_holes(shape, seed_face_name: str, target_diameter: float):
+    """Find all equal-radius holes matching ``seed_face_name`` and resize every one to ``target_diameter``."""
+    matches = find_similar_faces(shape, seed_face_name, mode="equal_radius_holes")
+    if not matches:
+        raise ValueError(f"No cylindrical holes matched {seed_face_name}")
+    # Snapshot original hole descriptors before sequential edits alter face indices
+    targets = []
+    for name in matches:
+        f = shape.getElement(name)
+        c = f.Surface.Center
+        ax = f.Surface.Axis
+        targets.append((App.Vector(c.x, c.y, c.z), App.Vector(ax.x, ax.y, ax.z), float(f.Surface.Radius)))
+    cur = shape
+    for c_orig, ax_orig, r_orig in targets:
+        best_f = None
+        for f in cur.Faces:
+            if f.Surface.__class__.__name__ != "Cylinder":
+                continue
+            if abs(float(f.Surface.Radius) - r_orig) > 1e-2:
+                continue
+            if (f.Surface.Center - c_orig).Length < 0.5 and abs(f.Surface.Axis.dot(ax_orig)) > 0.999:
+                best_f = f
+                break
+        if best_f is not None:
+            cur = apply_resize_cylinder(cur, best_f, float(target_diameter))
+    return cur, len(targets)
+
+
 class PullFacePanel:
     def __init__(self, owner, faces, face_names=None, mode: str = "pull_face"):
         self.doc = App.ActiveDocument
@@ -760,10 +1020,97 @@ class ResizeBlendCommand:
         return panel
 
 
+class MakeCoplanarPanel:
+    def __init__(self, move_owner, move_face_name, target_owner, target_face_name):
+        self.doc = App.ActiveDocument
+        self.move_owner = move_owner
+        self.move_face_name = move_face_name
+        self.target_owner = target_owner
+        self.target_face_name = target_face_name
+        dlg = BlockDialog("Make Coplanar")
+        self.form = dlg
+        sec = dlg.add_section("Coplanar Relation (Parametric)")
+        sec.add_row("Moving Face", QtWidgets.QLabel(f"{move_owner.Label}.{move_face_name}"))
+        sec.add_row("Target Plane", QtWidgets.QLabel(f"{target_owner.Label}.{target_face_name}"))
+        self.offset = LengthField("nxMakeCoplanarOffset", minimum=-1e6, maximum=1e6)
+        self.offset.set_value_mm(0.0)
+        sec.add_row("Offset", self.offset)
+        dlg.finish()
+
+    def accept(self):
+        try:
+            create_parametric_make_coplanar(
+                self.doc, self.move_owner, self.move_face_name,
+                self.target_owner, self.target_face_name, self.offset.value_mm(),
+            )
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self.form, "Make Coplanar", str(exc))
+            return False
+        Gui.Control.closeDialog()
+        return True
+
+    def reject(self):
+        Gui.Control.closeDialog()
+        return True
+
+
+class MakeCoplanarCommand:
+    def GetResources(self):
+        return {
+            "MenuText": "Make Coplanar",
+            "ToolTip": "Live parametric Synchronous Modeling relation: align a moving planar face coplanar with a target reference face",
+            "Pixmap": "",
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None and not Gui.Control.activeDialog()
+
+    def Activated(self):
+        _owner, triples = _selected_object_and_faces()
+        planar = [(o, f, nm) for o, f, nm in triples if f.Surface.__class__.__name__ == "Plane"]
+        if len(planar) < 2:
+            Gui.getMainWindow().statusBar().showMessage(
+                "Make Coplanar: select moving planar face first, then target planar face", 4000
+            )
+            return None
+        panel = MakeCoplanarPanel(planar[0][0], planar[0][2], planar[1][0], planar[1][2])
+        Gui.Control.showDialog(panel)
+        return panel
+
+
+class MakeCoaxialCommand:
+    def GetResources(self):
+        return {
+            "MenuText": "Make Coaxial",
+            "ToolTip": "Live parametric Synchronous Modeling relation: move a cylindrical hole or boss coaxial with a target cylinder",
+            "Pixmap": "",
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None and not Gui.Control.activeDialog()
+
+    def Activated(self):
+        _owner, triples = _selected_object_and_faces()
+        cyl = [(o, f, nm) for o, f, nm in triples if f.Surface.__class__.__name__ == "Cylinder"]
+        if len(cyl) < 2:
+            Gui.getMainWindow().statusBar().showMessage(
+                "Make Coaxial: select moving cylindrical face first, then target cylinder face", 4000
+            )
+            return None
+        try:
+            create_parametric_make_coaxial(App.ActiveDocument, cyl[0][0], cyl[0][2], cyl[1][0], cyl[1][2])
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(Gui.getMainWindow(), "Make Coaxial", str(exc))
+            return None
+        return True
+
+
 COMMANDS = {
     "NXStyle_PullFace": PullFaceCommand(),
     "NXStyle_OffsetRegion": OffsetRegionCommand(),
     "NXStyle_ReplaceFace": ReplaceFaceCommand(),
     "NXStyle_ResizeHole": ResizeHoleCommand(),
     "NXStyle_ResizeBlend": ResizeBlendCommand(),
+    "NXStyle_MakeCoplanar": MakeCoplanarCommand(),
+    "NXStyle_MakeCoaxial": MakeCoaxialCommand(),
 }

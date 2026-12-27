@@ -33,14 +33,24 @@ except Exception:  # pragma: no cover - optional speedup
 
 @dataclass(frozen=True)
 class Variable:
-    """One uncertain input dimension or angle in a 2D/3D tolerance model."""
+    """One uncertain input dimension or angle in a 2D/3D tolerance model.
+
+    Supported ``distribution`` values:
+    - ``"normal"``: Gaussian centered at ``mean`` with ``sd = tolerance / sigma``
+    - ``"uniform"``: rectangular over ``[lower, upper]``
+    - ``"triangular"``: triangular over ``[lower, upper]`` with peak at ``mode`` (defaults to ``nominal``)
+    - ``"skewed"``: asymmetric split-normal (two-piece normal) controlled by ``skew`` in ``(-0.9, 0.9)``
+      to model directional manufacturing drift such as tool wear or mold shrinkage
+    """
 
     name: str
     nominal: float
     plus: float
     minus: float | None = None
-    distribution: str = "normal"  # "normal" or "uniform"
+    distribution: str = "normal"
     unit: str = "mm"
+    mode: float | None = None
+    skew: float = 0.0
 
     @property
     def minus_val(self) -> float:
@@ -48,6 +58,10 @@ class Variable:
 
     @property
     def mean(self) -> float:
+        if self.distribution == "triangular":
+            m = self.nominal if self.mode is None else float(self.mode)
+            m = max(self.lower, min(self.upper, m))
+            return (self.lower + m + self.upper) / 3.0
         return self.nominal + 0.5 * (self.plus - self.minus_val)
 
     @property
@@ -61,6 +75,48 @@ class Variable:
     @property
     def lower(self) -> float:
         return self.nominal - self.minus_val
+
+
+def _sample_column_np(rng, v: Variable, n: int, sigma: float):
+    if v.tolerance == 0.0:
+        return _np.full(n, v.mean, dtype=_np.float64)
+    if v.distribution == "uniform":
+        return rng.uniform(v.lower, v.upper, size=n)
+    if v.distribution == "triangular":
+        m = v.nominal if v.mode is None else float(v.mode)
+        m = max(v.lower, min(v.upper, m))
+        return rng.triangular(v.lower, m, v.upper, size=n)
+    if v.distribution == "skewed":
+        # Two-piece split-normal: sd_pos = sd*(1+skew), sd_neg = sd*(1-skew)
+        sk = max(-0.85, min(0.85, float(v.skew)))
+        sd = v.tolerance / sigma
+        sd_hi = sd * (1.0 + sk)
+        sd_lo = sd * (1.0 - sk)
+        p_hi = sd_hi / (sd_hi + sd_lo)
+        u = rng.random(n)
+        z = _np.abs(rng.standard_normal(n))
+        return _np.where(u < p_hi, v.nominal + z * sd_hi, v.nominal - z * sd_lo)
+    return rng.normal(v.mean, v.tolerance / sigma, size=n)
+
+
+def _sample_one_py(rng: random.Random, v: Variable, sigma: float) -> float:
+    if v.tolerance == 0.0:
+        return v.mean
+    if v.distribution == "uniform":
+        return rng.uniform(v.lower, v.upper)
+    if v.distribution == "triangular":
+        m = v.nominal if v.mode is None else float(v.mode)
+        m = max(v.lower, min(v.upper, m))
+        return rng.triangular(v.lower, v.upper, m)
+    if v.distribution == "skewed":
+        sk = max(-0.85, min(0.85, float(v.skew)))
+        sd = v.tolerance / sigma
+        sd_hi = sd * (1.0 + sk)
+        sd_lo = sd * (1.0 - sk)
+        p_hi = sd_hi / (sd_hi + sd_lo)
+        z = abs(rng.gauss(0.0, 1.0))
+        return (v.nominal + z * sd_hi) if rng.random() < p_hi else (v.nominal - z * sd_lo)
+    return rng.gauss(v.mean, v.tolerance / sigma)
 
 
 def analyse_nonlinear(
@@ -145,14 +201,7 @@ def analyse_nonlinear(
         n = int(samples)
         if _np is not None:
             rng = _np.random.default_rng(int(seed))
-            cols = []
-            for v in variables:
-                if v.tolerance == 0.0:
-                    cols.append(_np.full(n, v.mean, dtype=_np.float64))
-                elif v.distribution == "uniform":
-                    cols.append(rng.uniform(v.lower, v.upper, size=n))
-                else:
-                    cols.append(rng.normal(v.mean, v.tolerance / sigma, size=n))
+            cols = [_sample_column_np(rng, v, n, sigma) for v in variables]
             if response_vec is not None:
                 arr = _np.asarray(response_vec(cols), dtype=_np.float64)
             else:
@@ -178,14 +227,7 @@ def analyse_nonlinear(
             ys: list[float] = []
             below = above = 0
             for _ in range(n):
-                xs = []
-                for v in variables:
-                    if v.tolerance == 0:
-                        xs.append(v.mean)
-                    elif v.distribution == "uniform":
-                        xs.append(rng.uniform(v.lower, v.upper))
-                    else:
-                        xs.append(rng.gauss(v.mean, v.tolerance / sigma))
+                xs = [_sample_one_py(rng, v, sigma) for v in variables]
                 val = float(response_fn(xs))
                 ys.append(val)
                 if lsl is not None and val < lsl:
@@ -288,4 +330,194 @@ def solve_fastener_joint(
         "hole_virtual_condition": vc_hole,
         "hole_resultant_condition": rc_hole,
         "iso_273_reference": iso_ref,
+    }
+
+
+def _solve_linear_system(mat: list[list[float]], rhs: list[float]) -> list[float]:
+    """Solve ``mat * x = rhs`` using NumPy if available, else Gaussian elimination with partial pivoting."""
+    if _np is not None:
+        return [float(v) for v in _np.linalg.solve(_np.asarray(mat, dtype=_np.float64), _np.asarray(rhs, dtype=_np.float64))]
+    n = len(rhs)
+    a = [row[:] + [rhs[i]] for i, row in enumerate(mat)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(a[r][col]))
+        if abs(a[piv][col]) < 1e-14:
+            raise ValueError("Singular Jacobian matrix [B] in vector-loop tolerance solver")
+        a[col], a[piv] = a[piv], a[col]
+        div = a[col][col]
+        for j in range(col, n + 1):
+            a[col][j] /= div
+        for r in range(n):
+            if r != col:
+                f = a[r][col]
+                for j in range(col, n + 1):
+                    a[r][j] -= f * a[col][j]
+    return [a[i][n] for i in range(n)]
+
+
+def solve_vector_loop(
+    variables: list[Variable],
+    dependent_names: list[str],
+    dependent_guess: list[float],
+    residual_fn: Callable[[list[float], list[float]], list[float]],
+    sigma: float = 3.0,
+    samples: int = 10000,
+    seed: int = 1,
+    step: float = 1e-6,
+    max_iter: int = 40,
+    tol: float = 1e-10,
+) -> dict:
+    """Implicit 2D/3D closed-loop CATS matrix tolerance solver (Drake / Fischer).
+
+    Solves coupled nonlinear vector-loop equations ``G(X, U) = 0`` for dependent assembly
+    variables ``U`` (kinematic positions, angles, gaps) using damped Newton-Raphson, computes
+    central-difference Jacobians ``[A] = dG/dX`` and ``[B] = dG/dU``, and derives the exact
+    linearized sensitivity matrix:
+
+        [A]{dX} + [B]{dU} = {0}  ==>  {dU} = -[B]^{-1}[A]{dX} = [S]{dX}
+
+    Computes worst-case, RSS, MRSS, variance contribution ranking, and linearized vectorized
+    Monte Carlo for every dependent variable in ``dependent_names``.
+    """
+    m = len(dependent_names)
+    k = len(variables)
+    if m == 0 or len(dependent_guess) != m:
+        raise ValueError("dependent_names and dependent_guess must be non-empty and equal length")
+    if k == 0:
+        raise ValueError("At least one independent Variable is required")
+
+    x_mean = [v.mean for v in variables]
+    u = [float(v) for v in dependent_guess]
+
+    # 1. Newton-Raphson solve G(x_mean, u) = 0
+    converged = False
+    for _ in range(max_iter):
+        g = [float(v) for v in residual_fn(x_mean, u)]
+        if len(g) != m:
+            raise ValueError(f"residual_fn returned {len(g)} equations for {m} dependent variables")
+        if max(abs(v) for v in g) <= tol:
+            converged = True
+            break
+        b_mat = [[0.0] * m for _ in range(m)]
+        for j in range(m):
+            h = max(step, abs(u[j]) * 1e-6)
+            u_hi = u[:]
+            u_lo = u[:]
+            u_hi[j] += h
+            u_lo[j] -= h
+            g_hi = residual_fn(x_mean, u_hi)
+            g_lo = residual_fn(x_mean, u_lo)
+            for i in range(m):
+                b_mat[i][j] = (float(g_hi[i]) - float(g_lo[i])) / (2.0 * h)
+        du = _solve_linear_system(b_mat, [-v for v in g])
+        for j in range(m):
+            u[j] += du[j]
+        if max(abs(v) for v in du) <= tol:
+            converged = True
+            break
+    if not converged:
+        raise ValueError("Vector-loop Newton-Raphson failed to converge from dependent_guess")
+
+    # 2. Central-difference [A] = dG/dX (m x k) and [B] = dG/dU (m x m) at (x_mean, u)
+    a_mat = [[0.0] * k for _ in range(m)]
+    for j, var in enumerate(variables):
+        h = max(step, abs(var.tolerance) * 1e-3, 1e-7)
+        x_hi = x_mean[:]
+        x_lo = x_mean[:]
+        x_hi[j] += h
+        x_lo[j] -= h
+        g_hi = residual_fn(x_hi, u)
+        g_lo = residual_fn(x_lo, u)
+        for i in range(m):
+            a_mat[i][j] = (float(g_hi[i]) - float(g_lo[i])) / (2.0 * h)
+
+    b_mat = [[0.0] * m for _ in range(m)]
+    for j in range(m):
+        h = max(step, abs(u[j]) * 1e-6)
+        u_hi = u[:]
+        u_lo = u[:]
+        u_hi[j] += h
+        u_lo[j] -= h
+        g_hi = residual_fn(x_mean, u_hi)
+        g_lo = residual_fn(x_mean, u_lo)
+        for i in range(m):
+            b_mat[i][j] = (float(g_hi[i]) - float(g_lo[i])) / (2.0 * h)
+
+    # 3. Sensitivity matrix [S] = -[B]^{-1}[A] (m x k)
+    s_mat = [[0.0] * k for _ in range(m)]
+    for j in range(k):
+        col = _solve_linear_system(b_mat, [-a_mat[i][j] for i in range(m)])
+        for i in range(m):
+            s_mat[i][j] = col[i]
+
+    # 4. Per-dependent-variable WC, RSS, MRSS, variance share, and vectorized MC
+    dx_samples = None
+    if samples > 0:
+        n = int(samples)
+        if _np is not None:
+            rng = _np.random.default_rng(int(seed))
+            dx_samples = _np.vstack([_sample_column_np(rng, v, n, sigma) - v.mean for v in variables])
+        else:
+            rng = random.Random(seed)
+            dx_samples = [[_sample_one_py(rng, v, sigma) - v.mean for _ in range(n)] for v in variables]
+
+    dependents = []
+    for i, dname in enumerate(dependent_names):
+        sens = s_mat[i]
+        wc_terms = [abs(s) * v.tolerance for s, v in zip(sens, variables)]
+        t_wc = sum(wc_terms)
+        t_rss = math.sqrt(sum(w * w for w in wc_terms))
+        active = sum(1 for w in wc_terms if w > 0)
+        cf = stackup.mrss_factor(t_wc, t_rss, active)
+        t_mrss = cf * t_rss
+        variances = [(s * v.tolerance / sigma) ** 2 for s, v in zip(sens, variables)]
+        tot_var = sum(variances) or 1.0
+        ranked = sorted(
+            [
+                {
+                    "name": v.name,
+                    "sensitivity": s,
+                    "tolerance": v.tolerance,
+                    "variance_pct": 100.0 * var_i / tot_var,
+                }
+                for v, s, var_i in zip(variables, sens, variances)
+            ],
+            key=lambda r: r["variance_pct"],
+            reverse=True,
+        )
+        mc = None
+        if dx_samples is not None:
+            if _np is not None:
+                du_arr = u[i] + _np.asarray(sens, dtype=_np.float64) @ dx_samples
+                mc = {
+                    "samples": int(samples),
+                    "mean": float(du_arr.mean()),
+                    "sd": float(du_arr.std()),
+                    "min": float(du_arr.min()),
+                    "max": float(du_arr.max()),
+                }
+            else:
+                n = int(samples)
+                vals = [u[i] + sum(sens[j] * dx_samples[j][idx] for j in range(k)) for idx in range(n)]
+                m_v = sum(vals) / n
+                sd_v = math.sqrt(max(sum((y - m_v) ** 2 for y in vals) / n, 0.0))
+                mc = {"samples": n, "mean": m_v, "sd": sd_v, "min": min(vals), "max": max(vals)}
+        dependents.append({
+            "name": dname,
+            "mean": u[i],
+            "sensitivities": sens,
+            "t_wc": t_wc,
+            "t_rss": t_rss,
+            "t_mrss": t_mrss,
+            "ranked_contributors": ranked,
+            "mc": mc,
+        })
+
+    return {
+        "converged": converged,
+        "A": a_mat,
+        "B": b_mat,
+        "S": s_mat,
+        "dependent_means": u,
+        "dependents": dependents,
     }

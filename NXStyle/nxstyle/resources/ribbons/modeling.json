@@ -70,10 +70,13 @@
         {"cmd": "NXStyle_ReplaceFace", "label": "Replace Face"},
         {"cmd": "NXStyle_ResizeHole", "label": "Resize Face / Hole"},
         {"cmd": "NXStyle_ResizeBlend", "label": "Resize Blend"},
+        {"cmd": "NXStyle_MakeCoplanar", "label": "Make Coplanar"},
+        {"cmd": "NXStyle_MakeCoaxial", "label": "Make Coaxial"},
         {"cmd": "Part_Defeaturing", "label": "Delete Face", "size": "large"}
       ]},
       {"name": "Edit Feature", "items": [
         {"cmd": ["NXStyle_EditParameters", "Std_Edit"], "label": "Edit Parameters"},
+        {"cmd": "NXStyle_EditWithRollback", "label": "Edit with Rollback"},
         {"cmd": "PartDesign_MoveTip", "label": "Make Current Feature"},
         {"cmd": "PartDesign_MoveFeature", "label": "Move to Body"},
         {"cmd": "NXStyle_ToggleSuppress", "label": "Suppress"},
@@ -176,7 +179,8 @@
       ]},
       {"name": "Check", "items": [
         {"cmd": "Part_CheckGeometry", "label": "Examine Geometry", "size": "large"},
-        {"cmd": "NXStyle_FaceAnalysis", "label": "Face Analysis (Draft / Curvature)", "size": "large"}
+        {"cmd": "NXStyle_FaceAnalysis", "label": "Face Analysis (Draft / Curvature / Zebra)", "size": "large"},
+        {"cmd": "NXStyle_ModelHealth", "label": "Model Health Doctor", "size": "large"}
       ]},
       {"name": "Molded Part Validation", "items": [
         {"cmd": "DFM_SetupAnalysis", "label": "Moldability Validation", "size": "large", "optional": true},
