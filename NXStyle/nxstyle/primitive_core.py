@@ -49,9 +49,12 @@ VECTORS = [("XC", (1.0, 0.0, 0.0)), ("YC", (0.0, 1.0, 0.0)), ("ZC", (0.0, 0.0, 1
            ("-XC", (-1.0, 0.0, 0.0)), ("-YC", (0.0, -1.0, 0.0)), ("-ZC", (0.0, 0.0, -1.0))]
 VECTOR = dict(VECTORS)
 
-# NX's Point dialog types offered here (NX has more: Cursor Location, Control Point, Intersection Point, ...)
-POINT_TYPES = ["Inferred Point", "Existing Point", "End Point", "Arc/Ellipse/Sphere Center", "Point on Curve/Edge",
-               "Point on Face", "Between Two Points"]
+# NX's Point dialog types offered here, mirroring the Top Border Bar's Snap Point intent
+# (selection_core.SNAP_POINTS) plus Between Two Points. Not offered, named in the dialog:
+# Cursor Location and Control Point (no host preselection point to snap from).
+POINT_TYPES = ["Inferred Point", "Existing Point", "End Point", "Mid Point",
+               "Arc/Ellipse/Sphere Center", "Intersection Point", "Quadrant Point",
+               "Point on Curve/Edge", "Point on Face", "Between Two Points"]
 
 BOOLEANS = [("none", "None"), ("unite", "Unite"), ("subtract", "Subtract"), ("intersect", "Intersect")]
 LABELS = dict(BOOLEANS)

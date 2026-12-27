@@ -88,8 +88,10 @@ class SelectionBlock(QtWidgets.QFrame):
     """
 
     activated = QtCore.Signal(object)      # the block, when its button is clicked
+    rule_changed = QtCore.Signal(object)   # the rule key, when the dropdown changes
 
-    def __init__(self, key, label, parent=None, minimum=1, rules=None, rule_label="Rule"):
+    def __init__(self, key, label, parent=None, minimum=1, rules=None, rule_label="Rule",
+                 rules_not_offered=None):
         super().__init__(parent)
         self.key, self.label, self.minimum = key, label, minimum
         self.setObjectName(f"nxBlock_{key}")
@@ -121,6 +123,17 @@ class SelectionBlock(QtWidgets.QFrame):
             self.rule.setToolTip(rule_label)
             for text, value in rules:
                 self.rule.addItem(text, value)
+            # A rule the host cannot honour is shown greyed with its reason, never as a
+            # live control that silently behaves as another rule.
+            for value, reason in (rules_not_offered or {}).items():
+                i = self.rule.findData(value)
+                if i >= 0:
+                    self.rule.setItemData(i, reason, Qt.ToolTipRole)
+                    item = self.rule.model().item(i) if hasattr(self.rule.model(), "item") else None
+                    if item is not None:
+                        item.setEnabled(False)
+            self.rule.currentIndexChanged.connect(
+                lambda _i: self.rule_changed.emit(self.rule_key()))
             row.addWidget(self.rule)
         lay.addLayout(row)
         self.items_list = QtWidgets.QListWidget(self)

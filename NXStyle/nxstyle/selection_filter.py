@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""NX selection: the Type Filter, the Selection Scope, and the gates commands put up while they collect.
+"""NX selection: the Type Filter, Selection Scope, Selection Intent rules, snap-point intent,
+the per-command cue line, and the gates commands put up while they collect.
 
 FreeCAD has one selection gate at a time, and whoever installs one replaces the last. The gate manager
 keeps NX's layers instead: the global filter (Type Filter and Selection Scope) underneath, the gates of
@@ -16,7 +17,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import selection_core as core
-from .qt import QtWidgets
+from .qt import Qt, QtWidgets
 
 # (label, key) in NX's order; only kinds FreeCAD can tell apart are offered
 TYPES = [
@@ -84,10 +85,10 @@ class TypeGate:
     """A plain FreeCAD gate for one Type Filter kind (or several)."""
 
     def __init__(self, kind):
-        self.kinds = (kind,) if isinstance(kind, str) or kind is None else tuple(kind)
+        self.kinds = core.normalize_type_kinds(kind)
 
     def allow(self, doc, obj, sub):
-        return any(k is None or type_ok(k, obj, sub) for k in self.kinds)
+        return not self.kinds or any(type_ok(k, obj, sub) for k in self.kinds)
 
 
 # ------------------------------------------------------------------ picks
@@ -242,10 +243,22 @@ class GateManager:
     REASON_SHOWN_S = 4.0
 
     def __init__(self):
-        self.global_kind = None             # Type Filter key, None = no filter
+        self._global_kinds = ()             # Type Filter kinds combined (NX lets kinds combine)
         self.scope = "assembly"             # Selection Scope key
         self.curve_rule = "inferred"        # Curve Rule key (selection_core.SECTION_RULES) for sections
+        self.face_rule = "single"           # Face Rule key (selection_core.FACE_RULES)
+        self.snap_point = "inferred"        # Snap Point key (selection_core.SNAP_POINTS)
         self.rule_listeners = []            # f(rule) when the curve rule changes
+        self.face_rule_listeners = []       # f(rule) when the face rule changes
+        self.snap_listeners = []            # f(key) when the snap point changes
+        self.intent_memory = {}
+        self._intent_touched = set()   # rules the user set on the Top Border Bar
+        self.active_command = None          # command whose collectors are taking picks, if any
+        self._idle_rules = {}               # curve/face rules to restore when it ends
+        self.cue_providers = []             # f() -> cue text, top last (the open command)
+        self.intent_note = ""               # why the last intent expansion added nothing
+        self._intent_busy = False
+        self._intent_observer = None
         self.tasks = []                     # [(token, Layer)], top last
         self.own_dialogs = 0                # task dialogs NXStyle panels claimed as theirs
         self._own_tokens = set()            # tokens pushed with own_dialog=True
@@ -258,12 +271,30 @@ class GateManager:
         self.listeners = []                 # f(pick, reason) for each new refusal
         self.history = []                   # what install() did, for tests: "task:Edge Blend", "global", "none"
 
+    @property
+    def global_kinds(self):
+        return self._global_kinds
+
+    @global_kinds.setter
+    def global_kinds(self, kinds):
+        self._global_kinds = core.normalize_type_kinds(kinds)
+
+    @property
+    def global_kind(self):
+        """The single Type Filter kind, or None: kept for callers that predate combining
+        kinds. With several kinds combined it is the first of them; global_kinds is truth."""
+        return self._global_kinds[0] if self._global_kinds else None
+
+    @global_kind.setter
+    def global_kind(self, kind):
+        self._global_kinds = core.normalize_type_kinds(kind)
+
     # -------------------------------------------------------------- verdicts
     def top(self):
         return self.tasks[-1][1] if self.tasks else None
 
     def needed(self):
-        return bool(self.tasks) or self.global_kind is not None or self.scope != "assembly"
+        return bool(self.tasks) or bool(self._global_kinds) or self.scope != "assembly"
 
     def verdict(self, doc, obj, sub, layer="top"):
         """(ok, reason, pick) under the layer in force (or the given one: None = the global layer)."""
@@ -275,9 +306,9 @@ class GateManager:
         if layer is not None:
             ok, why = layer.verdict(pick)
             return ok, why, pick
-        if self.global_kind is not None and not type_ok(self.global_kind, pick.top_obj, pick.sub):
-            return False, (f"the Type Filter is {TYPE_LABELS[self.global_kind]}, and {pick.label} is "
-                           f"{core.NOUNS.get(pick.kind, pick.kind)}"), pick
+        if self._global_kinds and not any(type_ok(k, pick.top_obj, pick.sub)
+                                          for k in self._global_kinds):
+            return False, core.type_filter_reason(self._global_kinds, pick.label, pick.kind), pick
         return True, "", pick
 
     def note_rejection(self, pick, reason):
@@ -321,12 +352,15 @@ class GateManager:
             self.history.append("none")
         del self.history[:-50]
 
-    def set_global(self, kind=..., scope=...):
-        """Change the Type Filter or the Selection Scope. A command's own selection rules stay in force:
-        a new Type Filter reaches the gate when the command ends. The scope says where picks may come
-        from, for the command too, so it applies at once."""
+    def set_global(self, kind=..., scope=..., kinds=...):
+        """Change the Type Filter (one kind, several combined, or None) or the Selection Scope.
+        A command's own selection rules stay in force: a new Type Filter reaches the gate when
+        the command ends. The scope says where picks may come from, for the command too, so
+        it applies at once."""
+        if kinds is not ...:
+            kind = kinds
         if kind is not ...:
-            self.global_kind = kind
+            self._global_kinds = core.normalize_type_kinds(kind)
         if scope is not ...:
             self.scope = scope
         if self.tasks:
@@ -335,16 +369,159 @@ class GateManager:
         self.install()
         return "after the dialog" if self.deferred else "now"
 
-    def set_curve_rule(self, rule):
-        """The curve rule a section collector applies to a picked curve (it does not gate the selection)."""
-        if rule not in {k for _, k in core.SECTION_RULES} or rule == self.curve_rule:
+    def _set_intent(self, attr, listeners, rule, valid, command):
+        if rule not in valid:
+            return False
+        slot = {"curve_rule": "curve", "face_rule": "face", "snap_point": "snap"}[attr]
+        if command:
+            self.intent_memory.setdefault(command, {})[slot] = rule
+        else:
+            self._intent_touched.add(slot)
+        self._apply_intent(attr, listeners, rule)
+        return True
+
+    def _apply_intent(self, attr, listeners, rule):
+        if getattr(self, attr) == rule:
             return
-        self.curve_rule = rule
-        for f in list(self.rule_listeners):
+        setattr(self, attr, rule)
+        for f in list(listeners):
             try:
                 f(rule)
             except Exception:
                 pass
+
+    def set_curve_rule(self, rule, command=None):
+        """The curve rule a collector applies to a picked curve (it does not gate selection).
+        Remembered per command when command is given, as NX keeps each dialog's rule."""
+        return self._set_intent("curve_rule", self.rule_listeners, rule,
+                                {k for _, k in core.SECTION_RULES}, command)
+
+    def set_face_rule(self, rule, command=None):
+        """The face Selection Intent rule (Single/Tangent/Boss/Pocket/Blend Faces)."""
+        return self._set_intent("face_rule", self.face_rule_listeners, rule,
+                                {k for _, k in core.FACE_RULES}, command)
+
+    def set_snap_point(self, key, command=None):
+        """The snap-point intent point picks use (End/Mid/Center/Intersection/Quadrant/…)."""
+        return self._set_intent("snap_point", self.snap_listeners, key,
+                                {k for _, k in core.SNAP_POINTS}, command)
+
+    def remembered_intent(self, command, defaults=None):
+        """The intent rules command opens with: its remembered ones first, then a rule
+        the user set on the Top Border Bar (opening a dialog must not silently reset
+        the intent they just chose), then the command's own defaults (Edge Blend's
+        Tangent Curves on first open)."""
+        out = {"curve": self.curve_rule, "face": self.face_rule, "snap": self.snap_point}
+        memory = self.intent_memory.get(command, {})
+        for key, value in (defaults or {}).items():
+            if key not in self._intent_touched and key not in memory:
+                out[key] = value
+        out.update(memory)
+        return out
+
+    def activate_command(self, command, defaults=None):
+        """A command's collectors start taking picks: the Top Border Bar shows (and edits)
+        that command's remembered rules. Returns the rules in force."""
+        rules = self.remembered_intent(command, defaults)
+        if self.active_command is None:
+            self._idle_rules = {"curve_rule": self.curve_rule, "face_rule": self.face_rule}
+        self.active_command = command
+        # applied, not remembered: memory holds what the user chose for this command. Remembering the rule it
+        # merely opened with would override every later choice on the bar (Extrude then took whole sketches).
+        self._apply_intent("curve_rule", self.rule_listeners, rules["curve"])
+        self._apply_intent("face_rule", self.face_rule_listeners, rules["face"])
+        self._apply_intent("snap_point", self.snap_listeners, rules["snap"])
+        return rules
+
+    def deactivate_command(self, command):
+        """The command ended: general selection gets its own Curve and Face Rule back, not
+        the command's (Edge Blend's Tangent Curves would grow ordinary edge picks)."""
+        if self.active_command != command:
+            return
+        self.active_command = None
+        idle, self._idle_rules = self._idle_rules, {}
+        for attr, listeners in (("curve_rule", self.rule_listeners),
+                                ("face_rule", self.face_rule_listeners)):
+            if attr in idle:
+                self._apply_intent(attr, listeners, idle[attr])
+
+    # -------------------------------------------------------------- cue line
+    def push_cue(self, provider):
+        if provider not in self.cue_providers:
+            self.cue_providers.append(provider)
+        return provider
+
+    def pop_cue(self, provider):
+        if provider in self.cue_providers:
+            self.cue_providers.remove(provider)
+
+    def cue_text(self):
+        """The open command's cue text (its active collector step), or '' when none speaks."""
+        for provider in reversed(self.cue_providers):
+            try:
+                text = provider()
+            except Exception:
+                continue
+            if text:
+                return text
+        return ""
+
+    # ---------------------------------------------- intent in general selection
+    def start_intent_observer(self):
+        """General selection (no command collecting) honours the Face/Curve Rule too:
+        picking one face/edge takes the rule's set. Installed once by the shell."""
+        if self._intent_observer is not None:
+            return self._intent_observer
+        manager_ref = self
+
+        class Observer:
+            def addSelection(self, doc, obj, sub, _pnt=None):
+                manager_ref._expand_general(doc, obj, sub)
+
+            def removeSelection(self, *_args):
+                pass
+
+            def clearSelection(self, *_args):
+                pass
+
+        self._intent_observer = Observer()
+        Gui.Selection.addObserver(self._intent_observer)
+        return self._intent_observer
+
+    def _expand_general(self, doc, obj, sub):
+        if self._intent_busy or self.tasks or not sub:
+            return
+        try:
+            if Gui.Control.activeDialog():
+                return
+        except Exception:
+            pass
+        try:
+            pick = Resolved(doc, obj, sub)
+        except Exception:
+            return
+        subs, note = [], ""
+        if pick.kind == "face" and self.face_rule != "single":
+            from . import selection_intent
+            subs, note = selection_intent.expand_face_pick(pick, self.face_rule)
+        elif pick.kind == "edge" and self.curve_rule in ("tangent", "connected"):
+            from .collector_ui import chain_subs
+            subs = chain_subs(pick, self.curve_rule)
+        else:
+            return
+        self.intent_note = note
+        extra = [s for s in subs if s != pick.sub]
+        if note:
+            self.note_rejection(pick, note)
+        if not extra:
+            return
+        self._intent_busy = True
+        try:
+            for s in extra:
+                # the gate still judges each added element (scope, Type Filter)
+                Gui.Selection.addSelection(doc, obj, s)
+        finally:
+            self._intent_busy = False
 
     def push(self, layer, own_dialog=False):
         """Stack a command's gate. own_dialog: the open (or about-to-open) task dialog
@@ -414,7 +591,7 @@ def rows_at(view, xy, layer="top"):
         hits = view.getObjectsInfo(tuple(int(c) for c in xy)) or []
     except Exception:
         hits = []
-    raw = []
+    raw = _edited_sketch_hits(view, xy)
     for h in hits:
         parent = h.get("ParentObject")
         top = parent.Name if parent is not None and hasattr(parent, "Name") else h.get("Object")
@@ -428,8 +605,105 @@ def rows_at(view, xy, layer="top"):
             ok, reason, pick = m.verdict(r["doc"], r["top"], r["sub"], layer)
         except Exception:
             continue
-        rows.append(dict(r, label=pick.label, ok=ok, reason=reason, pick=pick))
+        label, sketch = pick.label, False
+        leaf = getattr(pick, "leaf", None)
+        if leaf is not None and leaf.isDerivedFrom("Sketcher::SketchObject") and pick.element:
+            # QuickPick in sketch edit names the sketch element (Line 3, Arc 2
+            # (construction), Point of Circle 1), not just Edge3 of the sketch.
+            sketch = True
+            label = _sketch_row_label(leaf, pick.element) or label
+        rows.append(dict(r, label=label, ok=ok, reason=reason, pick=pick, sketch=sketch))
     return rows
+
+
+def _edited_sketch_hits(view, xy):
+    """Rows for the sketch being edited. The host's ray pick returns nothing for the
+    edited sketch (Sketcher owns its picking), so QuickPick in sketch edit projects
+    the sketch geometry to screen and takes what passes within a few pixels of the
+    cursor, nearest first. External geometry is not listed (it is not the sketch's
+    own element to select here)."""
+    try:
+        edited = Gui.ActiveDocument.getInEdit() if Gui.ActiveDocument else None
+        sketch = edited.Object if edited is not None else None
+        if sketch is None or not sketch.isDerivedFrom("Sketcher::SketchObject"):
+            return []
+        project = view.getPointOnScreen
+        placement = sketch.getGlobalPlacement()
+        found = []
+        for index, geo in enumerate(list(sketch.Geometry or [])):
+            points = []
+            if geo.TypeId == "Part::GeomPoint":
+                continue                        # listed with the vertices below
+            try:
+                points = geo.toShape().discretize(Number=24)
+            except Exception:
+                continue
+            screen = []
+            for point in points:
+                try:
+                    screen.append(project(placement.multVec(point)))
+                except Exception:
+                    continue
+            best = None
+            for i, (sx, sy) in enumerate(screen):
+                dist = ((sx - xy[0]) ** 2 + (sy - xy[1]) ** 2) ** 0.5
+                if i + 1 < len(screen):
+                    ax, ay = sx, sy
+                    bx, by = screen[i + 1]
+                    vx, vy = bx - ax, by - ay
+                    length2 = vx * vx + vy * vy
+                    t = 0.0 if not length2 else max(
+                        0.0, min(1.0, ((xy[0] - ax) * vx + (xy[1] - ay) * vy) / length2))
+                    dist = min(dist, ((ax + t * vx - xy[0]) ** 2
+                                      + (ay + t * vy - xy[1]) ** 2) ** 0.5)
+                if best is None or dist < best:
+                    best = dist
+            if best is not None and best <= 8:
+                found.append((best, {"doc": sketch.Document.Name, "top": sketch.Name,
+                                     "sub": f"Edge{index + 1}"}))
+        points = []
+        # end points and centres; external geometry's vertices follow with negative ids
+        for vertex in range(3 * len(list(sketch.Geometry or []))):
+            try:
+                geo_index, position = sketch.getGeoVertexIndex(vertex)
+                if geo_index < 0:
+                    break
+                sx, sy = project(placement.multVec(sketch.getPoint(geo_index, position)))
+            except Exception:
+                break
+            dist = ((sx - xy[0]) ** 2 + (sy - xy[1]) ** 2) ** 0.5
+            if dist <= 8:
+                points.append((dist, {"doc": sketch.Document.Name, "top": sketch.Name,
+                                      "sub": f"Vertex{vertex + 1}"}))
+        points.sort(key=lambda item: item[0])
+        found.sort(key=lambda item: item[0])
+        return [row for _dist, row in points + found]       # points first, as they are small
+    except Exception:
+        return []
+
+
+def _sketch_row_label(sketch, element):
+    """'Line 3 of Sketch' for a sketch element, or None when the element does not map
+    cleanly onto the sketch's geometry list (external geometry, a stale shape)."""
+    try:
+        geometry = list(sketch.Geometry or [])
+        if element.startswith("Edge"):
+            index = int(element[4:]) - 1
+            if not 0 <= index < len(geometry):
+                return None
+            geo = geometry[index]
+            construction = bool(sketch.getConstruction(index))
+            return f"{core.sketch_element_label(geo.TypeId, index, construction, element)} of {sketch.Label}"
+        if element.startswith("Vertex"):
+            # VertexN counts every geometry endpoint; the sketch itself maps it back
+            geo_index, _pos = sketch.getGeoVertexIndex(int(element[6:]) - 1)
+            if not 0 <= geo_index < len(geometry):
+                return None
+            geo = geometry[geo_index]
+            return f"{core.sketch_element_label(geo.TypeId, geo_index, False, element)} of {sketch.Label}"
+    except Exception:
+        return None
+    return None
 
 
 def direct_row(rows):
@@ -456,25 +730,96 @@ def select_row(row, clear=None):
 
 
 # --------------------------------------------------------------- widgets
-class TypeFilter(QtWidgets.QComboBox):
+class TypeFilter(QtWidgets.QToolButton):
+    """NX's Type Filter on the Top Border Bar: a dropdown checklist, kinds combine
+    (Face + Edge + Point ...). No kind checked is No Selection Filter. The combo-box
+    spellings older callers use (setCurrentIndex/findData/currentText) still work and
+    mean the single-kind filter they always meant."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("NXTypeFilter")
-        self.setToolTip("Type Filter: limit what can be selected")
-        for label, key in TYPES:
-            self.addItem(label, key)
-        self.setMinimumContentsLength(16)
-        self.currentIndexChanged.connect(self._changed)
+        self.setAccessibleName("Type Filter")
+        self.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        self.setMinimumWidth(150)
+        menu = QtWidgets.QMenu(self)
+        menu.setObjectName("NXTypeFilterMenu")
+        menu.setToolTipsVisible(True)
+        self._checks = {}
+        none_action = menu.addAction("No Selection Filter")
+        none_action.setObjectName("NXTypeFilterNone")
+        none_action.triggered.connect(lambda: self.set_kinds(()))
+        menu.addSeparator()
+        for label, key in TYPES[1:]:
+            box = QtWidgets.QCheckBox(label, menu)
+            box.setObjectName(f"NXTypeFilter_{key}")
+            box.setToolTip(f"Allow {label} picks; kinds combine")
+            box.toggled.connect(lambda on, k=key: self._toggled(k, on))
+            action = QtWidgets.QWidgetAction(menu)
+            action.setDefaultWidget(box)
+            menu.addAction(action)
+            self._checks[key] = box
+        self.setMenu(menu)
+        self._sync(manager().global_kinds)
 
-    def _changed(self, index):
-        self.apply(self.itemData(index))
+    # -- state
+    def kinds(self):
+        return manager().global_kinds
+
+    def _sync(self, kinds):
+        kinds = core.normalize_type_kinds(kinds)
+        for key, box in self._checks.items():
+            box.blockSignals(True)
+            box.setChecked(key in kinds)
+            box.blockSignals(False)
+        self.setText(core.type_filter_label(kinds))
+        self.setToolTip("Type Filter: limit what can be selected, in the graphics window and "
+                        "the Part Navigator. Kinds combine; none checked is no filter. "
+                        f"Now: {core.type_filter_label(kinds)}")
+
+    def _toggled(self, key, on):
+        kinds = set(manager().global_kinds)
+        kinds.add(key) if on else kinds.discard(key)
+        self.set_kinds(tuple(kinds))
+
+    def set_kinds(self, kinds):
+        kinds = core.normalize_type_kinds(kinds)
+        when = manager().set_global(kinds=kinds)
+        self._sync(kinds)
+        _say_when("Type Filter", when)
+        return when
 
     def apply(self, kind):
-        when = manager().set_global(kind=kind)
-        _say_when("Type Filter", when)
+        return self.set_kinds(kind)
 
     def reset(self):
-        self.setCurrentIndex(0)
+        self.set_kinds(())
+
+    # -- combo-box compatibility for older callers (smoke/tutorial replay)
+    def currentText(self):
+        return core.type_filter_label(manager().global_kinds)
+
+    def currentIndex(self):
+        kinds = manager().global_kinds
+        if not kinds:
+            return 0
+        if len(kinds) == 1:
+            return self.findData(kinds[0])
+        return -1
+
+    def findData(self, kind):
+        return next((i for i, (_label, key) in enumerate(TYPES) if key == kind), -1)
+
+    def findText(self, label):
+        return next((i for i, (text, _key) in enumerate(TYPES) if text == label), -1)
+
+    def itemData(self, index):
+        return TYPES[index][1] if 0 <= index < len(TYPES) else None
+
+    def setCurrentIndex(self, index):
+        kind = self.itemData(index)
+        self.set_kinds(() if kind is None else (kind,))
 
 
 class ScopeFilter(QtWidgets.QComboBox):
@@ -484,6 +829,7 @@ class ScopeFilter(QtWidgets.QComboBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("NXSelectionScope")
+        self.setAccessibleName("Selection Scope")
         self.setToolTip("Selection Scope: the whole assembly, or only the work part (FreeCAD's active part; "
                         "double-click a part or component in the Part Navigator to make it the work part)")
         for label, key in core.SCOPES:
@@ -498,31 +844,101 @@ class ScopeFilter(QtWidgets.QComboBox):
             self.setCurrentIndex(i)
 
 
-class CurveRule(QtWidgets.QComboBox):
-    """NX's Curve Rule on the Selection bar: how a section collector (Extrude, Revolve) takes a picked sketch
-    curve. Inferred Curves takes the whole sketch; Single, Tangent and Connected Curves take that curve or its
-    chain."""
+class _RuleCombo(QtWidgets.QComboBox):
+    """A Top Border Bar intent picker bound to one manager rule. Changing it while a
+    command collects edits that command's remembered rule (and its collector dropdown,
+    through the manager listeners); with no command open it sets general selection."""
+
+    OPTIONS = []
+    ATTR = ""
+    LISTENERS = ""
+    SETTER = ""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("NXCurveRule")
-        self.setToolTip("Curve Rule: what one pick adds to a section (Extrude, Revolve). Inferred Curves takes the "
-                        "whole sketch; Single Curve the picked curve")
-        for label, key in core.SECTION_RULES:
+        for label, key in self.OPTIONS:
             self.addItem(label, key)
-        self.setMinimumContentsLength(12)
-        self.select(manager().curve_rule)
-        self.currentIndexChanged.connect(lambda i: manager().set_curve_rule(self.itemData(i)))
-        listeners = manager().rule_listeners
+        self.select(getattr(manager(), self.ATTR))
+        self.currentIndexChanged.connect(self._changed)
+        listeners = getattr(manager(), self.LISTENERS)
         if self.select not in listeners:
             listeners.append(self.select)
         # a rebuilt selection bar must not leave a stale bound method behind
         self.destroyed.connect(lambda *_: listeners.remove(self.select) if self.select in listeners else None)
 
+    def _changed(self, index):
+        m = manager()
+        getattr(m, self.SETTER)(self.itemData(index), command=m.active_command)
+
     def select(self, key):
         i = self.findData(key)
         if i >= 0 and i != self.currentIndex():
+            blocked = self.blockSignals(True)      # shown, not chosen by the user
             self.setCurrentIndex(i)
+            self.blockSignals(blocked)
+
+
+class CurveRule(_RuleCombo):
+    """NX's Curve Rule: what one picked curve adds to a collector (Inferred Curves takes
+    the whole sketch in Extrude/Revolve; Single/Tangent/Connected take the curve or chain)."""
+
+    OPTIONS = core.SECTION_RULES
+    ATTR = "curve_rule"
+    LISTENERS = "rule_listeners"
+    SETTER = "set_curve_rule"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("NXCurveRule")
+        self.setAccessibleName("Curve Rule")
+        self.setToolTip("Curve Rule: what one pick adds. Inferred Curves takes the whole sketch "
+                        "(Extrude, Revolve); Tangent/Connected Curves take the smooth/connected chain")
+        self.setMinimumContentsLength(12)
+
+
+class FaceRule(_RuleCombo):
+    """NX's Face Rule (Selection Intent for faces): Single, Tangent, Boss, Pocket or Blend
+    Faces. Rib Faces is shown greyed with the reason it is not offered."""
+
+    OPTIONS = core.FACE_RULES
+    ATTR = "face_rule"
+    LISTENERS = "face_rule_listeners"
+    SETTER = "set_face_rule"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("NXFaceRule")
+        self.setAccessibleName("Face Rule")
+        self.setToolTip("Face Rule: what one picked face adds — the face alone, its tangent "
+                        "faces, or the faces of its boss, pocket or blend. "
+                        + core.FACE_RULES_NOT_OFFERED["rib"])
+        self.setMinimumContentsLength(12)
+        for key, reason in core.FACE_RULES_NOT_OFFERED.items():
+            i = self.findData(key)
+            if i >= 0:
+                self.setItemData(i, reason, Qt.ToolTipRole)
+                item = self.model().item(i) if hasattr(self.model(), "item") else None
+                if item is not None:
+                    item.setEnabled(False)
+
+
+class SnapPoint(_RuleCombo):
+    """NX's Snap Point intent: what a point pick snaps to in NXStyle point steps
+    (primitives, Move Object)."""
+
+    OPTIONS = core.SNAP_POINTS
+    ATTR = "snap_point"
+    LISTENERS = "snap_listeners"
+    SETTER = "set_snap_point"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("NXSnapPoint")
+        self.setAccessibleName("Snap Point")
+        self.setToolTip("Snap Point: what a point pick snaps to (End, Mid, Center, Intersection, "
+                        "Quadrant, Existing Point). Not offered: "
+                        + "; ".join(core.SNAP_NOT_OFFERED))
+        self.setMinimumContentsLength(12)
 
 
 def _say_when(what, when):

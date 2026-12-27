@@ -31,6 +31,20 @@ class _HostAdapter:
         import FreeCAD as App
         return App.ActiveDocument
 
+    def selection_refusal(self, doc, name):
+        try:
+            from . import selection_filter as sf
+            m = sf.manager()
+            if not m.needed():
+                return ""
+            ok, reason, pick = m.verdict(doc.Name, name, "")
+            if ok:
+                return ""
+            m.note_rejection(pick, reason)
+            return f"Cannot select {pick.label}: {reason}"
+        except Exception:
+            return ""
+
     def selected_names(self, doc):
         import FreeCADGui as Gui
         names = []
@@ -163,6 +177,7 @@ class PartNavigator(QtWidgets.QWidget):
         super().__init__(parent)
         self.setObjectName("NXPartNavigator")
         self.adapter = adapter or _HostAdapter()
+        self._refused = None            # (row, host selection) of a row the Type Filter refused
         self.doc = None
         self._signature = None
         self._panels = None
@@ -392,20 +407,43 @@ class PartNavigator(QtWidgets.QWidget):
         if self._syncing or self.doc is None:
             return
         name = self._selected_name()
+        self._refused = None
         if name and not name.startswith(ROLLBACK):
+            refusal = self._selection_refusal(name)
+            if refusal:
+                # The Type Filter (or the collecting command) refuses this row too, as it refuses
+                # the same pick in the graphics window: say why on the cue line and pick nothing.
+                # The row stays current, so its MB3 menu (Suppress, Rename, Delete) is still there.
+                self.status.setText(refusal)
+                self._refused = (name, self._host_names())
+                self._fill_panels()
+                return
             self.adapter.select(self.doc, name)
         self._fill_panels()
+
+    def _selection_refusal(self, name):
+        """Why selecting navigator row name is refused (Type Filter / scope / the open command's
+        collector), or ''. The adapter judges; one without a selection gate refuses nothing."""
+        judge = getattr(self.adapter, "selection_refusal", None)
+        return judge(self.doc, name) if judge is not None else ""
 
     def _host_selection_changed(self):
         QtCore.QTimer.singleShot(0, self._sync_selection)
 
+    def _host_names(self):
+        try:
+            return tuple(self.adapter.selected_names(self.doc))
+        except Exception:
+            return None
+
     def _sync_selection(self):
         if self.doc is None or self._syncing:
             return
-        try:
-            names = self.adapter.selected_names(self.doc)
-        except Exception:
+        names = self._host_names()
+        if names is None:
             return
+        if self._refused == (self._selected_name(), names):
+            return                                  # nothing new picked since that row was refused
         name = next((n for n in names if n in self._items), None)
         if name and self._selected_name() != name:
             self._syncing = True
@@ -466,6 +504,10 @@ class PartNavigator(QtWidgets.QWidget):
     def _dep_double_clicked(self, item, _col=0):
         name = item.data(0, Qt.UserRole)
         if name and self.doc is not None:
+            refusal = self._selection_refusal(name)
+            if refusal:
+                self.status.setText(refusal)
+                return
             self.adapter.select(self.doc, name)
             if name in self._items:
                 self.tree.setCurrentItem(self._items[name])

@@ -164,7 +164,12 @@ class EdgeBlendPanel:
         head.setStyleSheet("font-weight: bold;")
         lay.addWidget(head)
         self.widget = CollectorWidget(collector, rules=True)
-        self.widget.set_rule("tangent")          # NX's default for Edge Blend
+        # NX's default for Edge Blend is Tangent Curves; the command remembers changes
+        self.widget.set_rule(sf.manager().remembered_intent(
+            "Edge Blend", {"curve": "tangent"})["curve"])
+        self.widget.rule.currentIndexChanged.connect(
+            lambda _i: sf.manager().set_curve_rule(self.widget.rule_key(),
+                                                   command="Edge Blend"))
         lay.addWidget(self.widget)
         hint = QtWidgets.QLabel("OK hands the edges to FreeCAD's Fillet for the radius. "
                                 "Hold MB1 over overlapping edges for QuickPick.")
@@ -188,7 +193,13 @@ class EdgeBlendPanel:
         return self.collector.verdict(pick)
 
     # --- life cycle
+    def cue_text(self):
+        return core.cue_for("Edge Blend", "edges", self.collector.count, 1,
+                            ready=self.collector.valid)
+
     def start(self):
+        sf.manager().activate_command("Edge Blend", {"curve": "tangent"})
+        sf.manager().push_cue(self.cue_text)
         self.token = sf.manager().push(self.layer, own_dialog=True)
         sf.manager().listeners.append(self._refused)
         Gui.Selection.addObserver(self)
@@ -203,6 +214,8 @@ class EdgeBlendPanel:
         except Exception:
             pass
         m = sf.manager()
+        m.pop_cue(self.cue_text)
+        m.deactivate_command("Edge Blend")
         if self._refused in m.listeners:
             m.listeners.remove(self._refused)
         m.pop(self.token)

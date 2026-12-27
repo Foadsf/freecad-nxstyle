@@ -20,7 +20,7 @@ Original layout and wording only; no Siemens assets, icons or text are copied.
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import expressions_core as core, expressions_host as host, theme
+from . import expressions_core as core, expressions_host as host, selection_core, selection_filter as sf, theme
 from .block_ui import BlockDialog
 from .qt import Qt, QtCore, QtWidgets, dialog_button, esc_cancels
 
@@ -416,9 +416,18 @@ class ExpressionsPanel:
                 button.setEnabled(self.error is None)
                 button.setToolTip(self.error or "")
 
+    def cue_text(self):
+        if not self.open:
+            return ""
+        if self.error:
+            return selection_core.cue_for("Expressions", "edit", error=self.error)
+        return selection_core.cue_for("Expressions", "edit")
+
     # ------------------------------------------------------------ life cycle
     def begin(self):
         self.open = True
+        sf.manager().activate_command("Expressions")
+        sf.manager().push_cue(self.cue_text)
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         _current["panel"] = self
@@ -468,6 +477,8 @@ class ExpressionsPanel:
 
     def _end(self, outcome, note=""):
         self.open = False
+        sf.manager().pop_cue(self.cue_text)
+        sf.manager().deactivate_command("Expressions")
         self.timer.stop()
         if self.esc is not None:
             QtWidgets.QApplication.instance().removeEventFilter(self.esc)

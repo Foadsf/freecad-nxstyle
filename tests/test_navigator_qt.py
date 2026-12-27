@@ -242,6 +242,23 @@ class Harness(unittest.TestCase):
         self.assertNotEqual(value(), before)
         self.assertIn("33", value())
 
+    def test_a_row_the_filter_refuses_keeps_its_menu(self):
+        """The Type Filter keeps the row out of the selection, not out of reach of MB3."""
+        self.adapter.selected = ["Boss"]
+        self.nav.refresh(force=True)
+        self.adapter.selection_refusal = lambda _doc, name: "Cannot select Pad: a feature" if name == "Pad" else ""
+        self.select("Pad")
+        self.assertEqual(self.adapter.selected, ["Boss"], "nothing new is selected")
+        self.assertIn("Cannot select Pad", self.nav.status.text())
+        self.nav.refresh()                        # the timer's tick must not move the row away either
+        labels = [label for label, _on, _why, _call in self.nav.context_actions()]
+        for wanted in ("Suppress", "Make Current", "Rename"):
+            self.assertIn(wanted, labels)
+        self.assertEqual(self.nav._selected_name(), "Pad")
+        self.adapter.selected = ["Sketch"]        # a new pick elsewhere is followed again
+        self.nav.refresh()
+        self.assertEqual(self.nav._selected_name(), "Sketch")
+
     def test_disabled_reasons_show_as_menu_tooltips(self):
         self.select("Boss")
         seen = []

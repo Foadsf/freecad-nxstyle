@@ -23,7 +23,7 @@ or Esc leaves nothing.
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import config, move_core as core, selection_filter as sf
+from . import config, move_core as core, selection_core, selection_filter as sf
 from .primitive_ui import (STYLE, PointStep, Step, _EscFilter, _alive, _close_transaction, _dialog_button,
                            _foreign_transaction, _int, _open_transaction, _own_dialog_open, _update_commands, mm,
                            quantity_field, set_mm)
@@ -351,10 +351,11 @@ class MovePanel:
         elif ok:
             step = self.steps[self.active]
             try:
+                from . import selection_intent
                 top = App.getDocument(doc).getObject(obj)
                 shape = top.getSubObject(sf.core.plain(sub))
                 picked = App.Vector(*pnt) if pnt else App.Vector()
-                ok, why = step.take(shape, picked)
+                ok, why = step.take(shape, picked, selection_intent.context_of(top, sf.core.plain(sub)))
             except Exception as e:
                 ok, why = False, str(e)
             if ok and self.active == "from" and not step.pending:
@@ -499,9 +500,19 @@ class MovePanel:
         if apply is not None:
             apply.setEnabled(self.error is None and self.motion.currentText() != "Dynamic")
 
+    def cue_text(self):
+        if not self.open:
+            return ""
+        if self.error:
+            return selection_core.cue_for(NAME, self.active, error=self.error)
+        count = len(self.objects) if self.active == "objects" else 0
+        return selection_core.cue_for(NAME, self.active, count, 1)
+
     # ------------------------------------------------------------ life cycle
     def begin(self):
         self.open = True
+        sf.manager().activate_command(NAME)
+        sf.manager().push_cue(self.cue_text)
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
@@ -615,6 +626,8 @@ class MovePanel:
                 note = (note + "; " if note else "") + f"abort failed: {e}"
             self.copies = []
         self.open = False
+        sf.manager().pop_cue(self.cue_text)
+        sf.manager().deactivate_command(NAME)
         if self.timer is not None:
             self.timer.stop()
         if self.esc is not None:

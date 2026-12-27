@@ -977,6 +977,7 @@ class Session:
             pass
         self.visibility = {}
         self.gate_kind = None
+        self.gate_kinds = ()
         self.transaction = None   # name of the transaction this session opened, if any
 
     def remember_visibility(self, *objs):
@@ -1074,7 +1075,8 @@ class CommandBox(QtWidgets.QGroupBox):
         # length was typed; without the widget it was). The curves are in the line's tooltip.
         self.curves = SectionLine(self.collector, self)
         self.curves.rule.activated.connect(
-            lambda i: selection_filter.manager().set_curve_rule(self.curves.rule.itemData(i)))
+            lambda i: selection_filter.manager().set_curve_rule(
+                self.curves.rule.itemData(i), command=s.adapter.name))
         self.body = QtWidgets.QComboBox()
         self.body.setObjectName("nxBody")
         self.body.setToolTip("Body: the target body the Boolean combines with (None makes a new body)")
@@ -1322,6 +1324,24 @@ class Controller:
             self.log("settle: the previous panel closed before the poll noticed")
             self._finish(force=True)
 
+    def cue_text(self):
+        """The cue line while Extrude/Revolve runs: its section step, then ready/error."""
+        s = self.session
+        if s is None or s.stage in ("committed", "cancelled", "failed"):
+            return ""
+        name = s.adapter.name
+        if s.stage == "select":
+            return (f"{name}: select sketch plane, or select curve for the "
+                    f"{name.lower()} section")
+        count = len(s.edges) if s.edges is not None else (1 if s.sketch is not None else 0)
+        if s.error:
+            return selection_core.cue_for(name, "section", count, 1, error=s.error)
+        return selection_core.cue_for(name, "section", count, 1, ready=True)
+
+    def _activate_intent(self, s):
+        selection_filter.manager().activate_command(s.adapter.name, {"curve": "inferred"})
+        selection_filter.manager().push_cue(self.cue_text)
+
     def begin(self, adapter, requested=None):
         """select: with a section selected go straight on; otherwise sketch first (NX: sketch in the command), and
         a sketch curve picked meanwhile is taken as the section instead."""
@@ -1332,6 +1352,7 @@ class Controller:
         if s.doc is None:
             return False
         self.session = s
+        self._activate_intent(s)
         return self._guarded(s, self._begin)
 
     @staticmethod
@@ -1523,6 +1544,7 @@ class Controller:
                 feature = tip
         s = Session(adapter, feature=feature)
         self.session = s
+        self._activate_intent(s)
         return self._guarded(s, lambda s: self._edit(s, feature))
 
     def _edit(self, s, feature):
@@ -2355,6 +2377,9 @@ class Controller:
     def _end(self, outcome, note=""):
         s = self.session
         self.session = None
+        selection_filter.manager().pop_cue(self.cue_text)
+        if s is not None:
+            selection_filter.manager().deactivate_command(s.adapter.name)
         if self.timer is not None:
             self.timer.stop()
         self._unwatch()
@@ -2430,27 +2455,32 @@ class Controller:
         inputs; the Selection Scope stays in force. The Top Border Bar's filter is greyed out meanwhile."""
         s = self.session
         m = selection_filter.manager()
-        if m.global_kind is None:
+        if not m.global_kinds:
             return
+        s.gate_kinds = m.global_kinds
         s.gate_kind = m.global_kind
-        m.set_global(kind=None)
+        m.set_global(kinds=())
         tf = self._type_filter_widget()
         if tf is not None:
             tf.setEnabled(False)
             tf.setToolTip("Type Filter: off while the command picks its own inputs")
-        self.log(f"Type Filter {selection_filter.TYPE_LABELS.get(s.gate_kind, s.gate_kind)} lifted")
+        self.log(f"Type Filter {selection_core.type_filter_label(s.gate_kinds)} lifted")
 
     def _restore_gate(self, s):
-        if s.gate_kind is None:
+        if not getattr(s, "gate_kinds", ()):
             return
         tf = self._type_filter_widget()
         try:
             # the filter the Top Border Bar shows: the user's choice, which lifting it did not change
-            kind = tf.itemData(tf.currentIndex()) if tf is not None else s.gate_kind
+            kinds = tf.kinds() if tf is not None and hasattr(tf, "kinds") else s.gate_kinds
+            if not kinds:
+                kinds = s.gate_kinds
             m = selection_filter.manager()
-            if m.global_kind != kind:
+            if m.global_kinds != kinds:
                 # while FreeCAD's panel is still closing the manager waits for it, then installs the gate
-                m.set_global(kind=kind)
+                m.set_global(kinds=kinds)
+            if tf is not None and hasattr(tf, "_sync"):
+                tf._sync(kinds)
         except Exception as e:
             self.log(f"Type Filter not restored: {e}")
         if tf is not None:

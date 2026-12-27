@@ -18,7 +18,7 @@ or the target body) and snaps by the Point type. Typed lengths keep their decima
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import config, precise_input, primitive_core as core, selection_filter as sf
+from . import config, precise_input, primitive_core as core, selection_core, selection_filter as sf
 from .qt import QtCore, QtWidgets, dialog_button, esc_cancels
 from .quantity_core import decimals_needed
 
@@ -164,46 +164,15 @@ def center_of(shape, picked):
     return None
 
 
-def snap(kind, shape, picked):
-    """The point a pick gives for the NX Point type, or CommandError with the reason."""
-    import Part
-    st = shape.ShapeType
-    if kind == "Existing Point":
-        if st == "Vertex":
-            return shape.Point
-        raise core.CommandError("Existing Point takes a point: pick a vertex")
-    if kind == "End Point":
-        if st == "Vertex":
-            return shape.Point
-        if st == "Edge":
-            return min((v.Point for v in shape.Vertexes), key=lambda p: (p - picked).Length)
-        raise core.CommandError("End Point takes an edge or a vertex")
-    if kind == "Arc/Ellipse/Sphere Center":
-        c = center_of(shape, picked)
-        if c is None:
-            raise core.CommandError("Arc/Ellipse/Sphere Center takes an arc, a circle, an ellipse, a sphere, "
-                                    "or a flat face bounded by a circle")
-        return c
-    if kind == "Point on Curve/Edge":
-        if st != "Edge":
-            raise core.CommandError("Point on Curve/Edge takes an edge")
-        return shape.distToShape(Part.Vertex(picked))[1][0][0]
-    if kind == "Point on Face":
-        if st != "Face":
-            raise core.CommandError("Point on Face takes a face")
-        return shape.distToShape(Part.Vertex(picked))[1][0][0]
-    # Inferred Point (and each pick of Between Two Points): what the pick most likely means
-    if st == "Vertex":
-        return shape.Point
-    c = center_of(shape, picked) if st == "Edge" or type(getattr(shape, "Surface", None)).__name__ == "Sphere" \
-        else None
-    if c is not None:
-        return c
-    if st == "Edge" and shape.Vertexes:
-        return min((v.Point for v in shape.Vertexes), key=lambda p: (p - picked).Length)
-    if st == "Face":
-        return shape.distToShape(Part.Vertex(picked))[1][0][0]
-    raise core.CommandError("pick a point, an edge or a face")
+def snap(kind, shape, picked, context=None):
+    """The point a pick gives for the NX Point type, or CommandError with the reason.
+    The geometry is selection_intent.snap_point (shared with the Top Border Bar's Snap
+    Point intent); context is the picked element's own shape, for Intersection Point."""
+    from . import selection_intent
+    try:
+        return selection_intent.snap_point(kind, shape, picked, context)
+    except selection_intent.SnapError as e:
+        raise core.CommandError(str(e))
 
 
 # ------------------------------------------------------------------ widgets
@@ -243,7 +212,18 @@ class PointStep(Step):
         self.type.setObjectName(f"{key}PointType")
         self.type.setAccessibleName("Point type")
         self.type.addItems(core.POINT_TYPES)
+        self.type.setToolTip("Point type (the Top Border Bar's Snap Point intent; changing "
+                             "either changes both). Not offered: "
+                             + "; ".join(selection_core.SNAP_NOT_OFFERED))
+        label = selection_core.SNAP_LABELS.get(sf.manager().snap_point)
+        if label in core.POINT_TYPES:
+            self.type.setCurrentIndex(core.POINT_TYPES.index(label))
         self.type.activated.connect(lambda _i: self._type_changed())
+        self._snap_listener = lambda key: self._sync_snap(key)
+        sf.manager().snap_listeners.append(self._snap_listener)
+        self.destroyed.connect(
+            lambda *_: sf.manager().snap_listeners.remove(self._snap_listener)
+            if self._snap_listener in sf.manager().snap_listeners else None)
         form = QtWidgets.QFormLayout()
         form.addRow("Type", self.type)
         self.fields = []
@@ -258,9 +238,22 @@ class PointStep(Step):
         self.message = ""
         self.refresh()
 
+    def _sync_snap(self, key):
+        label = selection_core.SNAP_LABELS.get(key)
+        if label in core.POINT_TYPES and self.type.currentText() != label:
+            self.type.blockSignals(True)
+            self.type.setCurrentIndex(core.POINT_TYPES.index(label))
+            self.type.blockSignals(False)
+            self.pending = []
+            self.refresh()
+
     def _type_changed(self):
         self.pending = []
         self.message = ""
+        key = selection_core.SNAP_KEYS.get(self.type.currentText())
+        if key is not None:
+            command = getattr(self.panel, "NAME", None) or getattr(self.panel, "name", None)
+            sf.manager().set_snap_point(key, command=command)
         self.panel.activate(self.key)
         self.refresh()
 
@@ -272,11 +265,12 @@ class PointStep(Step):
         for w, v in zip(self.fields, (p[0], p[1], p[2])):
             set_mm(w, float(v))
 
-    def take(self, shape, picked):
+    def take(self, shape, picked, context=None):
         """A pick for this step: the snapped point goes into XC, YC, ZC. Returns (ok, reason)."""
         kind = self.type.currentText()
         try:
-            p = snap("Inferred Point" if kind == "Between Two Points" else kind, shape, picked)
+            p = snap("Inferred Point" if kind == "Between Two Points" else kind, shape, picked,
+                     context)
         except core.CommandError as e:
             self.message = str(e)
             self.refresh(error=True)
@@ -612,10 +606,11 @@ class PrimitivePanel:
             self.steps["body"].refresh()
         elif ok:
             try:
+                from . import selection_intent
                 top = App.getDocument(doc).getObject(obj)
                 shape = top.getSubObject(sf.core.plain(sub))
                 picked = App.Vector(*pnt) if pnt else App.Vector()
-                ok, why = self.steps[self.active].take(shape, picked)
+                ok, why = self.steps[self.active].take(shape, picked, selection_intent.context_of(top, sf.core.plain(sub)))
             except Exception as e:
                 ok, why = False, str(e)
             if ok and self.active == "origin" and "point2" in self.steps and not self.steps["point2"].isHidden() \
@@ -834,9 +829,23 @@ class PrimitivePanel:
         if apply is not None:
             apply.setEnabled(self.error is None)
 
+    def cue_text(self):
+        if not self.open:
+            return ""
+        step = self.steps.get(self.active)
+        label = step.button.text() if step is not None else "Specify Point"
+        snap = selection_core.SNAP_LABELS.get(sf.manager().snap_point, "")
+        if self.error:
+            return f"{self.command}: {self.error}"
+        if self.active == "body":
+            return f"{self.command}: select target body"
+        return f"{self.command}: {label.lower()} ({snap})"
+
     # ------------------------------------------------------------ life cycle
     def begin(self):
         self.open = True
+        sf.manager().activate_command(self.command)
+        sf.manager().push_cue(self.cue_text)
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
@@ -954,6 +963,8 @@ class PrimitivePanel:
             except Exception as e:
                 note = (note + "; " if note else "") + f"abort failed: {e}"
         self.open = False
+        sf.manager().pop_cue(self.cue_text)
+        sf.manager().deactivate_command(self.command)
         if self.timer is not None:
             self.timer.stop()
         if getattr(self, "esc", None) is not None:
