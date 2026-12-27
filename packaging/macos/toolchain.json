@@ -1,0 +1,33 @@
+{
+  "_comment": "Pinned FLOSS toolchain for building and signing macOS .dmg bundles on Linux/Windows without a Mac, Xcode, or Apple SDK (adopted from Foadsf/floss-macos-gui-mwe).",
+  "zig": {
+    "version": "0.16.0",
+    "linux-x86_64": {
+      "url": "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz",
+      "sha256": "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00",
+      "bin": "zig-x86_64-linux-0.16.0/zig"
+    },
+    "windows-x86_64": {
+      "url": "https://ziglang.org/download/0.16.0/zig-x86_64-windows-0.16.0.zip",
+      "sha256": "68659eb5f1e4eb1437a722f1dd889c5a322c9954607f5edcf337bc3684a75a7e",
+      "bin": "zig-x86_64-windows-0.16.0/zig.exe"
+    }
+  },
+  "rcodesign": {
+    "version": "0.29.0",
+    "linux-x86_64": {
+      "url": "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz",
+      "sha256": "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002",
+      "bin": "apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "54bb500e2da7a8de02fcae0f331d1cac6e6d7173b4281042ff9c528ba3159aaa",
+      "bin": "apple-codesign-0.29.0-x86_64-pc-windows-msvc/rcodesign.exe"
+    }
+  },
+  "libdmg-hfsplus": {
+    "repo": "https://github.com/mozilla/libdmg-hfsplus.git",
+    "commit": "fa1f1561cad074f5bd75811d3914a4d6191679e1"
+  }
+}

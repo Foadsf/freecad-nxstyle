@@ -365,5 +365,32 @@
   ],
   "tube": [
     "NXStyle_Tube"
+  ],
+  "pull-face": [
+    "NXStyle_PullFace",
+    "NXStyle_OffsetRegion"
+  ],
+  "replace-face": [
+    "NXStyle_ReplaceFace"
+  ],
+  "resize-hole": [
+    "NXStyle_ResizeHole"
+  ],
+  "part-families": [
+    "NXStyle_PartFamilies"
+  ],
+  "reuse-library": [
+    "NXStyle_ReuseLibrary"
+  ],
+  "assembly-config": [
+    "NXStyle_ReferenceSets",
+    "NXStyle_Arrangements"
+  ],
+  "tolerance-nd": [
+    "NXStyle_ToleranceND",
+    "NXStyle_FastenerJoint"
+  ],
+  "layers": [
+    "NXStyle_LayerSettings"
   ]
 }

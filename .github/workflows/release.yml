@@ -16,6 +16,11 @@ on:
       - "NXStyle/**"
       - "vendor/**"
   workflow_dispatch:
+    inputs:
+      macos_acceptance:
+        description: "Run opt-in live consumer acceptance test on GitHub macOS runners (not part of the build)"
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -107,22 +112,35 @@ jobs:
           retention-days: 7
 
   build-macos:
+    # Cross-built, signed and packaged on Linux without a Mac, Xcode, or Apple SDK
+    # (Zig 0.16 + rcodesign 0.29 + hfsprogs + Mozilla libdmg-hfsplus, adopted from Foadsf/floss-macos-gui-mwe).
     needs: meta
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-          - arch: x86_64
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
+        arch: [arm64, x86_64]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Build the app and its disk image
-        run: packaging/macos/build.sh ${{ matrix.arch }} dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install HFS+ and libdmg-hfsplus build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            hfsprogs cmake build-essential zlib1g-dev libbz2-dev liblzma-dev libssl-dev p7zip-full
+      - name: Cache pinned macOS cross-build toolchain
+        uses: actions/cache@v4
+        with:
+          path: .macos-tools
+          key: macos-tools-linux-${{ hashFiles('packaging/macos/toolchain.json') }}
+      - name: Bootstrap Zig, rcodesign and libdmg-hfsplus
+        run: python3 packaging/macos/build_linux.py bootstrap --tools-dir .macos-tools
+      - name: Build the macOS app and compressed .dmg on Linux
+        run: python3 packaging/macos/build_linux.py build ${{ matrix.arch }} dist --tools-dir .macos-tools
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
@@ -272,7 +290,52 @@ jobs:
           retention-days: 7
 
   verify-macos:
+    # Independent structural, signature, and Mach-O verification on Linux (no macOS runner required).
     needs: [meta, build-macos]
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    runs-on: ubuntu-24.04
+    env:
+      NXSTYLE_EXPECT_FREECAD: ${{ needs.meta.outputs.freecad }}
+      NXSTYLE_EXPECT_VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dl
+      - name: Install HFS+ tools (if cache misses)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            hfsprogs cmake build-essential zlib1g-dev libbz2-dev liblzma-dev libssl-dev
+      - name: Restore pinned macOS cross-build toolchain
+        uses: actions/cache@v4
+        with:
+          path: .macos-tools
+          key: macos-tools-linux-${{ hashFiles('packaging/macos/toolchain.json') }}
+      - name: Ensure verification tools exist
+        run: python3 packaging/macos/build_linux.py bootstrap --tools-dir .macos-tools
+      - name: Verify UDIF .dmg, Info.plist, icon, rcodesign signature, and Mach-O slices
+        run: |
+          DMG="dl/NX-Style-${NXSTYLE_EXPECT_VERSION}-macos-${{ matrix.arch }}.dmg"
+          python3 packaging/macos/check_macos.py verify-dmg "$DMG" \
+            --arch "${{ matrix.arch }}" \
+            --version "$NXSTYLE_EXPECT_VERSION" \
+            --icon packaging/icons/nxstyle.icns \
+            --dmg-tool .macos-tools/libdmg-hfsplus/build/dmg/dmg \
+            --hfs-tool .macos-tools/libdmg-hfsplus/build/hfs/hfsplus \
+            --rcodesign .macos-tools/rcodesign-0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign
+
+  acceptance-macos:
+    # Opt-in live consumer acceptance on a real macOS runner (workflow_dispatch with macos_acceptance=true).
+    if: github.event_name == 'workflow_dispatch' && inputs.macos_acceptance
+    needs: [meta, verify-macos]
     strategy:
       fail-fast: false
       matrix:
@@ -292,36 +355,21 @@ jobs:
         with:
           name: macos-${{ matrix.arch }}
           path: dl
-      - name: Install from the disk image
+      - name: Install from the disk image and run headless + GUI smoke
+        env:
+          NXSTYLE_SMOKE_ONLY: s_static,s_icon_theme,s_document,s_strata
         run: |
           hdiutil attach -nobrowse -readonly -mountpoint /tmp/nxdmg dl/*.dmg
           mkdir -p /Users/runner/Applications
           ditto /tmp/nxdmg/NX-Style.app "$APP"
           hdiutil detach /tmp/nxdmg
-          ls "$APP/Contents" "$APP/Contents/Resources"
-      - name: NX-Style.app carries its icon, version and signature
-        run: |
-          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$APP/Contents/Info.plist")" = nxstyle ]
-          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$NXSTYLE_EXPECT_VERSION" ]
-          cmp "$APP/Contents/Resources/nxstyle.icns" packaging/icons/nxstyle.icns
-          codesign --verify --verbose "$APP" || echo "::warning::the outer app's ad-hoc signature does not verify"
-          cmd="$APP/Contents/Resources/FreeCAD.app/Contents/Resources/bin/freecadcmd"
-          file "$cmd"
-          case " $(lipo -archs "$cmd") " in
-            *" ${{ matrix.arch }} "*) ;;
-            *) echo "::error::freecadcmd is not built for ${{ matrix.arch }}"; exit 1 ;;
-          esac
-          echo "icon ok"
-      - name: Headless check (freecadcmd loads NX-Style and its add-ons)
-        run: '"$APP/Contents/MacOS/NX-Style" --headless-check'
-      - name: GUI check (FreeCAD starts with NX-Style)
-        env:
-          NXSTYLE_SMOKE_ONLY: s_static,s_icon_theme,s_document,s_strata
-        run: '"$APP/Contents/MacOS/NX-Style" --smoke-test "$RUNNER_TEMP/s" --timeout 900'
+          codesign --verify --verbose "$APP"
+          "$APP/Contents/MacOS/NX-Style" --headless-check
+          "$APP/Contents/MacOS/NX-Style" --smoke-test "$RUNNER_TEMP/s" --timeout 900
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: verify-macos-${{ matrix.arch }}
+          name: acceptance-macos-${{ matrix.arch }}
           path: ${{ runner.temp }}/s
           retention-days: 7
 

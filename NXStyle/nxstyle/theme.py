@@ -52,6 +52,8 @@ FREECAD_PLACEHOLDERS = {"@ThemeAccentColor1": "accent", "@ThemeAccentColor2": "t
 
 TOKEN_RE = re.compile(r"@nx-([a-z0-9]+(?:-[a-z0-9]+)*)")
 RESOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources")
+_RAW_CACHE = {}
+_SHEET_CACHE = {}
 
 
 def color(name, variant=None):
@@ -79,8 +81,19 @@ def fill_freecad(text, variant=None):
 
 def stylesheet(name, variant=None):
     """A stylesheet from resources/ with its tokens filled in for a variant (default: active)."""
-    with open(os.path.join(RESOURCES, name), encoding="utf-8") as f:
-        return fill(f.read(), variant)
+    resolved = variant or _variant
+    key = (name, resolved)
+    cached = _SHEET_CACHE.get(key)
+    if cached is not None:
+        return cached
+    raw = _RAW_CACHE.get(name)
+    if raw is None:
+        with open(os.path.join(RESOURCES, name), encoding="utf-8") as f:
+            raw = f.read()
+        _RAW_CACHE[name] = raw
+    filled = fill(raw, resolved)
+    _SHEET_CACHE[key] = filled
+    return filled
 
 
 # The dark variant: same tokens, dark surfaces. The accent is bright enough to read as text on a
