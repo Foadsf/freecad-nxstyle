@@ -358,5 +358,12 @@
   ],
   "inference": [
     "NXStyle_InferenceSettings"
+  ],
+  "nx-part": [
+    "NXStyle_ImportNXPart",
+    "NXStyle_InspectNXPart"
+  ],
+  "tube": [
+    "NXStyle_Tube"
   ]
 }

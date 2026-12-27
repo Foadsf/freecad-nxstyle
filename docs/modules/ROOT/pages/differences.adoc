@@ -10,7 +10,7 @@ This page lists the differences found by working through the xref:tutorials/inde
 
 * Units are a preference, not a choice in the New dialog. NX-Style makes them metric (FreeCAD's Standard schema: mm, kg) and switches an imperial schema back; `"units": "freecad"` leaves FreeCAD's choice alone.
 * Typed values keep their precision (3.175 mm stays 3.175).
-* Files are `.FCStd`, not `.prt`. A new part is named at its first save.
+* Native documents save as `.FCStd`; Siemens NX `.prt` containers (SPLMSSTR v6) and Parasolid `.x_b`/`.x_t` files open and import directly into FreeCAD as validated OCCT B-rep solids via *File › Open*, *File › Import*, or *File › Import NX Part (.prt)* when a matching Parasolid `.sch_txt` schema is configured (`$NXPRT_SCHEMA` or `nx_prt_schema_dir` in settings; proprietary schema files are not bundled). A new part is named at its first save.
 
 == Sketching
 
@@ -38,7 +38,8 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Hole has an NX-style dialog (form, dimensions, thread, direction, preview; Edit Parameters reopens it) over PartDesign Hole.
   Edit Parameters keeps a screw-standard cut (or a cut on a tapered hole) set in FreeCAD's own dialog; choosing another Form replaces it.
   It drills at circle centres in a sketch; NX places hole points directly and adds their location dimensions.
-  Hole Series, Drill Size / Screw Clearance tables, a separate thread depth and a start offset are not offered; the dialog says so.
+  ISO 273 (Fine/Medium/Coarse) and ASME B18.2.8 (Close/Normal) screw clearance tables plus ISO standard metric drill sizes are built into the Hole dialog's *Standard* selector.
+  Hole Series, a separate thread depth and a start offset are not offered; the dialog says so.
 * At Angle datum planes turn about the face's own axes; NX lets you pick the hinge axis.
 * Datum CSYS with nothing selected asks whether to continue; a Body already has its own origin.
 * Mirror Feature: select the feature first, then the command.
@@ -80,7 +81,7 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Ribbon customisation covers the NX-Style ribbon model (tabs, groups, commands, order) for applications with a ribbon file; an application whose ribbon is built from its workbench's toolbars keeps that ribbon, and the contextual Sketch tab is not customised. There is no drag-a-button-onto-the-ribbon editing.
 * Roles switch application, tabs, navigator and Quick Access; they do not carry customer defaults, modelling tolerances or per-role shortcuts.
 * View styles are the host renderer's: Wireframe with Hidden Edges also draws the triangles of the display mesh, Static Wireframe draws no silhouettes of curved faces, and Studio, Shaded with Deselected Edges, face-analysis/curvature shading and Partially Shaded are not offered (no such shader in the host view).
-* Clip Section is one plane (datum plane or selected face, offset, flip, cap, section curves). Two-plane and box sections are not offered; cap and curves are computed geometry drawn in the view only (nothing is added to the part), refreshed when you Apply, not live as the model changes.
-* Long-tail design features: Groove, Trim / Split Body, Scale Body and Sew are placed (Feature *More* gallery, Surface); Tube, Emboss and Divide Face are not offered — Sweep along Guide is the tube route.
+* Clip Section supports One Plane (datum plane or selected face, offset, flip), Two Parallel Planes (slice thickness), and Box (6-plane Coin3D clip box), with optional cap and section curves drawn in the view only (nothing is added to the part).
+* Long-tail design features: Tube (solid or hollow circular pipe sweep with Boolean), Groove, Trim / Split Body, Scale Body and Sew are placed (Feature *More* gallery, Surface); Emboss and Divide Face are not offered.
 * F4 repeats the last modelling or host command and reopens its dialog with remembered values (NX-Style dialogs remember theirs; a host dialog remembers what the host does). It does not replay a command's picks.
 * Measure infers from the current selection; it does not leave associative measurement objects or on-model labels, and mass properties need an assigned material for mass (unit density otherwise, named in the report).

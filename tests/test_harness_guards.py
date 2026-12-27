@@ -167,10 +167,10 @@ class CatalogueCounts(unittest.TestCase):
         self.assertEqual(contexts.count("global"), 10)      # 65 NXtips bindings + Alt+F8 + 10 access keys
 
     def test_icon_catalogue_count(self):
-        # 91 through tranche 8; tranche 9 extended coverage to Assembly/Drafting/PMI/
-        # shell commands (165), and the drafting Rapid Dimension. The smoke asserts every one materializes (100%).
+        # 91 through tranche 8; tranche 9 extended coverage to 166; NX .prt import/inspect
+        # and Tube add 3 (169). The smoke asserts every one materializes (100%).
         groups = json.loads(source("NXStyle", "nxstyle", "resources", "icon-theme.json"))
-        self.assertEqual(len({c for commands in groups.values() for c in commands}), 166)
+        self.assertEqual(len({c for commands in groups.values() for c in commands}), 169)
 
     def test_smoke_asserts_the_exact_counts(self):
         # source check (FreeCAD-only path)

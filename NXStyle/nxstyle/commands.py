@@ -921,15 +921,24 @@ def _coin_section(cap, curves):
 
 
 def _remove_section_node():
-    global _section_node, section_geometry
+    global _section_node, _clip_nodes, section_geometry
     if _section_node is not None:
         view, node = _section_node
         try:
             view.getSceneGraph().removeChild(node)
         except Exception:
             pass                         # its document was closed
+    for view, node in list(_clip_nodes):
+        try:
+            view.getSceneGraph().removeChild(node)
+        except Exception:
+            pass
+    _clip_nodes = []
     _section_node = None
     section_geometry = (None, None)
+
+
+_clip_nodes = []
 
 
 def apply_clip_section(point, normal, cap=True, curves=True):
@@ -957,6 +966,43 @@ def apply_clip_section(point, normal, cap=True, curves=True):
             node = _coin_section(*section_geometry)
             view.getSceneGraph().addChild(node)
             _section_node = (view, node)
+    return True
+
+
+def apply_clip_planes(planes, cap=True, curves=True):
+    """Clip the active view against multiple Coin3D SoClipPlane nodes (Two Planes or Box)."""
+    global _clip_view, _section_node, _clip_nodes, section_geometry
+    if not planes:
+        return False
+    if len(planes) == 1:
+        return apply_clip_section(planes[0][0], planes[0][1], cap=cap, curves=curves)
+    view = _view3d()
+    if view is None:
+        return False
+    clear_clip_section()
+    from pivy import coin
+    sg = view.getSceneGraph()
+    for point, normal in planes:
+        cp = coin.SoClipPlane()
+        n = (-float(normal[0]), -float(normal[1]), -float(normal[2]))
+        dist = n[0] * float(point[0]) + n[1] * float(point[1]) + n[2] * float(point[2])
+        cp.plane.setValue(coin.SbPlane(coin.SbVec3f(*n), dist))
+        cp.on.setValue(True)
+        sg.insertChild(cp, 0)
+        _clip_nodes.append((view, cp))
+    _clip_view = view
+    if cap or curves:
+        root = coin.SoSeparator()
+        any_geom = False
+        for point, normal in planes:
+            cap_shape, wire_shape = _section_shapes(point, normal)
+            geom = (cap_shape if cap else None, wire_shape if curves else None)
+            if geom != (None, None):
+                root.addChild(_coin_section(*geom))
+                any_geom = True
+        if any_geom:
+            sg.addChild(root)
+            _section_node = (view, root)
     return True
 
 
@@ -996,7 +1042,8 @@ class ClipSection:
         from . import clip_ui
         if _clip_dialog is None:
             _clip_dialog = clip_ui.ClipSectionDialog(
-                on_apply=apply_clip_section, on_clear=clear_clip_section,
+                on_apply=apply_clip_section, on_apply_planes=apply_clip_planes,
+                on_clear=clear_clip_section,
                 face_plane=_selected_face_plane, parent=Gui.getMainWindow())
         _clip_dialog.show()
         _clip_dialog.raise_()
@@ -1514,9 +1561,11 @@ def register(apps):
                                   "(thickness, draft)", "PartDesign_Pad"),
     }
     from . import (alignment_ui, assembly_ui, carbon_ui, claims, clearance, collector_ui, drafting_ui, dressup_ui, gdt_ui,
-                   motion_ui, move_ui, msa_ui, parametric_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui,
-                   sheetmetal_ui, sketch_ui, stackup_ui, thread_ui, titleblock_ui)
+                   motion_ui, move_ui, msa_ui, nx_prt_ui, parametric_ui, pattern_ui, pmi_ui, package_ui, position_ui,
+                   primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, thread_ui, titleblock_ui, tube_ui)
     table.update(collector_ui.COMMANDS)
+    table.update(nx_prt_ui.COMMANDS)
+    table.update(tube_ui.COMMANDS)
     # tranche 2 modelling interiors: the single NX Edge Blend dialog supersedes the
     # collector-then-stock route; Chamfer/Draft/Shell/Pattern/Mirror replace stock dialogs
     table.update(dressup_ui.COMMANDS)

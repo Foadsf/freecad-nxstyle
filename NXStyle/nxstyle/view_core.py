@@ -78,3 +78,42 @@ def plane_basis(normal):
     x = _unit(tuple(seed[i] - sum(seed[j] * n[j] for j in range(3)) * n[i] for i in range(3)))
     y = (n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0])
     return x, y
+
+
+SECTION_TYPES = [
+    ("one_plane", "One Plane"),
+    ("two_planes", "Two Parallel Planes"),
+    ("box", "Box"),
+]
+
+
+def two_plane_section(point, normal, offset=0.0, thickness=20.0, flip=False):
+    """Two opposing parallel clip planes bounding a slice of ``thickness`` mm.
+
+    Returns ``[(p1, n1), (p2, n2)]`` where each normal points outward from the
+    kept slab (matching ``clip_plane``'s convention).
+    """
+    if thickness <= 0:
+        raise ValueError("Slice thickness must be positive.")
+    n = _unit(normal)
+    half = 0.5 * float(thickness)
+    p_pos, n_pos = clip_plane(point, n, offset + half, flip=flip)
+    p_neg, n_neg = clip_plane(point, n, offset - half, flip=not flip)
+    return [(p_pos, n_pos), (p_neg, n_neg)]
+
+
+def box_section_planes(centre=(0.0, 0.0, 0.0), sizes=(100.0, 100.0, 100.0)):
+    """Six outward-facing clip planes bounding an axis-aligned box section."""
+    cx, cy, cz = (float(c) for c in centre)
+    dx, dy, dz = (float(s) for s in sizes)
+    if dx <= 0 or dy <= 0 or dz <= 0:
+        raise ValueError("Box section extents must all be positive.")
+    hx, hy, hz = 0.5 * dx, 0.5 * dy, 0.5 * dz
+    return [
+        ((cx + hx, cy, cz), (1.0, 0.0, 0.0)),
+        ((cx - hx, cy, cz), (-1.0, 0.0, 0.0)),
+        ((cx, cy + hy, cz), (0.0, 1.0, 0.0)),
+        ((cx, cy - hy, cz), (0.0, -1.0, 0.0)),
+        ((cx, cy, cz + hz), (0.0, 0.0, 1.0)),
+        ((cx, cy, cz - hz), (0.0, 0.0, -1.0)),
+    ]

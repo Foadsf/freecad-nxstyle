@@ -133,6 +133,19 @@ class HolePanel:
         section.add_widget(self.placement)
 
         section = dlg.add_section("Dimensions")
+        self.standard_combo = QtWidgets.QComboBox()
+        self.standard_combo.setObjectName("nxHoleStandard")
+        self.standard_combo.setAccessibleName("Clearance / Drill Standard")
+        self.standard_combo.addItem("Custom", "")
+        for std_name in core.CLEARANCE_TABLES:
+            self.standard_combo.addItem(std_name, std_name)
+        self.standard_combo.currentIndexChanged.connect(self._standard_changed)
+        section.add_row("Standard", self.standard_combo)
+        self.standard_size = QtWidgets.QComboBox()
+        self.standard_size.setObjectName("nxHoleStandardSize")
+        self.standard_size.setAccessibleName("Standard Size")
+        self.standard_size.activated.connect(self._standard_size_picked)
+        self._standard_size_row = section.add_row("Screw / Drill Size", self.standard_size)
         self.diameter = LengthField("nxHoleDiameter", minimum=0.0)
         section.add_row("Diameter", self.diameter)
         self.limits = LimitsBlock([(label, key, key == "dimension")
@@ -274,6 +287,8 @@ class HolePanel:
         section.set_row_visible(self.tapered_angle, form == "tapered")
         angled = self.drill_point.currentData() == "angled"
         section.set_row_visible(self.tip_angle, angled)
+        has_std = bool(self.standard_combo.currentData())
+        section.set_row_visible(self.standard_size, has_std)
         threaded = self.threaded.isChecked()
         for combo in self.thread_fields.values():
             combo.setEnabled(threaded)
@@ -281,6 +296,26 @@ class HolePanel:
         centres = centres_of(self.sketch) if self.sketch is not None else []
         self.placement.set_items(centres, "" if centres else
                                  "no circle or arc in the sketch gives Hole an axis")
+
+    def _standard_changed(self, _index=0):
+        std = self.standard_combo.currentData()
+        self.standard_size.blockSignals(True)
+        self.standard_size.clear()
+        if std and std in core.CLEARANCE_TABLES:
+            for sz, dia in core.CLEARANCE_TABLES[std].items():
+                self.standard_size.addItem(f"{sz} ({dia:g} mm)", sz)
+        self.standard_size.blockSignals(False)
+        self._refresh_rows()
+        if std and self.standard_size.count():
+            self._standard_size_picked(0)
+
+    def _standard_size_picked(self, _index=0):
+        std = self.standard_combo.currentData()
+        sz = self.standard_size.currentData()
+        dia = core.clearance_diameter(std, sz) if std and sz else None
+        if dia is not None:
+            self.diameter.set_value_mm(dia)
+            self._changed()
 
     def _changed(self):
         self._refresh_rows()

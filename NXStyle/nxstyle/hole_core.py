@@ -40,11 +40,49 @@ DRILL_POINTS = [
     ("flat", "Flat"),
 ]
 
+# Standard screw-clearance and drill-size lookup tables (ISO 273, ASME B18.2.8, ISO drill).
+# Values are in millimetres and set the hole's Diameter directly, as NX's Clearance / Drill Size does.
+CLEARANCE_TABLES = {
+    "ISO 273 Fine": {
+        "M1.6": 1.7, "M2": 2.2, "M2.5": 2.7, "M3": 3.2, "M4": 4.3, "M5": 5.3,
+        "M6": 6.4, "M8": 8.4, "M10": 10.5, "M12": 13.0, "M14": 15.0, "M16": 17.0,
+        "M20": 21.0, "M24": 25.0, "M30": 31.0, "M36": 37.0,
+    },
+    "ISO 273 Medium": {
+        "M1.6": 1.8, "M2": 2.4, "M2.5": 2.9, "M3": 3.4, "M4": 4.5, "M5": 5.5,
+        "M6": 6.6, "M8": 9.0, "M10": 11.0, "M12": 13.5, "M14": 15.5, "M16": 17.5,
+        "M20": 22.0, "M24": 26.0, "M30": 33.0, "M36": 39.0,
+    },
+    "ISO 273 Coarse": {
+        "M1.6": 2.0, "M2": 2.6, "M2.5": 3.1, "M3": 3.6, "M4": 4.8, "M5": 5.8,
+        "M6": 7.0, "M8": 10.0, "M10": 12.0, "M12": 14.5, "M14": 16.5, "M16": 18.5,
+        "M20": 24.0, "M24": 28.0, "M30": 35.0, "M36": 42.0,
+    },
+    "ASME B18.2.8 Close": {
+        "#4": 3.05, "#6": 3.66, "#8": 4.39, "#10": 5.11, "1/4\"": 6.76,
+        "5/16\"": 8.33, "3/8\"": 10.08, "1/2\"": 13.49, "5/8\"": 16.66, "3/4\"": 19.84,
+    },
+    "ASME B18.2.8 Normal": {
+        "#4": 3.26, "#6": 3.80, "#8": 4.50, "#10": 5.21, "1/4\"": 7.14,
+        "5/16\"": 8.73, "3/8\"": 10.32, "1/2\"": 13.89, "5/8\"": 17.46, "3/4\"": 20.64,
+    },
+    "ISO Metric Drill": {
+        f"{d:g} mm": float(d)
+        for d in (1.0, 1.5, 2.0, 2.5, 3.0, 3.2, 3.3, 3.5, 4.0, 4.2, 4.5, 5.0,
+                  5.5, 6.0, 6.5, 6.8, 7.0, 8.0, 8.5, 9.0, 10.0, 10.2, 12.0, 14.0, 16.0, 20.0)
+    },
+}
+
+
+def clearance_diameter(standard: str, size: str) -> float | None:
+    """Return the hole diameter in mm for a standard clearance or drill entry, else None."""
+    table = CLEARANCE_TABLES.get(standard)
+    return float(table[size]) if table and size in table else None
+
+
 # NX options this dialog deliberately does not offer, with the reason shown to the user.
 NOT_OFFERED = [
     ("Hole Series", "a stepped series across bodies has no PartDesign Hole equivalent"),
-    ("Drill Size / Screw Clearance tables",
-     "NX's standards tables differ from FreeCAD's thread tables; pick the diameter, or Threaded"),
     ("automatic location dimensions",
      "placement is the sketch's circles/arcs; dimension them in the sketch"),
     ("separate thread depth", "PartDesign threads the hole depth; there is no second depth"),
