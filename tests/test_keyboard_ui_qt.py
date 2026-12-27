@@ -259,6 +259,22 @@ class KeyboardUiQt(unittest.TestCase):
         self.assertNotIn(spin, self.tabs_until(button))
         self.tabs_until(spin)
 
+    def test_focus_navigator_lands_on_the_tree_not_a_panel_under_it(self):
+        dock = QtWidgets.QDockWidget("Part Navigator", self.mw)
+        dock.setObjectName("NXPartNavigator")
+        body = QtWidgets.QWidget(dock)
+        layout = QtWidgets.QVBoxLayout(body)
+        for name in ("nxNavDetails", "nxNavTree"):
+            tree = QtWidgets.QTreeWidget(body)
+            tree.setObjectName(name)
+            layout.addWidget(tree)
+        dock.setWidget(body)
+        self.mw.addDockWidget(QtCore.Qt.LeftDockWidgetArea, dock)
+        self.mw.show()
+        self.access.focus_dock("NXPartNavigator")
+        self.app.processEvents()
+        self.assertEqual("nxNavTree", self.app.focusWidget().objectName())
+
     def test_alt_codes_on_the_keypad_do_not_fire_alt_digit_keys(self):
         hits = []
         action = QtGui.QAction("Focus navigator", self.mw)

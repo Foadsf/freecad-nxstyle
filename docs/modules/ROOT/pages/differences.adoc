@@ -19,7 +19,7 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Project Curve makes defining geometry; turn it into reference geometry before extruding a region across it.
 * A sketch fillet does not dimension its radius, and removes the constraints that held its corner.
 * Offset Curve takes side and distance from an MB1 click; type the exact distance afterwards.
-* FreeCAD names a dimension in its properties and takes a formula after `=`; NX numbers dimensions p0, p1 ….
+* FreeCAD names a dimension in its properties and takes a formula after `=`; NX numbers dimensions p0, p1 …. The Expressions dialog (kbd:[Ctrl+E]) lists the driven dimensions with p-names in timeline order, but the numbers are not a persistent identity.
 * xref:sketching.adoc#studio-spline[Studio Spline] Through Points is always cubic (NX takes a degree), and its points after the first are typed as length and angle from the point before, not as XC and YC. The first point takes X and Y, but kbd:[Enter] in either field places it. A typed point within FreeCAD's pick radius of a curve (5 pixels at the current zoom) gets an automatic constraint to it, which moves the point.
 
 == Features
@@ -44,8 +44,8 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Mirror Feature: select the feature first, then the command.
 * *Pattern Feature* has a Layout list as in NX (Linear, Circular); *Circular Pattern* opens it with Circular chosen, and *Multi-Transform* is a button of its own. NX's negative pitch is the pitch with *Reverse Direction*.
 * Design changes reopen the feature's dialog (*Edit Parameters*) rather than editing a dimension shown on the model.
-* Parent/child links are properties (Attachment, Base Feature), not a Dependencies panel; with xref:nxt.adoc[FreeCAD-Nxt] on, the Part Navigator has one. Unsuppressing a child does not bring its parent back.
-* Expressions live in a spreadsheet (kbd:[Ctrl+E]); a dimension uses `=Expressions.name`. Names that are unit symbols (`N`, the newton) are refused.
+* The Part Navigator is NX-Style's own: timeline with Name/Type/Status, rollback bar, Dependencies and Details panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*. FreeCAD's tree stays as the *FreeCAD Tree* tab. There is no Assembly or Constraint Navigator, reference set, arrangement or lightweight representation. Unsuppressing a child does not bring its parent back.
+* Expressions have NX's dialog (kbd:[Ctrl+E]: name, formula, value, unit/type; interpart links to saved parts; suppression by expression), over a spreadsheet named `Expressions`; a dimension uses `=Expressions.name`. Names that are unit symbols (`N`, the newton) are refused. P-names label the driven dimensions in timeline order; there is no persistent p-number for every parameter, and no measured, list, part-family or KF expressions.
 * Assign Material applies at once and closes with *Close*; FreeCAD 1.1 gives the body the material's colour.
 
 == Assemblies

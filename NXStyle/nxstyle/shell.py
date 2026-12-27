@@ -29,7 +29,7 @@ OUR_TOOLBARS = {"NXRibbonBar", "NXTopBorderBar", "NXResourceBar"}
 GLOBAL_TOOLBARS = {"File", "Edit", "Clipboard", "Workbench", "Macro", "View", "Individual views",
                    "Structure", "Help", "Navigation", "Selection"}
 THEME_MARK = "/* NXStyle theme */"
-LEFT_PANELS = ["Model", "Tasks", "NXHistory", "Selection view", "NxtModelPanel"]   # the last: --nxt
+LEFT_PANELS = ["NXPartNavigator", "Model", "Tasks", "NXHistory", "Selection view", "NxtModelPanel"]  # last: --nxt
 BOTTOM_PANELS = ["Report view", "Python console"]
 
 
@@ -57,7 +57,7 @@ class OverlayGuard(QtCore.QObject):
     that NXStyle keeps docked on the left."""
 
     TITLES = {"Model", "Tasks", "NXHistory", "Selection view", "Part Navigator", "Dialog", "History",
-              "Selection View"}
+              "Selection View", "FreeCAD Tree"}
 
     def stale(self, tw):
         return all(tw.tabText(i) in self.TITLES for i in range(tw.count()))
@@ -70,8 +70,8 @@ class OverlayGuard(QtCore.QObject):
 
 # Workbenches FreeCAD activates by itself when an object is edited
 FOLLOWER_WORKBENCHES = {"SketcherWorkbench", "SpreadsheetWorkbench"}
-DOCK_TITLES = {"Model": "Part Navigator", "Report view": "Information", "Python console": "Journal (Python)",
-               "Tasks": "Dialog"}
+DOCK_TITLES = {"Report view": "Information", "Python console": "Journal (Python)",
+               "Tasks": "Dialog"}   # Model's title depends on the navigator (see _arrange_docks)
 QUICK_ACCESS = ["Std_New", "Std_Open", "Std_Save", "Std_Undo", "Std_Redo", "Std_Cut", "Std_Copy",
                 "Std_Paste", "NXStyle_RepeatCommand"]
 BORDER_TOOLS = [("Std_SelBack", "Previous Selection"), ("Std_SelForward", "Next Selection"),
@@ -145,6 +145,8 @@ class Shell(QtCore.QObject):
         self.touch_mode = False
         self.setup_errors = []
         self._nav_state = None
+        self.part_navigator = None
+        self.part_navigator_dock = None
         self._ticks = 0
         self._overlay_guard = OverlayGuard(self)
         self._last_sketch = None
@@ -577,13 +579,17 @@ class Shell(QtCore.QObject):
         tb.setOrientation(Qt.Vertical)
         tb.setIconSize(QtCore.QSize(22, 22))
         self._build_history_dock()
+        self._build_part_navigator()
         entries = [
-            ("Part Navigator", "Model", "navigator"),
+            ("Part Navigator", "NXPartNavigator" if self.part_navigator_dock is not None else "Model",
+             "navigator"),
             ("History", "NXHistory", "history"),
             ("Information", "Report view", "information"),
             ("Journal (Python)", "Python console", "journal"),
             ("Selection", "Selection view", "selection"),
         ]
+        if self.part_navigator_dock is not None:
+            entries.insert(1, ("FreeCAD Tree", "Model", "navigator"))
         self.resource_actions = {}
         for title, dock_name, icon_name in entries:
             dock = self.mw.findChild(QtWidgets.QDockWidget, dock_name)
@@ -598,6 +604,20 @@ class Shell(QtCore.QObject):
             self.resource_actions[title] = act
         self.mw.addToolBar(Qt.LeftToolBarArea, tb)
         self.resource_bar = tb
+
+    def _build_part_navigator(self):
+        """NXStyle's own Part Navigator dock (tranche 3). With --nxt, Nxt's panel keeps
+        the Part Navigator role (nxt_navigator.adopt) and this dock is not built;
+        "part_navigator": false keeps FreeCAD's tree renamed, as before."""
+        if nxt.expected() or not self.cfg.get("part_navigator", True):
+            return
+        from . import navigator_ui
+        dock = QtWidgets.QDockWidget("Part Navigator", self.mw)
+        dock.setObjectName("NXPartNavigator")
+        self.part_navigator = navigator_ui.PartNavigator(dock)
+        dock.setWidget(self.part_navigator)
+        self.mw.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        self.part_navigator_dock = dock
 
     def _build_history_dock(self):
         dock = QtWidgets.QDockWidget("History", self.mw)
@@ -640,6 +660,11 @@ class Shell(QtCore.QObject):
     def _arrange_docks(self):
         for dock in self.mw.findChildren(QtWidgets.QDockWidget):
             title = DOCK_TITLES.get(dock.objectName())
+            if dock.objectName() == "Model":
+                # NXStyle's own navigator (or Nxt's) is the Part Navigator; FreeCAD's
+                # tree stays available behind it as the FreeCAD Tree
+                title = "FreeCAD Tree" if (self.part_navigator_dock is not None
+                                           or nxt.expected()) else "Part Navigator"
             if title:
                 dock.setWindowTitle(title)
         p = App.ParamGet(LAYOUT_PARAM)
@@ -649,7 +674,7 @@ class Shell(QtCore.QObject):
                 d = self.mw.findChild(QtWidgets.QDockWidget, name)
                 if d is not None:
                     d.hide()
-            model = self.mw.findChild(QtWidgets.QDockWidget, "Model")
+            model = self.part_navigator_dock or self.mw.findChild(QtWidgets.QDockWidget, "Model")
             if model is not None:
                 model.show()
                 model.raise_()
@@ -667,13 +692,13 @@ class Shell(QtCore.QObject):
         NX's navigators); a slim header for the bottom panels; document tabs
         above the graphics window."""
         find = lambda n: self.mw.findChild(QtWidgets.QDockWidget, n)  # noqa: E731
-        model = find("Model")
+        model = find("NXPartNavigator") or find("Model")
         self.mw.setTabPosition(Qt.LeftDockWidgetArea, QtWidgets.QTabWidget.North)
         self.mw.setTabPosition(Qt.BottomDockWidgetArea, QtWidgets.QTabWidget.North)
         if model is not None:
-            for name in LEFT_PANELS[1:]:
+            for name in LEFT_PANELS:
                 d = find(name)
-                if d is not None and not d.isFloating():
+                if d is not None and d is not model and not d.isFloating():
                     self.mw.tabifyDockWidget(model, d)
         self._blank_titles()
         for name in BOTTOM_PANELS:
@@ -968,6 +993,11 @@ class Shell(QtCore.QObject):
                 self.navigator_status.refresh()
             except Exception as e:
                 App.Console.PrintWarning(f"NXStyle Part Navigator status: {e}\n")
+        if getattr(self, "part_navigator", None) is not None:
+            try:
+                self.part_navigator.refresh()
+            except Exception as e:
+                App.Console.PrintWarning(f"NXStyle Part Navigator: {e}\n")
         # NX keeps the Part Navigator in front; FreeCAD leaves its (often empty)
         # Tasks panel in front after start-up, new documents and closed dialogs.
         self._ticks += 1
@@ -1026,7 +1056,8 @@ class Shell(QtCore.QObject):
         return hidden
 
     def show_part_navigator(self):
-        model = nxt.navigator_dock() or self.mw.findChild(QtWidgets.QDockWidget, "Model")
+        model = nxt.navigator_dock() or self.part_navigator_dock \
+            or self.mw.findChild(QtWidgets.QDockWidget, "Model")
         if model is not None and model.isVisible():
             model.raise_()
 

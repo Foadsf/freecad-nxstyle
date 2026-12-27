@@ -257,6 +257,11 @@ def apply_pattern(feature, params, originals=None, direction_link=None, directio
         pairs.append(("Originals", list(originals)))
     if direction_link is not None:
         pairs.append(("Direction" if p["layout"] == "linear" else "Axis", direction_link))
+    # NX angular direction follows the right-hand rule (positive pitch angle
+    # copies counter-clockwise about the axis); host PolarPattern with
+    # Reversed=False does the same about the Body Z axis (measured on
+    # FreeCAD 1.1.4: boss at +X, pitch 90 -> copy at +Y), so both layouts
+    # map Reverse Direction directly.
     pairs.append(("Reversed", bool(p["reversed"])))
     pairs.append(("Occurrences", count))
     if p["layout"] == "linear":

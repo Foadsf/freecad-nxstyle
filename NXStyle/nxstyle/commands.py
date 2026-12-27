@@ -206,44 +206,23 @@ class ShowHide:
 
 
 class Expressions:
+    """NX's Expressions dialog (Ctrl+E, Tools > Expressions): name/formula/value/unit
+    over the Spreadsheet named Expressions, so =Expressions.name keeps working."""
+
     def GetResources(self):
         return {"MenuText": "Expressions",
-                "ToolTip": "Open this part's expression sheet; create it if needed (NX: Ctrl+E)",
+                "ToolTip": "This part's expressions: create, edit, rename and link them "
+                           "(NX: Ctrl+E)",
                 "Pixmap": _pixmap("Spreadsheet_CreateSheet")}
 
     def IsActive(self):
-        return _has_doc()
+        return _has_doc() and not Gui.Control.activeDialog()
 
     def Activated(self):
+        from . import expressions_host, expressions_ui
         doc = App.ActiveDocument
-        sheet = doc.getObject("Expressions")
-        if sheet is not None and sheet.TypeId != "Spreadsheet::Sheet":
-            # the name belongs to something else (a Part, say): it is not the sheet
-            App.Console.PrintWarning(
-                f"NXStyle: '{sheet.Label}' already uses the name Expressions and is not a "
-                "spreadsheet; the expression sheet is ExpressionSheet\n")
-            sheet = doc.getObject("ExpressionSheet")
-            if sheet is not None and sheet.TypeId != "Spreadsheet::Sheet":
-                sheet = None
-        if sheet is None:
-            import Spreadsheet  # noqa: F401  (registers the type)
-            name = "Expressions" if doc.getObject("Expressions") is None else "ExpressionSheet"
-            doc.openTransaction("Create expression sheet")
-            try:
-                sheet = doc.addObject("Spreadsheet::Sheet", name)
-                sheet.set("A1", "Name")
-                sheet.set("B1", "Value")
-            except Exception:
-                doc.abortTransaction()
-                raise
-            doc.commitTransaction()
-            doc.recompute()
-        try:
-            import SpreadsheetGui  # noqa: F401
-        except ImportError:
-            pass
-        if getattr(sheet, "ViewObject", None) is not None:
-            sheet.ViewObject.doubleClicked()
+        sheet = expressions_host.ensure_sheet(doc)
+        expressions_ui.start(doc, sheet)
 
 
 class RepeatCommand:

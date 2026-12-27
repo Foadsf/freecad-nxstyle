@@ -107,7 +107,7 @@ image::ui-studio-results.png[Command Finder with two-line results and shortcuts,
 * The *Selection Scope* (Entire Assembly, Within Work Part and Components, Within Work Part Only) limits picks to the work part. See xref:selection.adoc[].
 * *Previous Selection*, *Next Selection*, *Rectangle* selection, *Select All*, *Find in Navigator* and *Deselect All*.
 
-== Resource Bar and navigators
+== Resource Bar and navigators [[resource-bar-and-navigators]]
 
 The vertical bar on the left opens the panels; the open ones share one tab strip.
 
@@ -115,7 +115,8 @@ The vertical bar on the left opens the panels; the open ones share one tab strip
 |===
 | Button | Panel
 
-| Part Navigator | The model tree: features in order, with their names. kbd:[F2] renames; MB3 has the object menu. Above the tree: the work part, the active body, suppressed and failed features, and what is selected (xref:selection.adoc#_part_navigator_status[]). With xref:nxt.adoc[FreeCAD-Nxt] on, the Part Navigator is Nxt's tree, with a rollback bar and NX's Dependencies and Details panels.
+| Part Navigator | NX-Style's own navigator: the Body history in timeline order with Name, Type and Status columns (current feature marked, suppressed struck through, failed red), a rollback bar, and *Dependencies* and *Details* panels under the tree. Drag a feature to reorder it, drag the rollback bar or MB3 › *Make Current* to roll back, double-click or MB3 › *Edit Parameters* to reopen a feature's NX dialog, kbd:[F2] renames, MB3 also has *Suppress*/*Unsuppress* and *Delete* (with a dependents warning). Selection syncs with the graphics window both ways. FreeCAD's own tree stays beside it as the *FreeCAD Tree* tab, with the work-part/suppressed/failed status strip (xref:selection.adoc#_part_navigator_status[]). With xref:nxt.adoc[FreeCAD-Nxt] on, the Part Navigator is Nxt's tree instead.
+| FreeCAD Tree | FreeCAD's Model tree, unchanged, for everything the Part Navigator does not show.
 | History | Recently opened parts; double-click one to open it.
 | Information | FreeCAD's report view: messages, warnings, the output of Object Information (kbd:[Ctrl+I]) and Measure Bodies.
 | Journal (Python) | FreeCAD's Python console.
