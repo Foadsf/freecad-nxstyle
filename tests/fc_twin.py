@@ -272,9 +272,10 @@ def test_encoders_of_two_motors():
           "each encoder on a cylindrical joint counts its own motor, per turn and per 4 mm", (turn, slide))
 
 
-if jmodelica.discover() is None:
-    print("SKIP: JModelica is not installed")
-else:
+def main():
+    if jmodelica.discover() is None:
+        print("SKIP: JModelica is not installed")
+        return
     wanted = [n for n in os.environ.get("NXSTYLE_ONLY", "").split(",") if n]
     for test in (test_axis, test_crank, test_arm, test_refusals, test_encoders_of_two_motors):
         if wanted and test.__name__ not in wanted:
@@ -284,5 +285,11 @@ else:
         except Exception:
             check(False, test.__name__, traceback.format_exc())
     print(f"{len(failures)} failed" if failures else "all passed", flush=True)
+
+
+try:
+    main()
+except Exception:
+    check(False, "unhandled", traceback.format_exc())
 sys.stdout.flush()
 os._exit(1 if failures else 0)
