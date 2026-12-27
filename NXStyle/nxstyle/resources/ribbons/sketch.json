@@ -13,7 +13,7 @@
         {"cmd": ["Sketcher_CompCreateRectangles", "Sketcher_CreateRectangle"], "label": "Rectangle"},
         {"cmd": ["Sketcher_CompCreateCircle", "Sketcher_CreateCircle"], "label": "Circle"},
         {"cmd": ["Sketcher_CompCreateArc", "Sketcher_CreateArc"], "label": "Arc"},
-        {"cmd": ["Sketcher_CompLine", "Sketcher_CreateLine"], "label": "Line"},
+        {"cmd": ["Sketcher_CompLine", "Sketcher_CreateLine"], "label": "Line", "default": "Sketcher_CreateLine"},
         {"cmd": "Sketcher_CreatePoint", "label": "Point"},
         {"cmd": ["Sketcher_CompCreateBSpline", "Sketcher_CreateBSplineByInterpolation"], "label": "Studio Spline",
          "default": "Sketcher_CreateBSplineByInterpolation"},
@@ -27,17 +27,18 @@
         {"cmd": "Sketcher_Extend", "label": "Quick Extend"},
         {"cmd": "Sketcher_Split", "label": "Split"},
         {"cmd": "Sketcher_Offset", "label": "Offset Curve"},
-        {"cmd": "Sketcher_RectangularArray", "label": "Pattern Curve"},
+        {"cmd": "NXStyle_PatternCurve", "label": "Pattern Curve"},
         {"cmd": "Sketcher_Symmetry", "label": "Mirror Curve"},
-        {"cmd": ["Sketcher_CompExternal", "Sketcher_External"], "label": "Project Curve"},
+        {"cmd": "NXStyle_ProjectCurve", "label": "Project Curve"},
         {"cmd": "Sketcher_Translate", "label": "Move Curve"},
         {"cmd": "Sketcher_Rotate", "label": "Rotate Curve"},
         {"cmd": "Sketcher_Scale", "label": "Scale Curve"},
         {"cmd": ["Sketcher_ToggleConstruction", "Sketcher_CompToggleConstruction"], "label": "Convert To/From Reference"}
       ]},
       {"name": "Constraints", "items": [
-        {"cmd": ["Sketcher_Dimension", "Sketcher_CompDimensionTools"], "label": "Rapid Dimension", "size": "large"},
+        {"cmd": "NXStyle_RapidDimension", "label": "Rapid Dimension", "size": "large"},
         {"cmd": "NXStyle_GeometricConstraints", "label": "Geometric Constraints", "size": "large"},
+        {"cmd": "NXStyle_RelationsBrowser", "label": "Relations Browser", "size": "large"},
         {"cmd": ["Sketcher_ConstrainCoincidentUnified", "Sketcher_ConstrainCoincident"], "label": "Coincident"},
         {"cmd": "Sketcher_ConstrainPointOnObject", "label": "Point on Curve"},
         {"cmd": "NXStyle_SketchCollinear", "label": "Collinear"},
@@ -65,7 +66,8 @@
         {"cmd": "Sketcher_SelectElementsWithDoFs", "label": "Under-Constrained Curves"},
         {"cmd": "Sketcher_Grid", "label": "Grid"},
         {"cmd": "Sketcher_Snap", "label": "Snap"},
-        {"cmd": "Sketcher_RenderingOrder", "label": "Rendering Order"}
+        {"cmd": "Sketcher_RenderingOrder", "label": "Rendering Order"},
+        {"cmd": "NXStyle_InferenceSettings", "label": "Inference Settings"}
       ]}
     ]}
   ]

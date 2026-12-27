@@ -502,7 +502,11 @@ class ProfileInput(QtCore.QObject):
             return rec
         pts = vertices(sk)
         pts.update(overrides)
-        joins = [j for j in core.missing_joins(pts, {g}, links(sk), JOIN_TOL) if j[0] in overrides]
+        from . import config
+        from . import sketch_parity_core as parity
+        inference = parity.normalize_inference(config.get().get("sketch_inference"))
+        joins = [j for j in core.missing_joins(pts, {g}, links(sk), JOIN_TOL)
+                 if j[0] in overrides] if inference["coincident"] else []
 
         def keep(args):
             k = sk.addConstraint(Sketcher.Constraint(*args))

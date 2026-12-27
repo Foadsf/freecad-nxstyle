@@ -33,7 +33,7 @@ Press kbd:[D] (Rapid Dimension), click an edge, type a value and press kbd:[Ente
 Do the same for the other side.
 
 NOTE: FreeCAD's dimension tool asks for one value at a time.
-NX's dynamic dimensions while you draw, and its "scale the whole sketch?" prompt, do not exist here.
+While you draw, the live fields beside the pointer are labelled as NX's dynamic dimensions; NX's "scale the whole sketch?" prompt is a checkbox in the Rapid Dimension dialog (xref:sketching.adoc[Sketching]).
 
 == 5. Finish the sketch: straight into Extrude
 

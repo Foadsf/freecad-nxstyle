@@ -61,6 +61,14 @@ DEFAULTS = {
     # sketch curves and points take typed coordinates, as NX's XC/YC input boxes: "position" = FreeCAD's on-view
     # parameters 'Position and dimensions'; "dimensions" (FreeCAD's default), "none", or "freecad" (leave alone)
     "sketch_input": "position",
+    # NX inference settings: which relations NXStyle may infer while drawing
+    # (Sketch tab > Inference Settings writes these). Host-tool inference
+    # NXStyle does not control is named in that dialog.
+    "sketch_inference": {
+        "coincident": True, "point_on_curve": True, "tangent": True,
+        "horizontal_vertical": True, "parallel": True, "perpendicular": True,
+        "equal": True, "symmetric": True,
+    },
     "nx_shortcuts": True,              # bind the NX keys (see Keyboard shortcuts); false keeps FreeCAD's
     # preferences the launcher copies from your normal FreeCAD at every start, which it only reads: "navigation"
     # (style, orbit style, zoom; the NX-Style settings navigation, zoom_at_cursor and invert_wheel_zoom you set

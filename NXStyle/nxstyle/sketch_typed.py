@@ -39,6 +39,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import sketch_core as core
+from . import sketch_parity_core as parity
 from .qt import QtCore, QtWidgets
 
 GEOMETRY = "Add sketch "                  # the tools' geometry transactions: 'Add sketch arc', 'Add sketch line'
@@ -206,8 +207,14 @@ class TypedGuard(QtCore.QObject):
         self.last = {"tool": p["name"], "typed": p["typed"], "exact": exact, "missing": [], "joined": [],
                      "refused": [], "dropped": []}
         was_sound = not redundant(sk)
+        from . import config
+        inference = parity.normalize_inference(config.get().get("sketch_inference"))
+        self.last["inference"] = inference
         missing = core.missing_joins(vertices(sk), new, links(sk), JOIN_TOL) if new else []
-        if was_sound and not missing and not exact:
+        if not inference["coincident"]:
+            missing = []
+        if was_sound and not missing and not exact and all(
+                parity.inference_allows(c.Type, inference) for c in auto):
             return
         for i in reversed(range(t0, n)):
             sk.delConstraint(i)
@@ -218,6 +225,8 @@ class TypedGuard(QtCore.QObject):
             return
         # after the tool's constraints are gone, a point FreeCAD joined is free again: look again
         missing = core.missing_joins(vertices(sk), new, links(sk), JOIN_TOL) if new else []
+        if not inference["coincident"]:
+            missing = []
         joins, refused, dropped = self.last["joined"], self.last["refused"], self.last["dropped"]
         self.last["missing"] = missing
 
@@ -237,6 +246,10 @@ class TypedGuard(QtCore.QObject):
             (joins if keep(Sketcher.Constraint("Coincident", g1, p1, g2, p2)) else refused).append(
                 ((g1, p1), (g2, p2)))
         for c, v in [(c, None) for c in auto] + list(zip(typed, values)):
+            if v is None and not parity.inference_allows(c.Type, inference):
+                dropped.append((c.Type, c.First, int(c.FirstPos), c.Value))
+                self.last.setdefault("inference_dropped", []).append(c.Type)
+                continue
             if not keep(c, v):            # the joins hold what it held
                 dropped.append((c.Type, c.First, int(c.FirstPos), c.Value))
         sk.solve()

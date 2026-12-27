@@ -27,5 +27,5 @@ include::partial$outcome-legend.adoc[]
 == What differs from NX
 
 * Units are a preference, not a choice in the New dialog; NX-Style parts are in millimetres.
-* No dynamic dimensions while you draw and no "scale the whole sketch?" prompt.
+* NX's dynamic dimensions are FreeCAD's live fields beside the pointer, labelled as NX labels them; NX's "scale the whole sketch?" prompt is a checkbox in the Rapid Dimension dialog.
 * Subtracting is its own button, *Extrude (Subtract)*; Extrude has no Boolean option.
