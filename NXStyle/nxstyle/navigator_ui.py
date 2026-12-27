@@ -569,6 +569,34 @@ class PartNavigator(QtWidgets.QWidget):
         self.refresh(force=True)
         return ok
 
+    def edit_with_rollback_selected(self):
+        body, obj = self._body_of_selected(), self._selected_obj()
+        if body is None or obj is None or core.kind_of(obj) != "feature":
+            return False
+        ok, problems = core.begin_edit_with_rollback(self.doc, body, obj)
+        if not ok:
+            self.status.setText("; ".join(problems))
+            return False
+        self.refresh(force=True)
+        self.status.setText(f"Rolled back to {obj.Label}; use Restore Rollback Tip when done")
+        self.adapter.edit_parameters(self.doc, obj.Name)
+        return True
+
+    def restore_rollback_selected(self):
+        body = self._body_of_selected()
+        if body is None and self.doc is not None:
+            bs = core.bodies(self.doc)
+            body = bs[0] if bs else None
+        if body is None:
+            return False
+        ok, problems = core.finish_edit_with_rollback(self.doc, body)
+        if not ok:
+            self.status.setText("; ".join(problems))
+        else:
+            self.status.setText(f"Restored {body.Label} to final Tip")
+        self.refresh(force=True)
+        return ok
+
     def toggle_suppress_selected(self):
         obj = self._selected_obj()
         if obj is None:
@@ -621,12 +649,17 @@ class PartNavigator(QtWidgets.QWidget):
                         "" if editable else "only features, sketches and datums edit here",
                         lambda: self.adapter.edit_parameters(self.doc, obj.Name)))
         if kind == "feature":
+            tip = getattr(body, "Tip", None) if body is not None else None
+            actions.append(("Edit with Rollback", tip is not obj,
+                            "already at the current feature" if tip is obj else "",
+                            self.edit_with_rollback_selected))
+            if core.rollback_pending(self.doc, body):
+                actions.append(("Restore Rollback Tip", True, "", self.restore_rollback_selected))
             binding = core.suppression_binding(obj)
             label = "Unsuppress" if core.is_suppressed(obj) else "Suppress"
             actions.append((label, binding is None,
                             f"driven by expression {binding}" if binding else "",
                             self.toggle_suppress_selected))
-            tip = getattr(body, "Tip", None) if body is not None else None
             actions.append(("Make Current", tip is not obj,
                             "already the current feature" if tip is obj else "",
                             self.make_current_selected))

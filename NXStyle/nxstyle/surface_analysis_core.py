@@ -8,6 +8,8 @@ import math
 MODES = (
     ("draft", "Draft Angle Analysis"),
     ("curvature", "Curvature & Minimum Radius Analysis"),
+    ("zebra", "Reflection Analysis (Zebra Stripes)"),
+    ("comb", "Edge Curvature Comb"),
 )
 
 
@@ -56,3 +58,92 @@ def classify_curvature(max_abs_k: float, min_radius_mm: float = 1.0) -> tuple[st
 def gaussian_and_mean(k1: float, k2: float) -> tuple[float, float]:
     """Return ``(Gaussian K = k1*k2, Mean H = 0.5*(k1+k2))``."""
     return float(k1) * float(k2), 0.5 * (float(k1) + float(k2))
+
+
+def zebra_stripe_intensity(
+    normal: tuple[float, float, float],
+    view_dir: tuple[float, float, float] = (0.0, 0.0, 1.0),
+    stripes: int = 16,
+    angle_deg: float = 0.0,
+) -> float:
+    """Compute reflection zebra stripe binary intensity (0.0 black or 1.0 white) for a surface normal.
+
+    Reflects ``view_dir`` across ``normal``: ``R = 2*(N.V)*N - V``, rotates in the reflection plane
+    by ``angle_deg``, and evaluates ``sin(stripes * pi * r_proj) >= 0``. G0 seams produce broken stripes,
+    G1 seams produce sharp kinks, and G2 seams produce smooth tangent stripe transitions.
+    """
+    n = normalize(normal)
+    v = normalize(view_dir)
+    ndv = n[0] * v[0] + n[1] * v[1] + n[2] * v[2]
+    rx = 2.0 * ndv * n[0] - v[0]
+    ry = 2.0 * ndv * n[1] - v[1]
+    rz = 2.0 * ndv * n[2] - v[2]
+    rad = math.radians(float(angle_deg))
+    proj = rx * math.cos(rad) + ry * math.sin(rad)
+    # Use spherical latitude angle for uniform stripe width across curvature ranges
+    theta = math.atan2(proj, math.hypot(ry * math.cos(rad) - rx * math.sin(rad), rz))
+    phase = math.sin(max(2, int(stripes)) * theta)
+    return 1.0 if phase >= 0.0 else 0.0
+
+
+def generate_zebra_rgba(width: int = 256, height: int = 256, stripes: int = 16, angle_deg: float = 0.0) -> bytes:
+    """Generate a procedural RGBA sphere-map texture (bytes) for Coin3D Zebra Reflection shading."""
+    w = max(16, int(width))
+    h = max(16, int(height))
+    n_stripes = max(2, int(stripes))
+    ca = math.cos(math.radians(float(angle_deg)))
+    sa = math.sin(math.radians(float(angle_deg)))
+    buf = bytearray(w * h * 4)
+    idx = 0
+    for y in range(h):
+        ny = (2.0 * (y + 0.5) / h) - 1.0
+        for x in range(w):
+            nx = (2.0 * (x + 0.5) / w) - 1.0
+            u = nx * ca + ny * sa
+            bright = 245 if math.sin(n_stripes * math.pi * u) >= 0.0 else 28
+            buf[idx] = bright
+            buf[idx + 1] = bright
+            buf[idx + 2] = bright
+            buf[idx + 3] = 255
+            idx += 4
+    return bytes(buf)
+
+
+def curvature_comb_points(
+    samples: list[tuple[tuple[float, float, float], tuple[float, float, float], float]],
+    scale: float = 10.0,
+    max_needle: float = 50.0,
+) -> dict:
+    """Build 3D curvature comb needle segments and envelope from ``[(pt, normal, kappa), ...]``.
+
+    Returns ``{"needles": [(p0, p1), ...], "envelope": [p1, ...], "max_curvature": ...,
+    "min_radius_mm": ..., "inflections": int}``.
+    """
+    needles = []
+    envelope = []
+    max_k = 0.0
+    inflections = 0
+    prev_n = None
+    for pt, nvec, kappa in samples:
+        k = abs(float(kappa))
+        max_k = max(max_k, k)
+        length = min(float(max_needle), k * float(scale))
+        mag = math.sqrt(nvec[0] ** 2 + nvec[1] ** 2 + nvec[2] ** 2)
+        if mag > 1e-12:
+            un = (nvec[0] / mag, nvec[1] / mag, nvec[2] / mag)
+            if prev_n is not None and (prev_n[0] * un[0] + prev_n[1] * un[1] + prev_n[2] * un[2]) < -0.5:
+                inflections += 1
+            prev_n = un
+        else:
+            un = (0.0, 0.0, 0.0)
+        tip = (pt[0] + un[0] * length, pt[1] + un[1] * length, pt[2] + un[2] * length)
+        needles.append((pt, tip))
+        envelope.append(tip)
+    min_r = (1.0 / max_k) if max_k > 1e-12 else float("inf")
+    return {
+        "needles": needles,
+        "envelope": envelope,
+        "max_curvature": max_k,
+        "min_radius_mm": min_r,
+        "inflections": inflections,
+    }

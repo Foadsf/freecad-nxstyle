@@ -408,3 +408,49 @@ def apply_reorder(doc, body, new_order):
     doc.commitTransaction()
     doc.recompute()
     return True, []
+
+
+# ------------------------------------------------------------ Edit with Rollback
+_ROLLBACK_STACK: dict[str, tuple[str, str]] = {}
+
+
+def begin_edit_with_rollback(doc, body, feature):
+    """Roll ``body.Tip`` back to ``feature``, remembering the prior Tip so downstream features replay later."""
+    if doc is None or body is None or feature is None:
+        return False, ["need a Body and feature to roll back"]
+    if kind_of(feature) != "feature":
+        return False, [f"{feature.Label} is not a Body feature"]
+    key = f"{doc.Name}:{body.Name}"
+    cur_tip = getattr(body, "Tip", None)
+    if key not in _ROLLBACK_STACK and cur_tip is not None:
+        _ROLLBACK_STACK[key] = (cur_tip.Name, feature.Name)
+    ok, problems = make_current(doc, body, feature)
+    if not ok:
+        _ROLLBACK_STACK.pop(key, None)
+    return ok, problems
+
+
+def rollback_pending(doc, body) -> str | None:
+    """Return the saved Tip feature name if ``body`` has an active Edit-with-Rollback session."""
+    if doc is None or body is None:
+        return None
+    entry = _ROLLBACK_STACK.get(f"{doc.Name}:{body.Name}")
+    return entry[0] if entry else None
+
+
+def finish_edit_with_rollback(doc, body):
+    """Restore ``body.Tip`` to the feature saved by ``begin_edit_with_rollback`` and replay history."""
+    if doc is None or body is None:
+        return False, ["no Body active"]
+    key = f"{doc.Name}:{body.Name}"
+    entry = _ROLLBACK_STACK.pop(key, None)
+    if entry is None:
+        return False, ["no rollback session active on this Body"]
+    saved_name = entry[0]
+    target = doc.getObject(saved_name)
+    if target is None:
+        feats = solid_features(body)
+        target = feats[-1] if feats else None
+    if target is None:
+        return False, [f"saved Tip {saved_name} no longer exists"]
+    return make_current(doc, body, target)

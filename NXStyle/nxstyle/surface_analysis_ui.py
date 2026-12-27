@@ -11,6 +11,8 @@ from . import surface_analysis_core as core
 from .qt import QtWidgets
 
 _SAVED_COLORS: dict[str, list] = {}
+_ZEBRA_NODES: dict[str, tuple[object, list]] = {}
+_COMB_NODES: dict[str, tuple[object, object]] = {}
 
 
 def _outward_normal(shape, face, u: float, v: float):
@@ -123,6 +125,8 @@ def apply_face_colors(obj, colors: list[tuple[float, float, float]]) -> bool:
 
 
 def restore_face_colors(obj) -> bool:
+    clear_zebra_stripes(obj)
+    clear_curvature_comb(obj)
     vo = getattr(obj, "ViewObject", None)
     if vo is None or not hasattr(vo, "DiffuseColor"):
         return False
@@ -134,7 +138,158 @@ def restore_face_colors(obj) -> bool:
     return False
 
 
+def analyze_edge_curvature_comb(edges, samples: int = 24, scale: float = 10.0) -> dict:
+    """Sample OCCT edges and return 3D curvature comb needles, envelope, and min radius."""
+    all_samples = []
+    edge_reports = []
+    for idx, edge in enumerate(edges, start=1):
+        u0, u1 = edge.ParameterRange
+        pts_for_edge = []
+        for i in range(max(2, int(samples))):
+            u = u0 + (u1 - u0) * i / max(1, int(samples) - 1)
+            pt = edge.valueAt(u)
+            try:
+                k = float(edge.curvatureAt(u))
+            except Exception:
+                k = 0.0
+            try:
+                n = edge.normalAt(u)
+                nv = (float(n.x), float(n.y), float(n.z))
+            except Exception:
+                nv = (0.0, 0.0, 1.0)
+            pts_for_edge.append(((float(pt.x), float(pt.y), float(pt.z)), nv, k))
+        comb = core.curvature_comb_points(pts_for_edge, scale=scale)
+        edge_reports.append({
+            "edge": f"Edge{idx}",
+            "max_curvature": comb["max_curvature"],
+            "min_radius_mm": comb["min_radius_mm"],
+            "inflections": comb["inflections"],
+            "needles": comb["needles"],
+            "envelope": comb["envelope"],
+        })
+        all_samples.extend(pts_for_edge)
+    max_k = max((r["max_curvature"] for r in edge_reports), default=0.0)
+    min_r = (1.0 / max_k) if max_k > 1e-12 else float("inf")
+    return {
+        "mode": "comb",
+        "edges": edge_reports,
+        "global_max_curvature": max_k,
+        "global_min_radius_mm": min_r,
+        "total_inflections": sum(r["inflections"] for r in edge_reports),
+    }
+
+
+def apply_zebra_stripes(obj, stripes: int = 16, angle_deg: float = 0.0) -> bool:
+    """Attach a procedural Coin3D environment-mapped Zebra Reflection shader to ``obj``."""
+    vo = getattr(obj, "ViewObject", None)
+    root = getattr(vo, "RootNode", None) if vo is not None else None
+    if root is None:
+        return False
+    clear_zebra_stripes(obj)
+    try:
+        from pivy import coin
+        rgba = core.generate_zebra_rgba(256, 256, stripes=stripes, angle_deg=angle_deg)
+        tex = coin.SoTexture2()
+        tex.image.setValue(coin.SbVec2s(256, 256), 4, rgba)
+        tex.model = coin.SoTexture2.REPLACE
+        env = coin.SoTextureCoordinateEnvironment()
+        root.insertChild(env, 0)
+        root.insertChild(tex, 0)
+        _ZEBRA_NODES[f"{obj.Document.Name}:{obj.Name}"] = (root, [tex, env])
+        return True
+    except Exception:
+        return False
+
+
+def clear_zebra_stripes(obj) -> bool:
+    if obj is None or getattr(obj, "Document", None) is None:
+        return False
+    key = f"{obj.Document.Name}:{obj.Name}"
+    entry = _ZEBRA_NODES.pop(key, None)
+    if entry is None:
+        return False
+    root, nodes = entry
+    for node in nodes:
+        try:
+            root.removeChild(node)
+        except Exception:
+            pass
+    return True
+
+
+def show_curvature_comb(obj, comb_result: dict) -> bool:
+    """Render 3D curvature comb needles and envelope into the Coin3D scene graph."""
+    vo = getattr(obj, "ViewObject", None)
+    root = getattr(vo, "RootNode", None) if vo is not None else None
+    if root is None:
+        return False
+    clear_curvature_comb(obj)
+    try:
+        from pivy import coin
+        sep = coin.SoSeparator()
+        mat = coin.SoMaterial()
+        mat.diffuseColor.setValue(0.85, 0.25, 0.10)
+        sep.addChild(mat)
+        for er in comb_result.get("edges", []):
+            pts = []
+            counts = []
+            for p0, p1 in er["needles"]:
+                pts.extend([p0, p1])
+                counts.append(2)
+            env = er["envelope"]
+            if len(env) >= 2:
+                pts.extend(env)
+                counts.append(len(env))
+            if not pts:
+                continue
+            coords = coin.SoCoordinate3()
+            coords.point.setValues(0, len(pts), pts)
+            lines = coin.SoLineSet()
+            lines.numVertices.setValues(0, len(counts), counts)
+            sep.addChild(coords)
+            sep.addChild(lines)
+        root.addChild(sep)
+        _COMB_NODES[f"{obj.Document.Name}:{obj.Name}"] = (root, sep)
+        return True
+    except Exception:
+        return False
+
+
+def clear_curvature_comb(obj) -> bool:
+    if obj is None or getattr(obj, "Document", None) is None:
+        return False
+    key = f"{obj.Document.Name}:{obj.Name}"
+    entry = _COMB_NODES.pop(key, None)
+    if entry is None:
+        return False
+    root, sep = entry
+    try:
+        root.removeChild(sep)
+    except Exception:
+        pass
+    return True
+
+
 def format_report(result: dict, label: str = "") -> str:
+    if result["mode"] == "zebra":
+        return (
+            f"Reflection Analysis (Zebra Stripes): {label}\n"
+            f"Stripes: {result['stripes']}  Angle: {result['angle_deg']:.1f} deg\n"
+            "Inspect seams: broken stripes = G0 (positional), kinked stripes = G1 (tangent), "
+            "smooth tangent stripes = G2 (curvature continuous)."
+        )
+    if result["mode"] == "comb":
+        gmin = result["global_min_radius_mm"]
+        gmin_s = "straight (inf)" if not math.isfinite(gmin) else f"{gmin:.4f} mm"
+        lines = [
+            f"Edge Curvature Comb: {label}",
+            f"Edges sampled: {len(result['edges'])}  |  Global min radius: {gmin_s}  |  Inflections: {result['total_inflections']}",
+            "",
+        ]
+        for er in result["edges"][:40]:
+            rs = "inf" if not math.isfinite(er["min_radius_mm"]) else f"{er['min_radius_mm']:.4f} mm"
+            lines.append(f"  {er['edge']:<8} k_max={er['max_curvature']:.5f} 1/mm  R_min={rs:<12} inflections={er['inflections']}")
+        return "\n".join(lines)
     if result["mode"] == "draft":
         c = result["counts"]
         lines = [
@@ -214,11 +369,23 @@ class FaceAnalysisDialog(QtWidgets.QDialog):
             self.output.setPlainText("Select a solid body to analyze.")
             return
         shape = self.target_obj.Shape
-        if self.mode.currentData() == "draft":
+        mode = self.mode.currentData()
+        if mode == "draft":
+            clear_zebra_stripes(self.target_obj)
             res = analyze_draft(shape, self.pull.currentData(), self.threshold.value())
-        else:
+            apply_face_colors(self.target_obj, res["colors"])
+        elif mode == "curvature":
+            clear_zebra_stripes(self.target_obj)
             res = analyze_curvature(shape, self.threshold.value())
-        apply_face_colors(self.target_obj, res["colors"])
+            apply_face_colors(self.target_obj, res["colors"])
+        elif mode == "zebra":
+            stripes = max(4, min(64, int(round(self.threshold.value() * 8.0))))
+            apply_zebra_stripes(self.target_obj, stripes=stripes, angle_deg=0.0)
+            res = {"mode": "zebra", "stripes": stripes, "angle_deg": 0.0}
+        else:
+            edges = list(shape.Edges[:32])
+            res = analyze_edge_curvature_comb(edges, samples=24, scale=max(1.0, self.threshold.value() * 5.0))
+            show_curvature_comb(self.target_obj, res)
         self.output.setPlainText(format_report(res, self.target_obj.Label))
 
     def _restore(self):

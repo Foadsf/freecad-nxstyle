@@ -115,3 +115,57 @@ def signed_plane_distance(
         raise ValueError("Zero-length plane normal")
     n = tuple(c / mag for c in plane_normal)
     return sum((p - o) * ni for p, o, ni in zip(point, plane_origin, n))
+
+
+def coplanar_shift_distance(
+    move_origin: tuple[float, float, float],
+    move_normal: tuple[float, float, float],
+    target_origin: tuple[float, float, float],
+    target_normal: tuple[float, float, float],
+    offset: float = 0.0,
+) -> tuple[bool, float]:
+    """Compute signed shift along ``move_normal`` to make moving plane coplanar with target (+offset).
+
+    Returns ``(is_parallel, distance)``. If normals are parallel (|dot| >= cos(0.5 deg)),
+    ``distance`` is the exact pull distance along ``move_normal`` so the moving face lies on
+    ``target_origin + offset * target_normal``. Otherwise returns ``(False, 0.0)`` indicating
+    planar replace-face fallback.
+    """
+    m1 = math.sqrt(sum(c * c for c in move_normal))
+    m2 = math.sqrt(sum(c * c for c in target_normal))
+    if m1 < 1e-12 or m2 < 1e-12:
+        raise ValueError("Zero-length plane normal")
+    nm = tuple(c / m1 for c in move_normal)
+    nt = tuple(c / m2 for c in target_normal)
+    dot = sum(a * b for a, b in zip(nm, nt))
+    if abs(dot) < math.cos(math.radians(0.5)):
+        return False, 0.0
+    sign = 1.0 if dot >= 0.0 else -1.0
+    # Signed distance from move_origin to shifted target plane along nm:
+    # target plane point = target_origin + offset * nt
+    tgt_pt = tuple(target_origin[i] + float(offset) * nt[i] for i in range(3))
+    dist = sum((tgt_pt[i] - move_origin[i]) * nm[i] for i in range(3))
+    return True, dist if sign > 0 else dist
+
+
+def coaxial_radial_shift(
+    move_center: tuple[float, float, float],
+    move_axis: tuple[float, float, float],
+    target_center: tuple[float, float, float],
+    target_axis: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """Compute the perpendicular translation vector moving ``move_center`` onto ``target``'s axis.
+
+    Raises ``ValueError`` if the two cylindrical axes are not parallel within 1 degree.
+    """
+    m1 = math.sqrt(sum(c * c for c in move_axis))
+    m2 = math.sqrt(sum(c * c for c in target_axis))
+    if m1 < 1e-12 or m2 < 1e-12:
+        raise ValueError("Zero-length cylinder axis")
+    a1 = tuple(c / m1 for c in move_axis)
+    a2 = tuple(c / m2 for c in target_axis)
+    if abs(sum(x * y for x, y in zip(a1, a2))) < math.cos(math.radians(1.0)):
+        raise ValueError("Make Coaxial requires parallel cylinder axes (within 1 deg)")
+    diff = tuple(target_center[i] - move_center[i] for i in range(3))
+    axial = sum(diff[i] * a2[i] for i in range(3))
+    return tuple(diff[i] - axial * a2[i] for i in range(3))

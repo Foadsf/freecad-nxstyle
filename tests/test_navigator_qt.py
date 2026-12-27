@@ -166,12 +166,13 @@ class Harness(unittest.TestCase):
     def test_context_actions_for_feature(self):
         self.select("Pad")
         labels = [a[0] for a in self.nav.context_actions()]
-        self.assertEqual(labels, ["Edit Parameters", "Suppress", "Make Current",
-                                  "Rename", "Delete…"])
+        self.assertEqual(labels, ["Edit Parameters", "Edit with Rollback", "Suppress",
+                                  "Make Current", "Rename", "Delete…"])
         self.select("Boss")
         actions = {a[0]: a for a in self.nav.context_actions()}
         self.assertFalse(actions["Make Current"][1])       # already current, reason given
         self.assertIn("already", actions["Make Current"][2])
+        self.assertFalse(actions["Edit with Rollback"][1])
 
     def test_make_current_moves_rollback_bar(self):
         self.select("Pad")

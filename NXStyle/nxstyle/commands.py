@@ -1360,6 +1360,41 @@ class ControlledFeature(SketchFirstFeature):
         controller.CONTROLLER.begin(controller.ADAPTERS[self.adapter], self.boolean)
 
 
+class EditWithRollbackCommand:
+    """NX Edit with Rollback: roll Body.Tip back to selected feature, edit, and restore Tip when done."""
+
+    def GetResources(self):
+        return {
+            "MenuText": "Edit with Rollback",
+            "ToolTip": "Roll Body Tip back to the selected feature to edit it safely, or restore the saved Tip after rollback",
+            "Pixmap": "",
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        from . import navigator_core as ncore
+
+        doc = App.ActiveDocument
+        sel = Gui.Selection.getSelection()
+        if sel:
+            feat = sel[0]
+            body = _body_of(feat)
+            if body is not None and ncore.kind_of(feat) == "feature":
+                if ncore.rollback_pending(doc, body) and getattr(body, "Tip", None) is feat:
+                    ncore.finish_edit_with_rollback(doc, body)
+                    return
+                ok, _ = ncore.begin_edit_with_rollback(doc, body, feat)
+                if ok:
+                    Gui.runCommand("NXStyle_EditParameters")
+                return
+        for b in ncore.bodies(doc):
+            if ncore.rollback_pending(doc, b):
+                ncore.finish_edit_with_rollback(doc, b)
+                return
+
+
 class EditParameters:
     """NX Edit Parameters: a feature the controller has an adapter for opens in its command panel, a primitive
     (Block, Cylinder, Cone, Sphere), a Thread, a Hole or a modelling interior (Edge Blend, Chamfer, Draft,
@@ -1559,18 +1594,20 @@ def register(apps):
         "NXStyle_Rib": RibFeature(None, "Rib",
                                   "Rib: sketch a closed profile, Finish Sketch continues into the Rib dialog "
                                   "(thickness, draft)", "PartDesign_Pad"),
+        "NXStyle_EditWithRollback": EditWithRollbackCommand(),
     }
     from . import (alignment_ui, assembly_config_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims, clearance,
-                   collector_ui, drafting_ui, dressup_ui, gdt_ui, layers_ui, motion_ui, move_ui, msa_ui, nx_prt_ui,
-                   parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui,
-                   sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, sync_ui, thread_ui, titleblock_ui,
-                   tolerance_nd_ui, tube_ui)
+                   collector_ui, drafting_ui, dressup_ui, gdt_ui, layers_ui, model_health_ui, motion_ui, move_ui,
+                   msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
+                   primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, sync_ui, thread_ui,
+                   titleblock_ui, tolerance_nd_ui, tube_ui)
     table.update(collector_ui.COMMANDS)
     table.update(cad_exchange_ui.COMMANDS)
     table.update(nx_prt_ui.COMMANDS)
     table.update(tube_ui.COMMANDS)
     table.update(sync_ui.COMMANDS)
     table.update(surface_analysis_ui.COMMANDS)
+    table.update(model_health_ui.COMMANDS)
     table.update(part_family_ui.COMMANDS)
     table.update(assembly_config_ui.COMMANDS)
     table.update(tolerance_nd_ui.COMMANDS)
