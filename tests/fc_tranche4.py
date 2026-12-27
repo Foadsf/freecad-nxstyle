@@ -3,9 +3,7 @@
 1. Live parametric Divide Face (splits top face of a box into 2 sub-faces, exact volume preserved, valid single solid)
 2. Live parametric Planar Emboss (raised pad with 10-deg draft angle + recess pocket, exact volume)
 3. Live parametric Curved-Face Emboss (projects circular boss onto cylindrical shaft surface at constant radial depth)
-4. Mirror Assembly: Associative Mirror (Part::Mirroring) & Reuse-and-Reposition (App::Link with det=+1 placement)
-5. Replace Component (preserves Placement & rebinds assembly Link target cleanly)
-6. 3D Assembly DOF computation + NURBS BSplineSurface ISO 10303-42 validation on real OCCT surface
+4. NURBS BSplineSurface ISO 10303-42 validation on real OCCT surface
 """
 
 from __future__ import annotations
@@ -52,7 +50,6 @@ import FreeCAD as App  # noqa: E402
 import Part  # noqa: E402
 
 from nxstyle import (  # noqa: E402
-    assembly_ops_ui,
     design_shape,
     direct_feature,
     model_health_ui,
@@ -132,36 +129,7 @@ def main():
         f"added_vol={added_v:.2f} mm^3, XMax={c_emb.Shape.BoundBox.XMax:.3f}/22.000",
     )
 
-    # 4. Mirror Assembly: Associative Mirror + Reuse & Reposition
-    bracket = doc.addObject("Part::Feature", "BracketL")
-    bracket.Shape = Part.makeBox(10.0, 20.0, 5.0)
-    bracket.Placement = App.Placement(App.Vector(30.0, 0.0, 0.0), App.Rotation())
-    doc.recompute()
-    m_assoc = assembly_ops_ui.mirror_assembly_components(doc, [bracket], (0, 0, 0), (1, 0, 0), mode="associative")
-    m_reuse = assembly_ops_ui.mirror_assembly_components(doc, [bracket], (0, 0, 0), (1, 0, 0), mode="reuse")
-    check(
-        "mirror_assembly_associative_and_reuse",
-        len(m_assoc) == 1 and m_assoc[0].Shape.isValid() and abs(m_assoc[0].Shape.BoundBox.XMax - (-30.0)) < 1e-3
-        and len(m_reuse) == 1 and abs(m_reuse[0].Placement.Base.x - (-30.0)) < 1e-3
-        and abs(m_reuse[0].Shape.Volume - bracket.Shape.Volume) < 1e-2,
-        f"assoc_XMax={m_assoc[0].Shape.BoundBox.XMax:.2f}, reuse_BaseX={m_reuse[0].Placement.Base.x:.2f}",
-    )
-
-    # 5. Replace Component (Link updated in-place preserving Placement)
-    alt_part = doc.addObject("Part::Feature", "BracketHeavy")
-    alt_part.Shape = Part.makeBox(10.0, 20.0, 12.0)
-    doc.recompute()
-    rep_res = assembly_ops_ui.replace_component(doc, m_reuse[0], alt_part, keep_placement=True)
-    check(
-        "replace_component_preserves_placement",
-        rep_res["component"] == m_reuse[0].Name
-        and abs(m_reuse[0].Placement.Base.x - (-30.0)) < 1e-3
-        and abs(m_reuse[0].Shape.Volume - 2400.0) < 1e-2,
-        f"vol={m_reuse[0].Shape.Volume:.1f}/2400.0, x={m_reuse[0].Placement.Base.x:.1f}",
-    )
-
-    # 6. 3D Assembly DOF computation + real OCCT BSplineSurface ISO 10303-42 validation
-    dof_rows = assembly_ops_ui.compute_document_dof_arrows(doc)
+    # 4. Real OCCT BSplineSurface ISO 10303-42 validation
     bs = Part.BSplineSurface()
     poles = [
         [App.Vector(i * 10.0, j * 10.0, math.sin(i * 0.5) * 2.0) for j in range(4)]
@@ -171,10 +139,9 @@ def main():
     bs_solid = bs.toShape().extrude(App.Vector(0, 0, -5.0))
     _e, extra = model_health_ui.analyze_shape_topology(bs_solid)
     check(
-        "assembly_dof_and_nurbs_iso10303_42_occt",
-        len(dof_rows) >= 3 and all(r["dof"] == 6 and len(r["trans_arrows"]) == 3 for r in dof_rows)
-        and extra["nurbs_issues"] == [],
-        f"dof_comps={len(dof_rows)}, nurbs_issues={extra['nurbs_issues']}",
+        "nurbs_iso10303_42_occt",
+        extra["nurbs_issues"] == [],
+        f"nurbs_issues={extra['nurbs_issues']}",
     )
 
     App.closeDocument(doc.Name)

@@ -135,25 +135,18 @@ class _HostAdapter:
         return _pattern_dialog(doc, asm, comp)
 
     def replace_component(self, name):
-        """Replace with another open part, chosen in a list dialog."""
-        import FreeCAD as App
-        from . import assembly_host as host
-        doc, comp = self._obj(name)
-        candidates = []
-        for other in App.listDocuments().values():
-            for obj in other.Objects:
-                if obj is comp or obj.TypeId.startswith("Assembly::"):
-                    continue
-                if getattr(obj, "Shape", None) is not None:
-                    candidates.append(obj)
-        if not candidates:
-            return False, ["no other part is open to replace with"]
-        labels = [f"{o.Document.Label} / {o.Label}" for o in candidates]
-        text, ok = QtWidgets.QInputDialog.getItem(
-            None, "Replace Component", "New part:", labels, 0, False)
-        if not ok:
-            return False, []
-        return host.replace_component(doc, comp, candidates[labels.index(text)])
+        from . import assembly_ops_ui
+        return self._panel(assembly_ops_ui.replace_component, name)
+
+    def reference_set(self, name):
+        from . import assembly_ops_ui
+        return self._panel(assembly_ops_ui.reference_set, name)
+
+    def _panel(self, start, name):
+        _doc, comp = self._obj(name)
+        if comp is None:
+            return False, ["component is gone"]
+        return (True, []) if start(comp) is not None else (False, ["finish the open dialog first"])
 
     def confirm(self, title, text):
         box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, title, text,
@@ -339,6 +332,8 @@ class AssemblyNavigator(QtWidgets.QWidget):
                     marks.append("suppressed")
                 if row["patterned"]:
                     marks.append(f"pattern x{row['instances']}")
+                if row.get("reference_set"):
+                    marks.append(f"set: {row['reference_set']}")
                 if row.get("occurrence"):
                     marks.append(", ".join(f"{k[12:]}: {v}" for k, v
                                            in row["occurrence"].items() if v))
@@ -471,6 +466,8 @@ class AssemblyNavigator(QtWidgets.QWidget):
                  name, not row["suppressed"]))),
             ("Replace Component…", True, "", lambda: self._run(
                 self.adapter.replace_component(name))),
+            ("Replace Reference Set…", True, "", lambda: self._run(
+                self.adapter.reference_set(name))),
             ("Pattern Component…", True, "", lambda: self._pattern(name)),
         ]
         return actions

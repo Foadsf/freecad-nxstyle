@@ -153,6 +153,7 @@ class FeaturePanel:
     FEATURE_NAME = None          # object name for the created feature (default: NAME, no spaces)
     APPLY_CLEARS = ()            # collector keys emptied after Apply (None: all)
     EDITABLE_TYPES = ()
+    OBSERVE = ()                 # (0,): picks with their whole path, to tell the occurrences of a part apart
 
     def __init__(self, feature=None, initial=None, context=None):
         self.edit = feature is not None
@@ -630,26 +631,34 @@ class FeaturePanel:
         self.skipped = []
         self.warnings = []
         if self.error is None:
-            try:
-                f = self._ensure_feature(params)
-                self.setup_feature(f, self.picks, params)
-                self.skipped = self.apply_params(f, params, self.picks)
-                self.doc.recompute()
-                result = self.result() or f
-                if not result.isValid():
-                    self.error = self.build_error(result)
-                else:
-                    self.warnings = list(self.result_warnings(result, params, self.picks))
-                view = getattr(result, "ViewObject", None)
-                if view is not None:
-                    view.Visibility = bool(params.get("preview", True))
-            except ValueError as e:
-                self.error = str(e)
-            except Exception as e:
-                self.error = f"{type(e).__name__}: {e}"
+            self._build(params)
+        else:
+            self._unbuild()
         self._show_part(params)
         self._refresh_blocks()
         self._show()
+
+    def _unbuild(self):
+        """The input is incomplete: what to do with an earlier preview (a feature stays; _show_part hides it)."""
+
+    def _build(self, params):
+        try:
+            f = self._ensure_feature(params)
+            self.setup_feature(f, self.picks, params)
+            self.skipped = self.apply_params(f, params, self.picks)
+            self.doc.recompute()
+            result = self.result() or f
+            if not result.isValid():
+                self.error = self.build_error(result)
+            else:
+                self.warnings = list(self.result_warnings(result, params, self.picks))
+            view = getattr(result, "ViewObject", None)
+            if view is not None:
+                view.Visibility = bool(params.get("preview", True))
+        except ValueError as e:
+            self.error = str(e)
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
 
     def build_error(self, result):
         return f"FreeCAD cannot build it: {result.getStatusString() or 'invalid parameters'}"
@@ -700,7 +709,7 @@ class FeaturePanel:
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
-        Gui.Selection.addObserver(self)
+        Gui.Selection.addObserver(self, *self.OBSERVE)
         self.busy = True        # the selection then shows what the collectors hold
         try:
             for item in self.unwanted:

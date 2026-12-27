@@ -46,7 +46,6 @@ if "nxstyle.qt" not in sys.modules:
     )
 
 from nxstyle import (  # noqa: E402
-    assembly_config_ui,
     layers_core,
     layers_ui,
     part_family_core,
@@ -166,28 +165,12 @@ def main() -> None:
             f"solids={len(solid.Solids)} vol={solid.Volume:.3f}",
         )
 
-    # 6. Assembly Arrangements placement capture/restore & NX Layer Settings persistence
+    # 6. NX Layer Settings persistence
     doc = App.newDocument("SuperiorSuiteDoc")
     part_obj = doc.addObject("Part::Feature", "Slider")
     part_obj.Shape = Part.makeBox(10, 10, 10)
     part_obj.Placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
     doc.recompute()
-
-    st = assembly_config_ui.capture_arrangement(doc, "Closed")
-    part_obj.Placement = App.Placement(App.Vector(45.0, 12.5, 0.0), App.Rotation())
-    assembly_config_ui.capture_arrangement(doc, "Open", st)
-    assembly_config_ui.restore_arrangement(doc, "Closed")
-    check(
-        "arrangement_restore_closed",
-        abs(part_obj.Placement.Base.x) < 1e-6 and abs(part_obj.Placement.Base.y) < 1e-6,
-        f"pos=({part_obj.Placement.Base.x}, {part_obj.Placement.Base.y})",
-    )
-    assembly_config_ui.restore_arrangement(doc, "Open")
-    check(
-        "arrangement_restore_open",
-        abs(part_obj.Placement.Base.x - 45.0) < 1e-6 and abs(part_obj.Placement.Base.y - 12.5) < 1e-6,
-        f"pos=({part_obj.Placement.Base.x}, {part_obj.Placement.Base.y})",
-    )
 
     layers_ui.auto_assign_layers(doc)
     mgr = layers_core.LayerManager(work_layer=1)

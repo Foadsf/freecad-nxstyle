@@ -76,20 +76,39 @@ class SuperiorSuiteQtTests(unittest.TestCase):
         p21_out = pf.read_table().to_iso13584_p21()
         self.assertIn("ISO13584_EXPRESSIONS_SCHEMA", p21_out)
 
-    def test_reference_sets_and_arrangements_dialogs(self):
-        from nxstyle import assembly_config_core, assembly_config_ui
-
-        applied = []
-        rs = assembly_config_ui.ReferenceSetsDialog(on_apply=applied.append)
-        rs.combo.setCurrentIndex(1)  # Entire Part
-        rs._apply()
-        self.assertEqual(applied, ["Entire Part"])
+    def test_arrangements_dialog(self):
+        from nxstyle import assembly_config_core
+        with patch.dict(sys.modules, {"FreeCAD": types.ModuleType("FreeCAD")}):
+            from nxstyle import assembly_config_ui
 
         store = assembly_config_core.ArrangementStore()
-        arr = assembly_config_ui.ArrangementsDialog(store)
-        arr.name_edit.setText("Service")
-        arr._capture()
-        self.assertIn("Service", store.names())
+        store.save("Closed", {})
+        store.save("Open", {})
+        calls = []
+
+        def act(key, name, *more):
+            calls.append((key, name, *more))
+            if key == "activate":
+                store.active = name
+            elif key == "delete":
+                store.delete(name)
+            elif key == "rename":
+                store.rename(name, *more)
+            elif key == "new":
+                store.save(name, {})
+        dlg = assembly_config_ui.ArrangementsDialog(lambda: store, act)
+        self.addCleanup(dlg.deleteLater)
+        self.assertEqual(dlg.chosen(), "Open")
+        self.assertFalse(dlg.buttons["delete"].isEnabled())        # the active one
+        dlg.list.setCurrentItem(dlg.list.topLevelItem(0))
+        dlg.buttons["activate"].click()
+        self.assertEqual(calls[-1], ("activate", "Closed"))
+        dlg.list.topLevelItem(1).setText(0, "Closed")              # taken: refused, and shown as it was
+        self.assertIn("already", dlg.message.text())
+        self.assertEqual(dlg.list.topLevelItem(1).text(0), "Open")
+        dlg.buttons["new"].click()
+        self.assertIn("Arrangement 1", store.names())
+        self.assertFalse(dlg.isModal())
 
     def test_tolerance_nd_fastener_and_layers_dialogs(self):
         from nxstyle import layers_core, layers_ui, tolerance_nd_ui

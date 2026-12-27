@@ -32,7 +32,7 @@ class Step:
 
 
 class Field:
-    """One value. kind: length, distance (signed, with Reverse Direction), angle, integer, flag or choice."""
+    """One value. kind: length, distance (signed, with Reverse Direction), angle, integer, flag, choice or text."""
 
     def __init__(self, prop, label, kind, default, section, options=(), low=None, high=None, tip=""):
         self.prop, self.label, self.kind, self.default, self.section = prop, label, kind, default, section
@@ -133,6 +133,9 @@ class DirectPanel(FeaturePanel):
             w = QtWidgets.QSpinBox()
             w.setRange(f.low or 1, f.high or 1000)
             w.valueChanged.connect(lambda _v: self._changed())
+        elif f.kind == "text":
+            w = QtWidgets.QLineEdit()
+            w.textChanged.connect(lambda _t: self._changed())
         elif f.kind == "flag":
             w = QtWidgets.QCheckBox(f.label)
             w.toggled.connect(lambda _on: self._chosen())
@@ -202,6 +205,8 @@ class DirectPanel(FeaturePanel):
                 w.setChecked(bool(v))
             elif f.kind == "choice":
                 w.setCurrentIndex(max(0, w.findData(v)))
+            elif f.kind == "text":
+                w.setText(v or "")
             else:
                 w.setValue(v)
 
@@ -215,6 +220,8 @@ class DirectPanel(FeaturePanel):
                 out[f.prop] = w.isChecked()
             elif f.kind == "choice":
                 out[f.prop] = w.currentData()
+            elif f.kind == "text":
+                out[f.prop] = w.text().strip()
             else:
                 out[f.prop] = w.value()
         return out

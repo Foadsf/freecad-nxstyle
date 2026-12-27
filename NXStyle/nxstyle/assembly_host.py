@@ -317,6 +317,9 @@ def diagnose(doc, asm):
             "residual": residual, "residual_unit": unit})
     analysis = core.analyse(comp_names, graph_joints, grounded)
     for row in joint_rows:
+        row["status"], row["reason"] = analysis["status"].get(row["name"], ("unknown", ""))
+    _measure_freedom(doc, asm, {"constraints": joint_rows, "grounded": grounded}, analysis)
+    for row in joint_rows:
         row["status"], row["reason"] = analysis["status"].get(
             row["name"], ("unknown", ""))
     rows = []
@@ -327,6 +330,34 @@ def diagnose(doc, asm):
         row["quantity"] = qty.get(row["source"] or row["name"], 1)
     return {"components": rows, "constraints": joint_rows,
             "dof": analysis["dof"], "grounded": grounded}
+
+
+_motions = {}                    # assembly -> (what it was computed for, the free motions)
+
+
+def _measure_freedom(doc, asm, rows, analysis):
+    """The degrees of freedom from the joints' geometry instead of a count, which loops of joints get wrong. Kept
+    until something moves or changes: the navigator asks several times a second."""
+    from . import assembly_tools
+    key = repr((rows, [(c.Name, c.Placement.toMatrix().A) for c in components(asm)]))
+    kept = _motions.get((doc.Name, asm.Name))
+    if kept is None or kept[0] != key:
+        kept = _motions[(doc.Name, asm.Name)] = key, assembly_tools.motion(doc, asm, rows)
+    found = kept[1]
+    if found is None:
+        return
+    unsure = {n for r in rows["constraints"] if r["name"] in found["unknown"] for n in r["components"]}
+    for name, free in found["parts"].items():
+        analysis["dof"][name] = None if name in unsure and free["dof"] else free["dof"]
+    for row in rows["constraints"]:
+        status, _reason = analysis["status"].get(row["name"], ("", ""))
+        if row["host_type"] == "Grounded" or status not in ("satisfied", "redundant") or row["name"] in found["unknown"]:
+            continue
+        if row["name"] in found["redundant"]:
+            if status != "redundant":
+                analysis["status"][row["name"]] = "redundant", "what it holds is held already; it removes no further freedom"
+        elif status == "redundant":
+            analysis["status"][row["name"]] = "satisfied", ""
 
 
 def component_row(doc, asm, comp, dof=None):
@@ -343,6 +374,7 @@ def component_row(doc, asm, comp, dof=None):
         "suppressed": bool(getattr(comp, "Suppressed", False)),
         "visible": bool(getattr(comp, "Visibility", True)),
         "dof": dof,
+        "reference_set": getattr(comp, "NXReferenceSet", ""),
         "occurrence": {p: getattr(comp, p, "") for p in OCCURRENCE_PROPS
                        if p in (comp.PropertiesList or [])},
     }

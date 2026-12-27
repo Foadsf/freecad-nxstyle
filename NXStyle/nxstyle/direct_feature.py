@@ -15,7 +15,6 @@ when there is one. Without a view provider object FreeCAD never draws a Python f
 """
 
 import FreeCAD as App
-import Part
 
 from . import direct_shape as shapes
 from .feature_core import num
@@ -100,6 +99,18 @@ def links(value):
         for sub in ([subs] if isinstance(subs, str) else subs) or [""]:
             out.append((obj, sub))
     return out
+
+
+def _bare(shape):
+    """The shape with its placement worked into its geometry. While a feature is computed FreeCAD puts the feature's
+    own Placement in the place of the shape's: the result is where it belongs, and can still be moved."""
+    place = shape.Placement
+    if place.isIdentity():
+        return shape
+    shape = shape.copy()
+    shape.Placement = App.Placement()
+    shape.transformShape(place.toMatrix(), True)
+    return shape
 
 
 # ------------------------------------------------------------------ the features
@@ -222,10 +233,7 @@ class Feature:
     # --- the work
     def execute(self, obj):
         if not self.ELEMENTS:
-            shape, place = self.make(obj), obj.Placement
-            if not self.places(obj):
-                shape.Placement = place
-            obj.Shape = shape
+            obj.Shape = _bare(self.make(obj))
             return
         self._settle(obj)
         base = self.base(obj)
@@ -233,23 +241,17 @@ class Feature:
             raise ValueError(f"{self.TITLE}: nothing is selected")
         solid = base.Shape
         if getattr(obj, "Suppressed", False):
-            obj.Shape = solid
+            obj.Shape = _bare(solid)
             return
         if solid.isNull() or not solid.Solids:
             raise ValueError(f"{self.TITLE}: {base.Label} has no solid")
-        # a result in the same coordinates as the solid it came from, whatever placement that carries
-        obj.Shape = Part.makeCompound([self.change(obj, solid, self.picked(obj))]) if len(solid.Solids) > 1 \
-            else self.change(obj, solid, self.picked(obj))
+        obj.Shape = _bare(self.change(obj, solid, self.picked(obj)))
 
     def change(self, obj, solid, picked):
         raise NotImplementedError
 
     def make(self, obj):
         raise NotImplementedError
-
-    def places(self, _obj):
-        """Whether make() gives the shape where it belongs (else the feature's own Placement moves it)."""
-        return True
 
 
 class PullFace(Feature):
@@ -481,6 +483,21 @@ class LawExtension(Feature):
             self.value(obj, "EndLength"), self.value(obj, "Angle"), self.value(obj, "Thickness"))
 
 
+class OppositeHand(Feature):
+    """Associative Mirror: a component of the opposite hand, which follows the original and the plane."""
+    TITLE, NAME, ICON = "Associative Mirror", "OppositeHand", "NXStyle_MirrorAssembly"
+    REFS = (("Source", "The component it is the mirror image of"), ("Plane", "The mirror plane"))
+    PROPS = (("App::PropertyVector", "Point", "A point of the mirror plane, when none is selected", V(0, 0, 0)),
+             ("App::PropertyVector", "Normal", "Its normal", V(1, 0, 0)))
+
+    def make(self, obj):
+        source, on = self.refs(obj, "Source"), self.refs(obj, "Plane")
+        if not source:
+            raise ValueError("Associative Mirror: the original is gone")
+        point, normal = plane(obj, *on[0]) if on else (obj.Point, obj.Normal)
+        return element(obj, *source[0]).mirror(point, normal)
+
+
 class IsoparametricCurve(Feature):
     TITLE, NAME, ICON = "Isoparametric Curve", "IsoparametricCurve", "NXStyle_DerivedCurves"
     REFS = (("Faces", "The faces the curves lie on"),)
@@ -535,9 +552,6 @@ class Clothoid(Feature):
              ("App::PropertyDistance", "ArcLength", "Arc length from the straight end (negative: the other branch)", 40.0),
              ("App::PropertyDistance", "Offset", "A parallel curve at this distance (0: none)", 0.0))
 
-    def places(self, obj):
-        return bool(self.refs(obj, "Plane"))
-
     def make(self, obj):
         from . import design_shape
         shape = design_shape.clothoid(*(self.value(obj, n) for n in ("Constant", "ArcLength", "Offset")))
@@ -554,7 +568,7 @@ class Clothoid(Feature):
 
 FEATURES = {c.__name__: c for c in (
     PullFace, OffsetRegion, MoveFace, ReplaceFace, MakeCoplanar, MakeCoaxial, ResizeFace, ResizeBlend, DeleteFace,
-    DivideFace, Emboss, VariableBlend, TubeInBody, Tube, LawExtension, IsoparametricCurve, SectionCurve, ProjectCurve,
+    DivideFace, Emboss, VariableBlend, TubeInBody, Tube, LawExtension, OppositeHand, IsoparametricCurve, SectionCurve, ProjectCurve,
     Clothoid)}
 
 

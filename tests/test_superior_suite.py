@@ -88,17 +88,19 @@ class AssemblyConfigTests(unittest.TestCase):
         self.assertTrue(assembly_config_core.classify_for_reference_set("Sketcher::SketchObject", "Entire Part"))
         self.assertFalse(assembly_config_core.classify_for_reference_set("PartDesign::Body", "Empty"))
 
-    def test_arrangements_save_diff_roundtrip(self):
+    def test_arrangements_roundtrip_rename_and_delete(self):
         store = assembly_config_core.ArrangementStore()
-        store.save("Closed", {"Door": [0, 0, 0, 0, 0, 0, 1]}, joints={"Hinge": 0.0})
-        store.save("Open", {"Door": [10, 0, 0, 0, 0, 0.707, 0.707]}, joints={"Hinge": 90.0})
-        diff = store.diff("Closed", "Open")
-        self.assertIn("Door", diff["moved_components"])
-        self.assertEqual(diff["changed_joints"]["Hinge"], {"from": 0.0, "to": 90.0})
-
-        reloaded = assembly_config_core.ArrangementStore.from_json(store.to_json())
-        self.assertEqual(reloaded.names(), ["Closed", "Open"])
-        self.assertEqual(reloaded.active, "Open")
+        store.save("Closed", {"Door": [0, 0, 0, 0, 0, 0, 1]}, joints={"Hinge": {"Angle": 0.0}})
+        store.save("Open", {"Door": [10, 0, 0, 0, 0, 0.707, 0.707]}, joints={"Hinge": {"Angle": 90.0}})
+        store = assembly_config_core.ArrangementStore.from_json(store.to_json())
+        self.assertEqual((store.names(), store.active, store.default), (["Closed", "Open"], "Open", "Closed"))
+        self.assertEqual(store.get("Open")["joints"]["Hinge"], {"Angle": 90.0})
+        store.rename("Closed", "Shut")
+        self.assertEqual((store.names(), store.default), (["Open", "Shut"], "Shut"))
+        for wrong in (lambda: store.rename("Shut", "Open"), lambda: store.delete("Open"), lambda: store.save(" ", {})):
+            self.assertRaises(ValueError, wrong)
+        store.delete("Shut")
+        self.assertEqual((store.names(), store.default), (["Open"], "Open"))
 
 
 class ToleranceNDAndStackupTests(unittest.TestCase):
