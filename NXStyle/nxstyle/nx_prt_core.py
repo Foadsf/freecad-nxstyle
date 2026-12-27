@@ -572,13 +572,15 @@ _FIXED_VALUE_FORMATS = {
     "b": ">6d",
     "h": ">3d",
 }
+_FIXED_VALUE_STRUCTS = {k: (struct.Struct(fmt), struct.calcsize(fmt)) for k, fmt in _FIXED_VALUE_FORMATS.items()}
+_ALL_KNOWN_FIELD_TYPES = frozenset({*_FIXED_VALUE_FORMATS, "c", "l", "p"})
 
 
 def decode_physical_value(
     stream: BinaryIO, field_type: str, offset: int
 ) -> tuple[object, int]:
     """Decode one Parasolid neutral-binary physical value."""
-    if field_type in ("q", "t") or field_type not in {*_FIXED_VALUE_FORMATS, "c", "l", "p"}:
+    if field_type not in _ALL_KNOWN_FIELD_TYPES:
         raise UnsupportedFieldTypeError(f"Unsupported field type {field_type!r}", offset)
     if field_type == "c":
         return _read_exact_bytes(stream, 1, offset, "char"), 1
@@ -600,9 +602,8 @@ def decode_physical_value(
             raise InvalidPointerError(f"Pointer quotient must be positive, got {quot}", offset + 2)
         return quot * 32767 - rem - 1, 4
 
-    fmt = _FIXED_VALUE_FORMATS[field_type]
-    width = struct.calcsize(fmt)
-    vals = struct.unpack(fmt, _read_exact_bytes(stream, width, offset, field_type))
+    packer, width = _FIXED_VALUE_STRUCTS[field_type]
+    vals = packer.unpack(_read_exact_bytes(stream, width, offset, field_type))
     return (vals[0] if len(vals) == 1 else vals), width
 
 
@@ -669,12 +670,16 @@ class TextSchema:
     nodes: tuple[NodeDefinition, ...]
     line_count: int
     summary_line: int
+    _by_type: dict[int, NodeDefinition] = dataclass_field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_by_type", {item.node_type: item for item in self.nodes})
 
     def node(self, node_type: int) -> NodeDefinition:
-        for item in self.nodes:
-            if item.node_type == node_type:
-                return item
-        raise KeyError(node_type)
+        try:
+            return self._by_type[node_type]
+        except KeyError:
+            raise KeyError(node_type) from None
 
 
 @dataclass(frozen=True)

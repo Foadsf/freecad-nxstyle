@@ -38,6 +38,7 @@
       ]},
       {"name": "Visibility", "items": [
         {"cmd": "NXStyle_ShowHide", "label": "Show and Hide", "size": "large"},
+        {"cmd": "NXStyle_LayerSettings", "label": "Layer Settings", "size": "large"},
         {"cmd": ["NXStyle_Hide", "Std_HideSelection"], "label": "Hide"},
         {"cmd": ["NXStyle_Show", "Std_ShowSelection"], "label": "Show"},
         {"cmd": ["NXStyle_ShowAll", "Std_ShowObjects"], "label": "Show All"},
@@ -72,6 +73,8 @@
     {"name": "Tools", "groups": [
       {"name": "Utilities", "items": [
         {"cmd": "NXStyle_Expressions", "label": "Expressions", "size": "large"},
+        {"cmd": "NXStyle_PartFamilies", "label": "Part Families", "size": "large"},
+        {"cmd": "NXStyle_ReuseLibrary", "label": "Reuse Library"},
         {"cmd": "Std_VarSet", "label": "Variable Set"},
         {"cmd": "Spreadsheet_CreateSheet", "label": "Spreadsheet"},
         {"cmd": "Std_DlgParameter", "label": "Parameter Editor"}

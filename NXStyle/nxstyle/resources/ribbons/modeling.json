@@ -64,6 +64,10 @@
         {"cmd": "PartDesign_MultiTransform", "label": "Multi-Transform"}
       ]},
       {"name": "Synchronous Modeling", "items": [
+        {"cmd": "NXStyle_PullFace", "label": "Pull Face", "size": "large"},
+        {"cmd": "NXStyle_OffsetRegion", "label": "Offset Region"},
+        {"cmd": "NXStyle_ReplaceFace", "label": "Replace Face"},
+        {"cmd": "NXStyle_ResizeHole", "label": "Resize Face / Hole"},
         {"cmd": "Part_Defeaturing", "label": "Delete Face", "size": "large"}
       ]},
       {"name": "Edit Feature", "items": [
@@ -81,6 +85,9 @@
         {"cmd": "Assembly_InsertNewPart", "label": "Create New Component", "optional": true},
         {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"},
         {"cmd": "NXStyle_AssemblyNavigator", "label": "Assembly Navigator", "size": "large"},
+        {"cmd": "NXStyle_ReferenceSets", "label": "Reference Sets"},
+        {"cmd": "NXStyle_Arrangements", "label": "Arrangements"},
+        {"cmd": "NXStyle_ReuseLibrary", "label": "Reuse Library"},
         {"cmd": "NXStyle_PatternComponent", "label": "Pattern Component"},
         {"cmd": "NXStyle_WaveLinker", "label": "WAVE Geometry Linker"}
       ]},
@@ -180,6 +187,8 @@
       ]},
       {"name": "Tolerance", "items": [
         {"cmd": "NXStyle_ToleranceStackup", "label": "Tolerance Stackup", "size": "large"},
+        {"cmd": "NXStyle_ToleranceND", "label": "2D/3D Tolerance Sensitivity", "size": "large"},
+        {"cmd": "NXStyle_FastenerJoint", "label": "Fastener Joint GD&T"},
         {"cmd": "NXStyle_PinLocation", "label": "Pin Location", "size": "large"},
         {"cmd": "NXStyle_PositionEvaluation", "label": "Position Evaluation", "size": "large"},
         {"cmd": "NXStyle_GaugeStudy", "label": "Gauge Study", "size": "large"}

@@ -26,6 +26,11 @@ Dimensioning and Tolerancing for Mechanical Design* (ch. 3, 7, 8).
 import math
 import random
 
+try:
+    import numpy as _np
+except Exception:  # pragma: no cover - optional speedup
+    _np = None
+
 KINDS = ("dimension", "position", "profile", "flatness", "orientation", "runout", "bonus",
          "datum shift", "assembly shift", "other")
 
@@ -38,10 +43,11 @@ class Contributor:
     a 16 g6 shaft, 15.983 to 15.994, is nominal 16, plus -0.006, minus 0.017); minus defaults to
     plus. direction: +1 if the dimension takes the loop in the stack direction, -1 against it."""
 
-    __slots__ = ("name", "nominal", "plus", "minus", "direction", "kind", "part", "source", "distribution")
+    __slots__ = ("name", "nominal", "plus", "minus", "direction", "kind", "part", "source",
+                 "distribution", "drf", "separate")
 
     def __init__(self, name, nominal, plus, minus=None, direction=1, kind="dimension", part="", source="",
-                 distribution="normal"):
+                 distribution="normal", drf="", separate=False):
         self.name = str(name)
         self.nominal = float(nominal)
         self.plus = float(plus)
@@ -57,6 +63,8 @@ class Contributor:
         if distribution not in ("normal", "uniform"):
             raise ValueError(f"unknown distribution {distribution!r}")
         self.distribution = distribution
+        self.drf = str(drf)
+        self.separate = bool(separate)
 
     # equal-bilateral form (Fischer: total tolerance / 2 about the mean of the limits)
     @property
@@ -125,6 +133,50 @@ def flatness(name, value, part="", source=""):
         raise ValueError(f"{name}: a flatness value cannot be negative ({value:g})")
     return Contributor(name, value / 2, value / 2, direction=-1, kind="flatness", part=part,
                        source=source or f"flatness {value:g}")
+
+
+def datum_shift(name, datum_lmc, datum_mmb, drf="", separate=False, part="", source=""):
+    """Fischer ch. 10/11 Datum Feature Shift at MMB: 0 +/- |DFB@LMC - MMB| / 2.
+
+    ``drf`` identifies the Datum Reference Frame (e.g. 'A|B(M)|C(M)'). Under ASME Y14.5
+    Simultaneous Requirements (``separate=False``), datum shift applies once across all
+    features sharing the same DRF; set ``separate=True`` for explicit ``SEP REQT``.
+    """
+    if datum_lmc < 0 or datum_mmb < 0:
+        raise ValueError(f"{name}: datum boundary sizes cannot be negative ({datum_lmc:g}, {datum_mmb:g})")
+    shift_tol = abs(float(datum_lmc) - float(datum_mmb)) / 2.0
+    tag = "SEP REQT" if separate else "SIM REQT"
+    src = source or f"datum shift ({datum_lmc:g} - {datum_mmb:g})/2 [{drf or 'DRF'} {tag}]"
+    return Contributor(name, 0.0, shift_tol, kind="datum shift", part=part, source=src,
+                       drf=drf, separate=separate)
+
+
+def apply_simultaneous_requirements(contributors):
+    """Enforce ASME Y14.5 Simultaneous vs Separate Requirements on datum-shift contributors.
+
+    Multiple ``kind == 'datum shift'`` lines sharing the same non-empty ``drf`` with
+    ``separate=False`` cannot shift independently in one assembly: only the largest shift
+    for that DRF is retained (the others are zeroed out in the returned list). Lines marked
+    ``separate=True`` (``SEP REQT``) remain independent.
+    """
+    cs = list(contributors)
+    best_by_drf = {}
+    for idx, c in enumerate(cs):
+        if c.kind == "datum shift" and c.drf and not c.separate:
+            prev = best_by_drf.get(c.drf)
+            if prev is None or c.tolerance > cs[prev].tolerance:
+                best_by_drf[c.drf] = idx
+    out = []
+    for idx, c in enumerate(cs):
+        if c.kind == "datum shift" and c.drf and not c.separate and best_by_drf.get(c.drf) != idx:
+            out.append(Contributor(
+                c.name, 0.0, 0.0, 0.0, direction=c.direction, kind=c.kind, part=c.part,
+                source=f"{c.source} (merged by SIM REQT on {c.drf})",
+                distribution=c.distribution, drf=c.drf, separate=False,
+            ))
+        else:
+            out.append(c)
+    return out
 
 
 # ---------------------------------------------------------------- fastener and boundary formulas
@@ -258,6 +310,26 @@ def monte_carlo(contributors, samples, seed=1, sigma=3.0, lsl=None, usl=None):
         raise ValueError(f"samples must be greater than zero, not {samples:g}")
     if sigma <= 0:
         raise ValueError(f"sigma must be greater than zero, not {sigma:g}")
+    n = int(samples)
+    if _np is not None:
+        rng = _np.random.default_rng(int(seed))
+        acc = _np.zeros(n, dtype=_np.float64)
+        for c in contributors:
+            s = float(c.direction)
+            if c.tolerance == 0.0:
+                acc += s * c.mean
+            elif c.distribution == "uniform":
+                acc += s * rng.uniform(c.lower, c.upper, size=n)
+            else:
+                acc += s * rng.normal(c.mean, c.tolerance / sigma, size=n)
+        m = float(acc.mean())
+        sd = float(acc.std())
+        lo = float(acc.min())
+        hi = float(acc.max())
+        below = int(_np.count_nonzero(acc < lsl)) if lsl is not None else 0
+        above = int(_np.count_nonzero(acc > usl)) if usl is not None else 0
+        return {"samples": n, "seed": seed, "mean": m, "sd": sd, "min": lo, "max": hi,
+                "below": below, "above": above, "ppm": (below + above) / n * 1e6}
     rng = random.Random(seed)
     draws = []
     for c in contributors:
@@ -271,7 +343,7 @@ def monte_carlo(contributors, samples, seed=1, sigma=3.0, lsl=None, usl=None):
     total = total2 = 0.0
     lo = hi = None
     below = above = 0
-    for _ in range(int(samples)):
+    for _ in range(n):
         v = 0.0
         for d, s in zip(draws, signs):
             v += s * d()
@@ -283,10 +355,10 @@ def monte_carlo(contributors, samples, seed=1, sigma=3.0, lsl=None, usl=None):
             below += 1
         if usl is not None and v > usl:
             above += 1
-    m = total / samples
-    sd = math.sqrt(max(total2 / samples - m * m, 0.0))
-    return {"samples": int(samples), "seed": seed, "mean": m, "sd": sd, "min": lo, "max": hi,
-            "below": below, "above": above, "ppm": (below + above) / samples * 1e6}
+    m = total / n
+    sd = math.sqrt(max(total2 / n - m * m, 0.0))
+    return {"samples": n, "seed": seed, "mean": m, "sd": sd, "min": lo, "max": hi,
+            "below": below, "above": above, "ppm": (below + above) / n * 1e6}
 
 
 # ---------------------------------------------------------------- report

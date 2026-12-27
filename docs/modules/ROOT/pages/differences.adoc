@@ -45,15 +45,15 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Mirror Feature: select the feature first, then the command.
 * *Pattern Feature* has a Layout list as in NX (Linear, Circular); *Circular Pattern* opens it with Circular chosen, and *Multi-Transform* is a button of its own. NX's negative pitch is the pitch with *Reverse Direction*.
 * Design changes reopen the feature's dialog (*Edit Parameters*) rather than editing a dimension shown on the model.
-* The Part Navigator is NX-Style's own: timeline with Name/Type/Status, rollback bar, Dependencies and Details panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*. FreeCAD's tree stays as the *FreeCAD Tree* tab. The Assembly and Constraint Navigators are NX-Style's own (quantity, computed DOF, constraint status with reasons); there is no reference set, arrangement or lightweight representation. Unsuppressing a child does not bring its parent back.
-* Expressions have NX's dialog (kbd:[Ctrl+E]: name, formula, value, unit/type; interpart links to saved parts; suppression by expression), over a spreadsheet named `Expressions`; a dimension uses `=Expressions.name`. Names that are unit symbols (`N`, the newton) are refused. P-names label the driven dimensions in timeline order; there is no persistent p-number for every parameter, and no measured, list, part-family or KF expressions.
+* The Part Navigator is NX-Style's own: timeline with Name/Type/Status, rollback bar, Dependencies and Details panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*. FreeCAD's tree stays as the *FreeCAD Tree* tab. The Assembly and Constraint Navigators are NX-Style's own (quantity, computed DOF, constraint status with reasons), paired with *Reference Sets* (`Model`, `Entire Part`, `Empty`) and *Arrangements* (named placement configurations saved in the assembly); lightweight tessellated loading is not offered. Unsuppressing a child does not bring its parent back.
+* Expressions have NX's dialog (kbd:[Ctrl+E]: name, formula, value, unit/type; interpart links to saved parts; suppression by expression), over a spreadsheet named `Expressions`; a dimension uses `=Expressions.name`. *Tools › Part Families* manages tabular variants with `DB_PART_NO` and exports CSV, JSON, and ISO 13584-20 Part 21 expression files. Names that are unit symbols (`N`, the newton) are refused. P-names label the driven dimensions in timeline order; there is no persistent p-number for every parameter, and no measured, list, or KF expressions.
 * Assign Material applies at once and closes with *Close*; FreeCAD 1.1 gives the body the material's colour.
 
 == Assemblies
 
 * One FreeCAD joint can do the work of two NX constraints (Touch/Align plus an axis). Touch/Align removes the normal separation only; add Parallel for the tilts. Concentric seats the faces; Align Axes plus Touch/Align (Fit) leaves the axial position to you.
 * Degrees of freedom are computed from the constraint graph (the solver exposes none) and shown per component in the Assembly Navigator; constraint status is measured from the placements, because the solver reports success even when it drops a constraint.
-* Exploded View has a distance field and tracelines and is saved in the assembly; on a drawing it is a saved shape, not a live explosion. Arrangements, reference sets and lightweight loading are not offered.
+* Exploded View has a distance field and tracelines and is saved in the assembly; on a drawing it is a saved shape, not a live explosion. *Reference Sets* (`Model`, `Entire Part`, `Empty`) and *Arrangements* (named multi-configuration placements persisted in the document) are built in; lightweight tessellated loading is not offered.
 * The parts list is a spreadsheet shown as a table on the drawing, with balloons numbered from its rows; regenerate it after components are added.
 * NX names a new assembly in the New dialog, FreeCAD at the first save.
 
@@ -71,8 +71,9 @@ This page lists the differences found by working through the xref:tutorials/inde
 
 == What cannot be matched
 
-* NX's icons are Siemens' and are not copied; NX-Style uses FreeCAD's icons and its own line icons.
-* Synchronous modelling goes no further than *Delete Face* (FreeCAD's Defeaturing).
+* NX's icons are Siemens' and are not copied; NX-Style uses FreeCAD's icons and its own original SVG icons.
+* Synchronous modelling covers *Pull Face*, *Offset Region*, *Replace Face*, *Resize Face / Hole*, and *Delete Face* (direct B-rep edits that also work on history-free imported `.prt`/STEP solids); NX's full constraint-preserving synchronous move/relate solver is not matched.
+* Layer Settings (kbd:[Ctrl+L]) provides NX 1-256 layers with standard categories (Solids 1-10, Sketches 21-40, Curves 41-60, Datums 61-80, Sheets 81-100, PMI 101-120, Reference 121-140) and work/selectable/visible-only/invisible states persisted in the document.
 * Feature dialogs are FreeCAD's task panels, in the Dialog tab (or floating, with `floating_task_panel`).
 
 == Shell, customisation and view
