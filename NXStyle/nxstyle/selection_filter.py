@@ -432,6 +432,16 @@ def rows_at(view, xy, layer="top"):
     return rows
 
 
+def direct_row(rows):
+    """The nearest thing under the pointer, when a command is collecting, takes it, and FreeCAD's own click would
+    pass on the body around it instead (selection_core.owner_selected); else None."""
+    if manager().top() is None or not rows or not rows[0]["ok"]:
+        return None
+    selected = [(s.DocumentName, s.ObjectName, sub) for s in Gui.Selection.getSelectionEx("", 0)
+                for sub in (s.SubElementNames or [""])]
+    return rows[0] if core.owner_selected(rows[0], selected) else None
+
+
 def select_row(row, clear=None):
     """Select a row the way a click would: replace the selection unless a dialog is collecting."""
     if clear is None:

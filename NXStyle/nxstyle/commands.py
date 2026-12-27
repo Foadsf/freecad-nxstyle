@@ -26,7 +26,8 @@ REPEATABLE_NXSTYLE = frozenset(
     "NXStyle_" + name for name in (
         "Extrude", "ExtrudeSubtract", "Revolve", "RevolveSubtract", "Hole",
         "Block", "Cylinder", "Cone", "Sphere", "MoveObject", "EdgeBlend", "Thread",
-        "ToggleSuppress"))
+        "Chamfer", "Draft", "Shell", "Rib", "PatternFeature", "PatternCircular",
+        "MirrorFeature", "ToggleSuppress"))
 
 
 def remember(name):
@@ -854,6 +855,28 @@ class HoleFeature(SketchFirstFeature):
         Gui.runCommand("PartDesign_NewSketch")
 
 
+class RibFeature(SketchFirstFeature):
+    """Rib: sketch first (or a selected sketch), then the NX Rib dialog (rib_ui)."""
+
+    def Activated(self):
+        sketch = _selected_sketch()
+        if sketch is not None:
+            from . import rib_ui
+            problem = rib_ui.profile_problem(sketch)
+            if _body_of(sketch) is None:
+                problem = problem or "Rib needs its sketch in a Body: move the sketch into one first"
+            if problem:
+                _hole_status(f"Rib: {problem}")
+                return
+            _activate_body(_body_of(sketch))
+            rib_ui.start(sketch=sketch)
+            return
+        pending_feature["command"] = "NXStyle_Rib"
+        pending_feature["sketch"] = None
+        pending_feature["support"] = _picked_support()
+        Gui.runCommand("PartDesign_NewSketch")
+
+
 class ControlledFeature(SketchFirstFeature):
     """A feature run by the command controller (controller.py): the same sketch-first start, then the NX
     command panel with the Boolean, one undo step, and Cancel that leaves nothing behind."""
@@ -873,8 +896,8 @@ class ControlledFeature(SketchFirstFeature):
 
 class EditParameters:
     """NX Edit Parameters: a feature the controller has an adapter for opens in its command panel, a primitive
-    (Block, Cylinder, Cone, Sphere), a Thread or a Hole in its NX dialog; any other feature opens FreeCAD's
-    own dialog (Std_Edit)."""
+    (Block, Cylinder, Cone, Sphere), a Thread, a Hole or a modelling interior (Edge Blend, Chamfer, Draft,
+    Shell, Rib, Pattern, Mirror) in its NX dialog; any other feature opens FreeCAD's own dialog (Std_Edit)."""
 
     @staticmethod
     def _feature():
@@ -900,10 +923,41 @@ class EditParameters:
         sel = Gui.Selection.getSelection()
         return hole_ui.editable(sel[0]) if len(sel) == 1 else None
 
+    @staticmethod
+    def _modelling():
+        """A dress-up (Edge Blend, Chamfer, Draft, Shell), Pattern, Mirror or Rib feature:
+        (module, feature) for its NX dialog. Rib is checked before the controller, whose
+        Extrude adapter would otherwise claim its Pad."""
+        from . import dressup_ui, pattern_ui, rib_ui
+        sel = Gui.Selection.getSelection()
+        if len(sel) != 1:
+            return None
+        if rib_ui.editable(sel[0]) is not None:
+            return "rib", sel[0]
+        if dressup_ui.editable(sel[0]) is not None:
+            return "dressup", sel[0]
+        if pattern_ui.editable(sel[0]) is not None:
+            return "pattern", sel[0]
+        if pattern_ui.mirror_editable(sel[0]) is not None:
+            return "mirror", sel[0]
+        return None
+
+    @staticmethod
+    def _open_modelling(kind, feature):
+        from . import dressup_ui, pattern_ui, rib_ui
+        if kind == "rib":
+            return rib_ui.start(feature=feature)
+        if kind == "dressup":
+            return dressup_ui.edit(feature)
+        if kind == "pattern":
+            return pattern_ui.start_pattern(feature=feature)
+        return pattern_ui.start_mirror(feature=feature)
+
     def GetResources(self):
         return {"MenuText": "Edit Parameters",
                 "ToolTip": "Reopen the selected feature's dialog; an Extrude or a Revolve opens in the NX command "
-                           "panel, a Block, Cylinder, Cone, Sphere, Thread or Hole in its NX dialog",
+                           "panel, a Block, Cylinder, Cone, Sphere, Thread, Hole, Edge Blend, Chamfer, Draft, "
+                           "Shell, Rib, Pattern or Mirror in its NX dialog",
                 "Pixmap": _pixmap("Std_Edit", "Std_DlgParameter")}
 
     def IsActive(self):
@@ -925,6 +979,12 @@ class EditParameters:
         if hole is not None:
             Gui.Selection.clearSelection()
             hole_ui.start(feature=hole)
+            return
+        modelling = self._modelling()
+        if modelling is not None:
+            kind, feature = modelling
+            Gui.Selection.clearSelection()
+            self._open_modelling(kind, feature)
             return
         feat = self._feature()
         if feat is None:
@@ -948,6 +1008,19 @@ def continue_pending_feature(sketch):
         return False
     if callable(cmd):
         return cmd(sketch)
+    if cmd == "NXStyle_Rib":
+        from . import rib_ui
+        problem = rib_ui.profile_problem(sketch)
+        if _body_of(sketch) is None:
+            problem = problem or "Rib needs its sketch in a Body: move the sketch into one first"
+        if problem:
+            _hole_status(f"Rib: {problem}")
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(sketch)   # left selected, so it can be edited and retried
+            return False
+        _activate_body(_body_of(sketch))
+        Gui.Selection.clearSelection()
+        return rib_ui.start(sketch=sketch) is not None
     if cmd == "PartDesign_Hole":
         problem = hole_problem(sketch, support)
         if problem:
@@ -1003,12 +1076,18 @@ def register(apps):
         "NXStyle_Hole": HoleFeature("PartDesign_Hole", "Hole",
                                            "Hole: pick a face or plane, place the hole centres (circles), "
                                            "Finish Sketch continues into the Hole dialog", "PartDesign_Hole"),
+        "NXStyle_Rib": RibFeature(None, "Rib",
+                                  "Rib: sketch a closed profile, Finish Sketch continues into the Rib dialog "
+                                  "(thickness, draft)", "PartDesign_Pad"),
     }
-    from . import (alignment_ui, carbon_ui, claims, clearance, collector_ui, drafting_ui, gdt_ui, move_ui, msa_ui,
-                   motion_ui, parametric_ui, pmi_ui, package_ui, position_ui, primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui,
-                   thread_ui,
-                   titleblock_ui)
+    from . import (alignment_ui, carbon_ui, claims, clearance, collector_ui, drafting_ui, dressup_ui, gdt_ui,
+                   motion_ui, move_ui, msa_ui, parametric_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui,
+                   sheetmetal_ui, sketch_ui, stackup_ui, thread_ui, titleblock_ui)
     table.update(collector_ui.COMMANDS)
+    # tranche 2 modelling interiors: the single NX Edge Blend dialog supersedes the
+    # collector-then-stock route; Chamfer/Draft/Shell/Pattern/Mirror replace stock dialogs
+    table.update(dressup_ui.COMMANDS)
+    table.update(pattern_ui.COMMANDS)
     table.update(drafting_ui.COMMANDS)
     table.update(primitive_ui.COMMANDS)
     table.update(thread_ui.COMMANDS)

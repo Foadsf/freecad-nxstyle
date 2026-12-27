@@ -10,7 +10,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import collector_ui, navigator_status, quickpick
+from . import collector_ui, feature_ui, navigator_status, quickpick
 from . import selection_filter as sf
 from .qt import Qt, QtCore, QtWidgets
 
@@ -294,20 +294,22 @@ def gate_layers(smoke):
         tf = sh.type_filter
         tf.setCurrentIndex(tf.findData("edge"))
 
-        # --- command, then select
+        # --- command, then select: one NX Edge Blend dialog (no collector-then-stock route)
         Gui.Selection.clearSelection()
         Gui.runCommand("NXStyle_EdgeBlend")
         qwait(200)
-        panel = collector_ui.last_panel()
-        w = panel.widget
-        empty = (collector_ui.last_route(), w.status.text(), w.mark.text(), panel.accept(), w.message.text())
-        smoke.check("Edge Blend with nothing selected opens its collector: 'Select Edge (0)', marked as "
+        panel = feature_ui.current()
+        w = panel.blocks["edges"] if panel is not None else None
+        empty = (w.button.text(), w.count.text(), w.mark.text(), panel.accept(),
+                 panel.dialog.status.text()) if panel is not None else ()
+        smoke.check("Edge Blend with nothing selected opens its NX dialog: 'Select Edge (0)', marked as "
                     "needed, and OK is refused with the reason",
-                    empty[0] == "collector" and empty[1] == "Select Edge (0)" and empty[2] == "✱"
-                    and empty[3] is False and "at least 1 edge" in empty[4] and Gui.Control.activeDialog(), empty)
+                    empty[:4] == ("Select Edge", "(0)", "✱", False)
+                    and "Select Edge is required" in empty[4] and Gui.Control.activeDialog(), empty)
         when = tf.setCurrentIndex(tf.findData("face")) or m.history[-1]
         Gui.Selection.addSelection(doc.Name, "Round", top)
         face_refused = ("Round", top) not in leaf_selected()
+        face_why = panel.refused["edges"]           # the dialog shows the latest refusal only
         Gui.Selection.addSelection(doc.Name, "Round", arc)
         chain = sorted(s for o, s in leaf_selected() if o == "Round")
         smoke.check("a Type Filter change during the command does not replace the command's gate: a face is "
@@ -316,18 +318,21 @@ def gate_layers(smoke):
                     f"global {m.global_kind}, installed {when}, selection {chain}")
         smoke.check("Tangent Curves: one pick on the rounded corner collects the smooth chain (line, arc, line), "
                     "and the collector counts it",
-                    len(chain) == 3 and line in chain and panel.collector.count == 3 and w.status.text() ==
-                    "Select Edge (3)" and w.mark.text() == "✔", f"{chain}, {w.status.text()}")
+                    len(chain) == 3 and line in chain and len(panel.picks["edges"]) == 3
+                    and w.count.text() == "(3)" and w.mark.text() == "✔",
+                    f"{chain}, {w.count.text()}")
         Gui.Selection.addSelection(doc.Name, "OtherBox", "Edge1")
+        other_why = panel.refused["edges"]
         Gui.Selection.addSelection(doc.Name, "Loose", "Edge1")
-        reasons = [r for _, r in panel.collector.rejected]
-        smoke.check("the collector says why it refused picks: a face, an edge of another body, an edge "
+        loose_why = panel.refused["edges"]
+        reasons = [face_why, other_why, loose_why]
+        smoke.check("the dialog says why it refused picks: a face, an edge of another body, an edge "
                     "outside any body",
-                    any("is a face" in r for r in reasons) and any("works on one body" in r for r in reasons)
-                    and any("not in one" in r for r in reasons) and "not in one" in w.message.text()
-                    and panel.collector.count == 3, reasons)
-        panel.reject()
-        qwait(100)
+                    "is a face" in face_why and "works on one body" in other_why
+                    and "not in one" in loose_why and "not in one" in w.message.text()
+                    and len(panel.picks["edges"]) == 3, reasons)
+        panel.cancel()      # the Cancel button: reject, then close the dialog (reject alone leaves it open)
+        qwait(500)          # the shell's 300 ms tick puts the gate back
         restored = (m.history[-1], not Gui.Control.activeDialog(), leaf_selected())
         Gui.Selection.addSelection(doc.Name, "Round", top)
         Gui.Selection.addSelection(doc.Name, "Round", line)
@@ -345,32 +350,36 @@ def gate_layers(smoke):
         n0 = len(doc.Objects)
         Gui.runCommand("NXStyle_EdgeBlend")
         qwait(200)
-        panel = collector_ui.last_panel()
-        pre = (collector_ui.last_route(), panel.collector.count, [r for _, r in panel.collector.rejected],
-               leaf_selected())
-        ok = panel.accept()
-        qwait(800)
+        panel = feature_ui.current()
+        pre = (len(panel.picks["edges"]), panel.refused["edges"], leaf_selected())
+        from .smoke_primitives import ok as press_ok      # that module imports this one
+        ok = press_ok()         # the button, as the user and MB2 press it: FreeCAD closes the dialog on it
         fillets = [o for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"]
         handed = fillets[0].Base[1] if fillets and fillets[0].Base else None
         smoke.check("preselected edge + face, then Edge Blend: the edge is collected, the face refused with the "
-                    "reason and deselected; OK hands the edge to FreeCAD's Fillet",
-                    pre[0] == "collector" and pre[1] == 1 and any("is a face" in r for r in pre[2])
-                    and pre[3] == [("Round", line)] and ok and len(doc.Objects) == n0 + 1 and handed == [line],
+                    "reason and deselected; OK commits the Fillet in the same dialog, one undo step",
+                    pre[0] == 1 and "is a face" in pre[1] and pre[2] == [("Round", line)] and ok and len(doc.Objects) == n0 + 1
+                    and handed == [line] and not Gui.Control.activeDialog(),
                     f"{pre}; fillet base {handed}")
-        cancel_task_dialog()
+        doc.undo()
         qwait(300)
 
-        # --- select, then command: all usable: straight to FreeCAD's Fillet (the tutorials' route)
+        # --- select, then command: all usable: the NX dialog opens with a live preview
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(doc.Name, "Round", line)
         Gui.runCommand("NXStyle_EdgeBlend")
-        qwait(800)
-        direct = (collector_ui.last_route(), bool(Gui.Control.activeDialog()),
-                  [o.Name for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"])
-        cancel_task_dialog()
         qwait(300)
-        smoke.check("preselected usable edges, then Edge Blend: FreeCAD's Fillet opens at once with them",
-                    direct[0] == "direct" and direct[1] and len(direct[2]) == 1, direct)
+        panel = feature_ui.current()
+        direct = (panel is not None and len(panel.picks["edges"]) == 1,
+                  bool(Gui.Control.activeDialog()),
+                  [o.Name for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"])
+        panel.cancel()
+        qwait(500)
+        smoke.check("preselected usable edges, then Edge Blend: the NX dialog opens with them collected and a "
+                    "preview Fillet; Cancel leaves nothing",
+                    direct[0] and direct[1] and len(direct[2]) == 1
+                    and not [o for o in doc.Objects if o.TypeId == "PartDesign::Fillet" and o.Name != "Round"],
+                    direct)
 
         # --- one of FreeCAD's own dialogs with a gate of its own (FreeCAD's reference selection works so)
         class TheirGate:

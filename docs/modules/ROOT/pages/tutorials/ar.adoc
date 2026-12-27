@@ -26,7 +26,7 @@ Type Diameter 14.478 (0.57 in), choose *Intersect*, and click *OK*.
 === 3. The other half
 
 Select the Intersect in the Part Navigator and click *Mirror Feature* (Home › Pattern).
-Choose *Transform body*, so that the whole half is mirrored.
+Choose the mode *Body in Place (united)*, so that the whole half is mirrored.
 In the plane list choose *Select reference…* and pick the half's flat top face.
 FreeCAD shows the origin planes while you pick, and one of them is in front of the face: press and hold MB1 and choose the face in QuickPick.
 Press MB2.
@@ -54,4 +54,4 @@ The finished nut is compared with the book's dimensions built by FreeCAD's Part 
 == What differs from NX
 
 * NX 12 draws the hexagon with Insert > Curve > Polygon. Here, as in NX 2212, it is drawn in a sketch.
-* The book mirrors the half with Edit > Transform > Mirror Through a Plane, Copy, then unites the two bodies. NX-Style's Mirror Feature in Transform body mode does both, and the copy keeps following the half.
+* The book mirrors the half with Edit > Transform > Mirror Through a Plane, Copy, then unites the two bodies. NX-Style's Mirror Feature in Body in Place mode does both, and the copy keeps following the half.

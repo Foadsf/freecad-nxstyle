@@ -26,6 +26,6 @@ include::partial$outcome-legend.adoc[]
 == What differs from NX
 
 * Mirror Feature: select the feature first, then start the command.
-* NX's one Pattern Feature with a Layout list is two buttons here; the axis is chosen in the dialog.
+* *Circular Pattern* opens the Pattern Feature dialog with the Circular layout chosen; the axis is picked in Specify Axis.
 * Projected View is a projection group: a second Base View stands in for a view dragged off the base view.
 * A new section view lands on its base view and is moved afterwards.

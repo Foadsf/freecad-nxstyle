@@ -241,3 +241,12 @@ def select_through(rows):
     if not rows or rows[0]["ok"]:
         return None
     return next((r for r in rows if r["ok"]), None)
+
+
+def owner_selected(row, selected):
+    """Is what holds the row's element selected as a whole, and the element itself not? FreeCAD answers a click on
+    a face of a selected feature with the body around it. selected: [(doc, top, sub)], a whole object's sub empty
+    or ending in a dot."""
+    here = [plain(sub) for doc, top, sub in selected if (doc, top) == (row["doc"], row["top"])]
+    sub = plain(row["sub"])
+    return sub not in here and any(sub.startswith(s) for s in here if not s or s.endswith("."))
