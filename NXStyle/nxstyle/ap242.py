@@ -145,31 +145,161 @@ def plan(annotations, standard="ISO", general=None):
 
 
 # ------------------------------------------------------------------ the file (pure)
-_LAF = re.compile(r"LIMITS_AND_FITS\('([^']*)','([^']*)','([^']*)','([^']*)'\)")
+_LAF = re.compile(r"LIMITS_AND_FITS\s*\(\s*'((?:[^']|'')*)'\s*,\s*'((?:[^']|'')*)'\s*,"
+                  r"\s*'((?:[^']|'')*)'\s*,\s*'((?:[^']|'')*)'\s*\)")
+
+
+def _laf_spans(text):
+    """[(start, end, (letter, kind, grade, rest))] of LIMITS_AND_FITS entities in STEP text,
+    ignoring any inside strings or comments and allowing Part 21 spacing and '' escapes."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text[i] == "'":
+            i += 1
+            while i < n:
+                if text[i] == "'":
+                    if text[i + 1:i + 2] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        m = _LAF.match(text, i)
+        if m and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+            out.append((m.start(), m.end(), tuple(g.replace("''", "'") for g in m.groups())))
+            i = m.end()
+            continue
+        i += 1
+    return out
+
+
+def _parse(text):
+    """The p21.File of a STEP text, or None when it is a fragment the Part 21 reader refuses
+    (the regex fallbacks below then do their best, as before)."""
+    from . import p21
+    try:
+        return p21.loads(text)
+    except Exception:
+        return None
+
+
+def _measure_value(v):
+    """The number of a measure parameter: a plain number, a Typed measure, or None."""
+    from . import p21
+    if isinstance(v, p21.Typed):
+        return _measure_value(v.value)
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and not isinstance(v, p21.Ref):
+        return float(v)
+    return None
+
+
+def _instance_measure(inst):
+    """The number an instance carries as a measure (MEASURE_WITH_UNIT and friends), or None."""
+    from . import p21
+    if inst is None:
+        return None
+    for r in inst.records:
+        for p in r.params:
+            v = _measure_value(p)
+            if v is not None:
+                return v
+            if isinstance(p, p21.Typed):
+                v = _measure_value(p.value)
+                if v is not None:
+                    return v
+    return None
+
+
+def _nominal_of_dimension(f, dim_ref):
+    """Nominal of a DIMENSIONAL_SIZE/LOCATION instance, through its
+    DIMENSIONAL_CHARACTERISTIC_REPRESENTATION to the representation's measure item."""
+    from . import p21
+    for inst in f:
+        r = inst.record("DIMENSIONAL_CHARACTERISTIC_REPRESENTATION")
+        if r is None or len(r.params) < 2 or not isinstance(r.params[0], p21.Ref) \
+                or int(r.params[0]) != int(dim_ref) or not isinstance(r.params[1], p21.Ref):
+            continue
+        rep = f.get(r.params[1])
+        if rep is None:
+            continue
+        for rec in rep.records:
+            for p in rec.params:
+                if isinstance(p, list):
+                    for item in p:
+                        if isinstance(item, p21.Ref):
+                            v = _instance_measure(f.get(item))
+                            if v is not None:
+                                return v
+    return None
 
 
 def fix_limits_and_fits(text, fits):
-    """Put the ISO 286 class each dimension has into the LIMITS_AND_FITS entities of a STEP file:
-    fits is the (letter, grade, 'hole'/'shaft') of each dimension with a class, in file order.
-    Returns (text, number of entities changed); the text is unchanged when the counts disagree."""
-    found = _LAF.findall(text)
-    if len(found) != len(fits):
+    """Put the ISO 286 class each dimension has into the LIMITS_AND_FITS entities of a STEP file.
+
+    fits: (letter, grade, 'hole'/'shaft') per dimension with a class, optionally with its
+    nominal as a fourth element. OCCT writes the letter and kind of each entity correctly and
+    only the grade two too high (see the module docstring), so an entity is matched to its
+    dimension by letter and kind -- and by nominal, through the entity graph
+    (PLUS_MINUS_TOLERANCE -> dimensional characteristic -> nominal), when nominals are given
+    or the letter/kind alone is ambiguous -- never by file order, which would swap classes
+    between dimensions when OCCT emits them in another order. Returns (text, entities changed);
+    the text is unchanged when the counts disagree or a match is ambiguous."""
+    spans = _laf_spans(text)
+    fits = [tuple(x) for x in fits]
+    if len(spans) != len(fits):
         return text, 0
-    it = iter(fits)
-    changed = [0]
-
-    def repl(m):
-        letter, grade, kind = next(it)
-        new = f"LIMITS_AND_FITS('{letter}','{kind}','{grade}','{m.group(4)}')"
-        if new != m.group(0):
-            changed[0] += 1
-        return new
-
-    return _LAF.sub(repl, text), changed[0]
+    # nominal of each entity, when the text parses and the graph carries it
+    nominals = [None] * len(spans)
+    f = _parse(text)
+    if f is not None:
+        from . import p21
+        laf_ids = [inst.id for inst in f if inst.record("LIMITS_AND_FITS") is not None]
+        if len(laf_ids) == len(spans):
+            for k, iid in enumerate(laf_ids):
+                for inst in f:
+                    r = inst.record("PLUS_MINUS_TOLERANCE")
+                    if r is not None and len(r.params) >= 2 and isinstance(r.params[0], p21.Ref) \
+                            and int(r.params[0]) == iid and isinstance(r.params[1], p21.Ref):
+                        nominals[k] = _nominal_of_dimension(f, r.params[1])
+                        break
+    remaining = list(range(len(fits)))
+    assignment = []
+    for k, (_s, _e, (letter, kind, _grade, _rest)) in enumerate(spans):
+        cands = [j for j in remaining
+                 if fits[j][0].upper() == letter.upper() and fits[j][2].lower() == kind.lower()]
+        if nominals[k] is not None:
+            by_nominal = [j for j in cands if len(fits[j]) > 3 and fits[j][3] is not None
+                          and abs(float(fits[j][3]) - nominals[k]) < 1e-9]
+            if by_nominal:
+                cands = by_nominal
+        if len(cands) != 1:
+            # identical classes are interchangeable; anything else is ambiguous: decline
+            if cands and len({(fits[j][0], fits[j][1], fits[j][2]) for j in cands}) == 1:
+                cands = cands[:1]
+            else:
+                return text, 0
+        assignment.append(cands[0])
+        remaining.remove(cands[0])
+    out, pos, changed = [], 0, 0
+    for (start, end, (_letter, _kind, _grade, rest)), j in zip(spans, assignment):
+        letter, grade, kind = fits[j][0], fits[j][1], fits[j][2]
+        new = f"LIMITS_AND_FITS('{letter}','{kind}','{grade}','{rest.replace(chr(39), chr(39) * 2)}')"
+        out.append(text[pos:start])
+        out.append(new)
+        changed += new != text[start:end]
+        pos = end
+    out.append(text[pos:])
+    return "".join(out), changed
 
 
 def _entities(text):
-    """{id: 'ENTITY(...)'} of a STEP file's DATA section, complex entities joined to one line."""
+    """{id: 'ENTITY(...)'} of a STEP file's DATA section, complex entities joined to one line.
+    Regex fallback for fragments; whole files are read with the Part 21 parser."""
     body = text[text.find("DATA;"):]
     out = {}
     for m in re.finditer(r"#(\d+)\s*=\s*(.*?);\s*(?=#\d+\s*=|ENDSEC)", body, re.S):
@@ -183,6 +313,24 @@ _NUM = r"([-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?)"
 def signed_tolerances(text):
     """[(nominal, lower, upper)] of every ± tolerance in a STEP file, signed as written (OCCT's reader
     returns only the size of the lower bound, so a lower bound above nominal would come back below it)."""
+    f = _parse(text)
+    if f is not None:
+        from . import p21
+        out = []
+        for inst in f:
+            r = inst.record("PLUS_MINUS_TOLERANCE")
+            if r is None or len(r.params) < 2 or not all(isinstance(p, p21.Ref) for p in r.params[:2]):
+                continue
+            tv_inst = f.get(r.params[0])
+            tv = tv_inst.record("TOLERANCE_VALUE") if tv_inst is not None else None
+            nominal = _nominal_of_dimension(f, r.params[1])
+            if tv is None or nominal is None or len(tv.params) < 2:
+                continue
+            lo = _instance_measure(f.get(tv.params[0])) if isinstance(tv.params[0], p21.Ref) else None
+            up = _instance_measure(f.get(tv.params[1])) if isinstance(tv.params[1], p21.Ref) else None
+            if lo is not None and up is not None:
+                out.append((nominal, lo, up))
+        return out
     ents = _entities(text)
 
     def number(i):
@@ -217,7 +365,14 @@ def summary(text):
     """The semantic PMI a STEP file holds, read from its entities:
     {"schema", "datums": [letters], "datum_systems": n, "dimensions": {"diameter": n, ...},
      "locations": n, "plus_minus": n, "fits": ["H7", ...], "tolerances": {"POSITION_TOLERANCE": n},
-     "material_requirements": n, "values": [tolerance values]}"""
+     "material_requirements": n, "values": [tolerance values]}
+
+    Read with the Part 21 parser, so semicolons or escaped apostrophes inside strings, named
+    DATA sections and several DATA sections are all handled; the regex reading below is only
+    a fallback for fragments that are not whole exchange structures."""
+    f = _parse(text)
+    if f is not None:
+        return _summary_parsed(f)
     head = text[: text.find("DATA;")] if "DATA;" in text else text[:4000]
     sm = re.search(r"FILE_SCHEMA\s*\(\s*\(\s*'([^'{]*)", head)
     ents = _entities(text)
@@ -262,6 +417,57 @@ def summary(text):
     s["values"].sort()
     return s
 
+
+def _summary_parsed(f):
+    from . import p21
+    schemas = f.schemas
+    schema = schemas[0].split("{")[0].strip(" .") if schemas else ""
+    s = {"schema": schema, "datums": [], "datum_systems": 0, "dimensions": {},
+         "locations": 0, "plus_minus": 0, "fits": [], "tolerances": {}, "material_requirements": 0, "values": []}
+    types = set(ENTITY.values())
+    toleranced = set()
+    for inst in f:
+        names = inst.names
+        for r in inst.records:
+            if r.name == "DATUM" and r.params and isinstance(r.params[-1], str):
+                s["datums"].append(r.params[-1])
+            elif r.name == "DATUM_SYSTEM":
+                s["datum_systems"] += 1
+            elif r.name == "DIMENSIONAL_SIZE" and len(r.params) >= 2 and isinstance(r.params[1], str):
+                s["dimensions"][r.params[1]] = s["dimensions"].get(r.params[1], 0) + 1
+            elif r.name in ("DIMENSIONAL_LOCATION", "DIRECTED_DIMENSIONAL_LOCATION", "ANGULAR_LOCATION"):
+                s["locations"] += 1
+            elif r.name == "PLUS_MINUS_TOLERANCE" and len(r.params) >= 2:
+                toleranced.add(int(r.params[1]) if isinstance(r.params[1], p21.Ref) else repr(r.params[1]))
+            elif r.name == "LIMITS_AND_FITS" and len(r.params) >= 3:
+                s["fits"].append(f"{r.params[0]}{r.params[2]}")
+        found = [t for t in types if t in names]
+        for t in found:
+            s["tolerances"][t] = s["tolerances"].get(t, 0) + 1
+        if found:
+            mods = inst.record("GEOMETRIC_TOLERANCE_WITH_MODIFIERS")
+            if mods is not None and any(isinstance(x, p21.Enum) and str(x) in
+                                        ("MAXIMUM_MATERIAL_REQUIREMENT", "LEAST_MATERIAL_REQUIREMENT")
+                                        for p in mods.params for x in (p if isinstance(p, list) else [p])):
+                s["material_requirements"] += 1
+            # the tolerance value: the measure the GEOMETRIC_TOLERANCE (or the tolerance record
+            # itself, in the simple form) points at
+            for r in inst.records:
+                if r.name == "GEOMETRIC_TOLERANCE" or r.name in types:
+                    for p in r.params:
+                        if isinstance(p, p21.Ref):
+                            v = _instance_measure(f.get(p))
+                            if v is not None:
+                                s["values"].append(v)
+                                break
+                    else:
+                        continue
+                    break
+    s["plus_minus"] = len(toleranced)
+    s["datums"].sort()
+    s["fits"].sort()
+    s["values"].sort()
+    return s
 
 def summary_text(s):
     dims = ", ".join(f"{n} {k}" for k, n in sorted(s["dimensions"].items())) or "none"
@@ -449,7 +655,7 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
                 else:
                     d.SetClassOfTolerance(kind == "hole", variance,
                                           getattr(X, f"XCAFDimTolObjects_DimensionGrade_IT{grade}"))
-                    fits.append(r["fit"])
+                    fits.append(r["fit"] + (r["nominal"],))  # nominal ties the entity to its dimension
             XCAFDoc_Dimension.Set(lab).SetObject(d)
             if r["size"] and len(on) == 1:
                 dimtol.SetDimension(on[0], lab)
@@ -492,6 +698,9 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
     if "NUL REF" in text:
         problems.append("the STEP file has null references: a PMI attachment did not reach the model")
     text, _ = fix_limits_and_fits(text, fits)
+    if fits and summary(text)["fits"] != sorted(f"{letter}{grade}" for letter, grade, _k, _n in fits):
+        problems.append("the LIMITS_AND_FITS classes in the file do not match the annotations' "
+                        "ISO 286 classes (the repair declined rather than guess)")
     with open(path, "w", encoding="latin-1", newline="") as f:
         f.write(text)
     return summary(text), problems

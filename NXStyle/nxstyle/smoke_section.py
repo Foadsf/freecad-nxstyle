@@ -367,6 +367,7 @@ def scenario(smoke, name="SmokeSection", planted=False):
                 Gui.getDocument(before.Name)
         except Exception:
             smoke.info["section: cleanup"] = traceback.format_exc()
+            smoke.check("section: cleanup cleaned up", False, traceback.format_exc().splitlines()[-1])
 
 
 def revolve_wall(smoke, run):
@@ -654,6 +655,7 @@ def typed_limits(smoke, name="SmokeRevolveLimits"):
                 Gui.getDocument(before.Name)
         except Exception:
             smoke.info["section: limits cleanup"] = traceback.format_exc()
+            smoke.check("section: limits cleanup cleaned up", False, traceback.format_exc().splitlines()[-1])
 
 
 def typed_limits_control(smoke):
@@ -840,6 +842,7 @@ def attachment_first(smoke, name="SmokeAttachFirst", planted=False):
                 Gui.getDocument(before.Name)
         except Exception:
             smoke.info["section: attachment-first cleanup"] = traceback.format_exc()
+            smoke.check("section: attachment-first cleanup cleaned up", False, traceback.format_exc().splitlines()[-1])
 
 
 def attachment_first_control(smoke):

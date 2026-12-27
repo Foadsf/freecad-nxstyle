@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   qt-interactions:
     strategy:
@@ -21,9 +24,11 @@ jobs:
       - name: Install Qt runtime libraries on Linux
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1
-      - run: python -m pip install PySide6
+      - run: python -m pip install PySide6==6.8.0.2
       - name: Real Qt icons, command help, Finder and keyboard interactions
         run: python -m unittest discover -s tests -p '*_qt.py' -v
+      - name: UI regression tests that need Qt
+        run: python -m unittest discover -s tests -p 'test_bughunt_ui.py' -v
       - name: Render icon contact sheet
         run: python tools/preview_icons.py --out icon-preview.png
       - uses: actions/upload-artifact@v4
@@ -67,16 +72,38 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      NXSTYLE_REQUIRE_VENDOR: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Lint (errors only)
         run: |
-          python -m pip install ruff
+          python -m pip install ruff==0.17.7
           ruff check --select F,E9 .
       - name: Launcher unit tests (no FreeCAD needed)
         run: python -m unittest discover -s tests -v
       - name: Ribbon definitions are valid JSON
         run: python -c "import json, glob; [json.load(open(f, encoding='utf-8')) for f in glob.glob('NXStyle/nxstyle/resources/ribbons/*.json')]; print('ok')"
+  launcher-compat:
+    # the launcher runs on the system's Python, which may be older than FreeCAD's own
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest]
+        python: ["3.8", "3.10"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The launcher compiles and answers --help and --list
+        run: |
+          python -m py_compile launch_nx.py
+          python launch_nx.py --help
+          python launch_nx.py --list

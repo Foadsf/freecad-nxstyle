@@ -159,6 +159,7 @@ class TypedGuard(QtCore.QObject):
     def slotAbortTransaction(self, doc):
         if self.open_name is not None and self.open_name.startswith(GEOMETRY):
             self.pending = None
+            self.typed = []          # an aborted tool's values must not repair the next one
         self.open_name = None
 
     def slotCommitTransaction(self, doc):

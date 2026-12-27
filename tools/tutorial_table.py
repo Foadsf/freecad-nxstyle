@@ -10,7 +10,9 @@ Prints the outcome counts per tutorial (for the summary line above the table).
 import collections
 import json
 import os
+import re
 import sys
+import tempfile
 
 
 def key_of(step):
@@ -27,7 +29,7 @@ def row_id(line):
 
 
 def main(argv):
-    if not argv:
+    if not argv or len(argv) > 2:
         print(__doc__)
         return 2
     js = argv[0]
@@ -36,6 +38,9 @@ def main(argv):
         steps = json.load(f)["steps"]
     rows = []
     for r in steps:
+        if not re.fullmatch(r"[A-Z]{1,3}", key_of(r)):
+            print(f"refused: tutorial key {key_of(r)!r} is not a tutorial letter", file=sys.stderr)
+            return 1
         cells = [f"{key_of(r)}{r['n']}", r["nx"], r["replay"], f"**{r['outcome']}**", r["detail"]]
         # one table row per step: line breaks inside a cell would end the Markdown row
         rows.append("| " + " | ".join(" ".join(str(c).replace("|", "/").split()) for c in cells) + " |")
@@ -53,10 +58,16 @@ def main(argv):
         letters, n = row_id(ln)
         return len(letters), letters, n
     merged = sorted(kept + rows, key=order)
-    tmp = md + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines[:head + 2] + merged + lines[end:]))
-    os.replace(tmp, md)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(md)), prefix=".tutorial-table-",
+                               suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines[:head + 2] + merged + lines[end:]))
+        os.replace(tmp, md)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     counts = collections.Counter((key_of(r), r["outcome"]) for r in steps)
     print(f"replaced {end - head - 2 - len(kept)} rows of {','.join(sorted(ran, key=lambda k: (len(k), k)))} with "
           f"{len(rows)}; kept {len(kept)}")

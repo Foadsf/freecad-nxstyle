@@ -84,7 +84,12 @@ def material_and_mass(objs):
         name = name or mat.Name
         try:
             rho = mat.getPhysicalValue("Density")
-            rho = float(getattr(rho, "Value", rho))          # kg/m³ or kg/mm³ by the unit FreeCAD gives
+            if hasattr(rho, "getValueAs"):
+                rho = float(rho.getValueAs("kg/m^3"))        # the unit, not the magnitude, decides
+            elif isinstance(rho, str):
+                rho = float(rho.split()[0]) * (1e9 if "kg/mm" in rho else 1.0)
+            else:
+                rho = float(getattr(rho, "Value", rho))      # bare number: kg/m³ or kg/mm³ by magnitude
             vol = o.Shape.Volume                              # mm³
             mass += vol * (rho if rho < 1 else rho * 1e-9)
         except Exception:
@@ -214,8 +219,13 @@ class TitleBlockPanel:
     def accept(self):
         doc = self.page.Document
         doc.openTransaction("Populate Title Block")
-        apply(self.page, {f: e.text() for f, e in self.edits.items()}, self.template,
-              self.rows if self.revisions.isChecked() else None)
+        try:
+            apply(self.page, {f: e.text() for f, e in self.edits.items()}, self.template,
+                  self.rows if self.revisions.isChecked() else None)
+        except Exception as e:
+            doc.abortTransaction()               # never leave the transaction open behind the dialog
+            App.Console.PrintError(f"NX-Style: title block not populated: {e}\n")
+            return False
         doc.commitTransaction()
         Gui.Control.closeDialog()
         return True

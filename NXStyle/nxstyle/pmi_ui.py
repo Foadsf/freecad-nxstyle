@@ -255,7 +255,9 @@ def semantic(obj):
                  diameter=bool(obj.ZoneDiameter), modifier=mod, datums=[parse_datum(d) for d in obj.DatumReferences
                                                                        if d.strip()])
         style = getattr(obj, "FrameStyle", "Single Frame")
-        if style != "Single Frame" and float(getattr(obj, "LowerTolerance", 0.0)) > 0:
+        if style != "Single Frame":
+            # even a zero lower tolerance: the frame style says there is a lower row, and
+            # pmi.check reports the zero instead of the frame silently becoming single-row
             lm = {"None": ""}.get(obj.LowerMaterialCondition, obj.LowerMaterialCondition)
             a["frame"] = "composite" if style == "Composite Frame" else "single"
             a["lower"] = {"tolerance": float(obj.LowerTolerance), "modifier": lm,
@@ -1229,10 +1231,10 @@ def stack_values(o, part="tolerance"):
     a = semantic(o)
     general = settings(o.Document)[1]
     if a["kind"] == "dimension":
-        try:
-            p, m, _ = pmi.deviations(a, general)
-        except ValueError:
-            p = m = 0.0
+        # a deviation that cannot be determined (an angle with no general tolerance, a bad fit
+        # class) propagates: stackup_ui.evaluate records it as a problem and invalidates the
+        # stack, instead of a silent zero-tolerance contributor
+        p, m, _ = pmi.deviations(a, general)
         return a["nominal"], p, m
     if a["kind"] == "fcf":
         if part == "bonus":

@@ -19,7 +19,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import config, precise_input, primitive_core as core, selection_filter as sf
-from .qt import QtCore, QtWidgets
+from .qt import QtCore, QtWidgets, dialog_button, esc_cancels
 from .quantity_core import decimals_needed
 
 HISTORY = []                     # one dict per ended command (read by the self-test and the tutorial replay)
@@ -51,6 +51,50 @@ def log(text):
     import time
     TRACE.append(f"{time.strftime('%H:%M:%S')} {text}")
     del TRACE[:-80]
+
+
+def _open_transaction(panel):
+    App.setActiveTransaction(panel.name, True)
+    panel.transaction = App.getActiveTransaction()
+
+
+def _own_transaction(panel):
+    """The active transaction is the panel's own (by name; FreeCAD exposes no
+    stronger identity). A foreign transaction is never aborted or committed."""
+    try:
+        active = App.getActiveTransaction()
+    except Exception:
+        return False
+    return active is not None and getattr(panel, "transaction", None) is not None \
+        and active == panel.transaction
+
+
+def _close_transaction(panel, abort):
+    if _own_transaction(panel):
+        App.closeActiveTransaction(abort)
+        panel.transaction = None
+        return True
+    return False
+
+
+def _foreign_transaction(panel):
+    try:
+        return App.getActiveTransaction() is not None and not _own_transaction(panel)
+    except Exception:
+        return False
+
+
+def _own_dialog_open(panel):
+    """The panel's form is still in the Tasks dock (its dialog, not a foreign one)."""
+    w = getattr(panel, "form", None)
+    while w is not None:
+        try:
+            if w.objectName() == "Tasks":
+                return True
+            w = w.parentWidget()
+        except RuntimeError:
+            return False
+    return False
 
 
 def _int(e):
@@ -319,6 +363,7 @@ class PrimitivePanel:
         self.work_body = self._work_body()
         self.token = None
         self.timer = None
+        self.transaction = None
         self.candidates = []
         self.selection = []
         self.undo_names = list(self.doc.UndoNames) if self.doc is not None else []
@@ -668,10 +713,11 @@ class PrimitivePanel:
         the previous backend is left, and a new one is opened."""
         if self.built is not None:
             self._restore_visibility()
-            if App.getActiveTransaction():
-                App.closeActiveTransaction(True)
+            if _foreign_transaction(self):
+                raise core.CommandError("another transaction is active; the preview was left to it")
+            _close_transaction(self, True)
             self.doc.recompute()
-            App.setActiveTransaction(self.name, True)
+            _open_transaction(self)
         self.feature_name = self.body_name = self.boolean_name = None
         self.made_body = False
         self.built = (self.mode, self.target if self.mode != "none" else None)
@@ -780,11 +826,11 @@ class PrimitivePanel:
         if _alive(self.status):
             self.status.setText(text)
             self.status.setStyleSheet(STYLE[kind])
-        ok = _dialog_button(QtWidgets.QDialogButtonBox.Ok)
+        ok = _dialog_button(QtWidgets.QDialogButtonBox.Ok, self.form)
         if ok is not None:
             ok.setEnabled(self.error is None)
             ok.setToolTip(self.error or "")
-        apply = _dialog_button(QtWidgets.QDialogButtonBox.Apply)
+        apply = _dialog_button(QtWidgets.QDialogButtonBox.Apply, self.form)
         if apply is not None:
             apply.setEnabled(self.error is None)
 
@@ -793,13 +839,13 @@ class PrimitivePanel:
         self.open = True
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
-        self.token = sf.manager().push(self.layer)
+        self.token = sf.manager().push(self.layer, own_dialog=True)
         Gui.Selection.addObserver(self)
         self.selection = [(x.DocumentName, x.ObjectName, sub) for x in Gui.Selection.getSelectionEx("", 0)
                           for sub in (x.SubElementNames or ("",))]
         Gui.Selection.clearSelection()
         self.undo_names = list(self.doc.UndoNames)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         if self.edit:
             f = self.feature()
             base = getattr(f, "BaseFeature", None)
@@ -837,7 +883,9 @@ class PrimitivePanel:
             log(f"{self.command}: OK refused: {self.error}")
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._end("committed")
         return True
 
@@ -849,8 +897,9 @@ class PrimitivePanel:
     def cancel(self):
         """Esc: as the Cancel button."""
         if self.open:
+            own = _own_dialog_open(self)
             self.reject()
-            if Gui.Control.activeDialog():
+            if own and Gui.Control.activeDialog():
                 Gui.Control.closeDialog()
 
     def apply(self):
@@ -859,7 +908,9 @@ class PrimitivePanel:
         if self.error is not None or not self.open:
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._record("committed")
         self.visibility = {}
         self.feature_name = self.body_name = self.boolean_name = None
@@ -871,12 +922,14 @@ class PrimitivePanel:
         if self.target not in [b.Name for b in self.candidates]:
             self.target = self._default_target()
         self.steps["body"].fill(self.candidates, self.target)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         self._poll(force=True)
         return True
 
     def _commit(self):
-        App.closeActiveTransaction(False)
+        if not _close_transaction(self, False):
+            self.error = "another transaction is active; nothing was committed"
+            return False
         f = self.feature()
         if f is not None:
             self.committed.append(f)
@@ -884,6 +937,7 @@ class PrimitivePanel:
         _remembered[self.command] = {"type": v["type"], "dims": dict(v["dims"]),
                                      "vector": self.vector.currentText() if self.vector is not None else None,
                                      "reverse": self.reverse.isChecked() if self.reverse is not None else False}
+        return True
 
     def _end(self, outcome, note="", abort=False):
         if not self.open:
@@ -891,8 +945,10 @@ class PrimitivePanel:
         if abort:
             try:
                 self._restore_visibility()
-                if App.getActiveTransaction():
-                    App.closeActiveTransaction(True)
+                if _foreign_transaction(self):
+                    note = (note + "; " if note else "") + "another transaction is active; left alone"
+                else:
+                    _close_transaction(self, True)
                 if self.doc.Name in App.listDocuments():
                     self.doc.recompute()
             except Exception as e:
@@ -935,8 +991,10 @@ class PrimitivePanel:
 
 
 class _EscFilter(QtCore.QObject):
-    """Esc anywhere in the main window cancels, as NX's Esc does. A shortcut on Esc would take the key before the
-    task panel sees it, so the shortcut override is claimed as well (as controller._CancelFilter does)."""
+    """Esc in the panel or the 3D view cancels, as NX's Esc does; Esc in a text field
+    elsewhere (the Command Finder, a quantity field outside the panel) is that field's.
+    A shortcut on Esc would take the key before the task panel sees it, so the shortcut
+    override is claimed as well (as controller._CancelFilter does)."""
 
     def __init__(self, panel):
         super().__init__()
@@ -953,6 +1011,8 @@ class _EscFilter(QtCore.QObject):
             return False                       # Esc closes the open list first
         if QtWidgets.QApplication.activeModalWidget() is not None:
             return False
+        if not esc_cancels(obj, roots=(getattr(self.panel, "form", None),)):
+            return False
         if t == QtCore.QEvent.ShortcutOverride:
             ev.accept()
         else:
@@ -960,13 +1020,9 @@ class _EscFilter(QtCore.QObject):
         return True
 
 
-def _dialog_button(which):
-    dock = Gui.getMainWindow().findChild(QtWidgets.QDockWidget, "Tasks")
-    for box in dock.findChildren(QtWidgets.QDialogButtonBox) if dock is not None else []:
-        b = box.button(which)
-        if b is not None:
-            return b
-    return None
+def _dialog_button(which, form=None):
+    """The button of the dialog that holds form (qt.dialog_button), not another dialog's."""
+    return dialog_button(which, form)
 
 
 def _update_commands():
@@ -998,8 +1054,10 @@ def start(command, feature=None):
         import traceback
         App.Console.PrintError(f"NXStyle: {command} could not start: {e}\n{traceback.format_exc()}")
         panel.error = f"{command} could not start: {type(e).__name__}: {e}"
+        own = _own_dialog_open(panel)
         panel._end("failed", panel.error, abort=True)
-        Gui.Control.closeDialog()
+        if own:
+            Gui.Control.closeDialog()
         return None
     return panel
 

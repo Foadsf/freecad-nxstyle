@@ -15,7 +15,7 @@
  * gets the Mesa software renderer it ships (bin\opengl32sw.dll, copied to bin\opengl32.dll, which Windows loads
  * from the program's folder before System32). NXSTYLE_SOFTWARE_GL=1 forces software rendering, =0 forbids it.
  *
- * Started from Explorer it has no console: output goes to %TEMP%\NX-Style-launch.log and a failure is shown in a
+ * Started from Explorer it has no console: output goes to %TEMP%\NX-Style-launch-<pid>.log and a failure is shown in a
  * message box. Started with redirected output (PowerShell: `& .\NX-Style-....exe --dry-run | Out-Host`; cmd:
  * `start /wait`) it passes output through, waits and returns launch_nx.py's exit code.
  */
@@ -105,11 +105,12 @@ static void say(const char *fmt, ...)
     char msg[2048];
     va_list ap;
     va_start(ap, fmt);
+    msg[sizeof msg - 1] = 0;      /* _vsnprintf does not terminate on truncation */
     int n = _vsnprintf(msg, sizeof msg - 1, fmt, ap);
     va_end(ap);
+    msg[sizeof msg - 1] = 0;
     if (n < 0)
         n = (int)strlen(msg);
-    msg[sizeof msg - 1] = 0;
     if (g_out) {
         DWORD w;
         WriteFile(g_out, msg, (DWORD)strlen(msg), &w, NULL);
@@ -198,8 +199,9 @@ static int system_gl_ok(char *why, size_t n)
 }
 
 /* Put FreeCAD on Mesa's software renderer (want=1) or on the system's OpenGL (want=0). Only a bin\opengl32.dll
- * this program placed (marked by opengl32.dll.nxstyle) is ever removed. */
-static void use_software_gl(const wchar_t *bin, int want)
+ * this program placed (marked by opengl32.dll.nxstyle) is ever removed. Returns the state actually
+ * achieved (1 = software renderer in place), which is what NXSTYLE_GL must report. */
+static int use_software_gl(const wchar_t *bin, int want)
 {
     wchar_t sw[MAX_PATH * 2], dll[MAX_PATH * 2], mark[MAX_PATH * 2];
     _snwprintf(sw, MAX_PATH * 2, L"%s\\opengl32sw.dll", bin);
@@ -207,23 +209,29 @@ static void use_software_gl(const wchar_t *bin, int want)
     _snwprintf(mark, MAX_PATH * 2, L"%s\\opengl32.dll.nxstyle", bin);
     if (want) {
         if (file_exists(dll))
-            return;
+            return 1;
         if (!file_exists(sw)) {
             say("NX-Style: this FreeCAD ships no opengl32sw.dll; it starts on the system's OpenGL\n");
-            return;
+            return 0;
         }
         if (!CopyFileW(sw, dll, TRUE)) {
             say("NX-Style: cannot switch FreeCAD to software rendering (error %lu copying opengl32sw.dll); is the "
                 "folder read-only?\n", GetLastError());
-            return;
+            return 0;
         }
-        HANDLE h = CreateFileW(mark, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (h != INVALID_HANDLE_VALUE) {
-            DWORD wr;
-            const char *t = "opengl32.dll is a copy of opengl32sw.dll (Mesa) placed by NX-Style.exe\r\n";
-            WriteFile(h, t, (DWORD)strlen(t), &wr, NULL);
-            CloseHandle(h);
+        HANDLE h = CreateFileW(mark, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h == INVALID_HANDLE_VALUE) {
+            /* an unmarked copy would never be removed again: take it back */
+            DeleteFileW(dll);
+            say("NX-Style: cannot mark the software renderer copy (error %lu); it starts on the system's OpenGL\n",
+                GetLastError());
+            return 0;
         }
+        DWORD wr;
+        const char *t = "opengl32.dll is a copy of opengl32sw.dll (Mesa) placed by NX-Style.exe\r\n";
+        WriteFile(h, t, (DWORD)strlen(t), &wr, NULL);
+        CloseHandle(h);
+        return 1;
     } else if (file_exists(mark)) {
         /* A copy just made may still be open (an antivirus scanning it), or loaded by a FreeCAD of this bundle that
          * is still running. Windows lets a file in use be renamed though not deleted: rename it aside, and delete
@@ -238,11 +246,13 @@ static void use_software_gl(const wchar_t *bin, int want)
             gone = DeleteFileW(dll) || GetLastError() == ERROR_FILE_NOT_FOUND ||
                    MoveFileExW(dll, aside, MOVEFILE_REPLACE_EXISTING);
         }
-        if (gone)
+        if (gone) {
             DeleteFileW(mark);
-        else
+        } else {
             say("NX-Style: software rendering stays on: bin\\opengl32.dll cannot be removed or renamed (error %lu)\n",
                 GetLastError());
+            return 1;
+        }
     }
     /* copies renamed aside by earlier starts, once nothing holds them */
     wchar_t pattern[MAX_PATH * 2];
@@ -259,6 +269,7 @@ static void use_software_gl(const wchar_t *bin, int want)
         } while (FindNextFileW(find, &fd));
         FindClose(find);
     }
+    return 0;
 }
 
 static void show_failure(DWORD code, const wchar_t *log)
@@ -318,8 +329,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmdline, int show)
         gui = 1;
         wchar_t tmp[MAX_PATH];
         GetTempPathW(MAX_PATH, tmp);
-        _snwprintf(log, MAX_PATH * 2, L"%sNX-Style-launch.log", tmp);
-        out = CreateFileW(log, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        /* a per-process log, created new: a pre-planted symlink at a predictable name is never
+         * truncated/written through, and simultaneous starts do not truncate each other */
+        out = INVALID_HANDLE_VALUE;
+        for (int attempt = 0; attempt < 20 && out == INVALID_HANDLE_VALUE; attempt++) {
+            if (attempt == 0)
+                _snwprintf(log, MAX_PATH * 2, L"%sNX-Style-launch-%lu.log", tmp, GetCurrentProcessId());
+            else
+                _snwprintf(log, MAX_PATH * 2, L"%sNX-Style-launch-%lu-%d.log", tmp, GetCurrentProcessId(), attempt);
+            log[MAX_PATH * 2 - 1] = 0;
+            out = CreateFileW(log, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+        }
         err = out;
         in = NULL;
     } else {
@@ -380,7 +400,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmdline, int show)
     } else {
         software = !system_gl_ok(why, sizeof why);
     }
-    use_software_gl(bin, software);
+    /* one start at a time switches the shared bin\opengl32.dll and spawns its child */
+    HANDLE gl_mutex = CreateMutexW(NULL, FALSE, L"Local\\FreeCAD-NXStyle-gl");
+    if (gl_mutex)
+        WaitForSingleObject(gl_mutex, 30000);
+    software = use_software_gl(bin, software);
     SetEnvironmentVariableW(L"NXSTYLE_GL", software ? L"software" : L"hardware");
     say("OpenGL: %s (%s)\n", software ? "Mesa software renderer" : "system driver", why);
 
@@ -407,7 +431,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmdline, int show)
     PROCESS_INFORMATION pi;
     /* With the parent's console the child shares it; otherwise its console stays hidden. */
     DWORD flags = console ? 0 : CREATE_NO_WINDOW;
-    if (!CreateProcessW(python, cmd.p, NULL, NULL, TRUE, flags, NULL, self, &si, &pi)) {
+    /* NULL current directory: the child inherits the caller's, so relative document/profile/
+     * output paths resolve where the user is, not in the unpacked runtime folder */
+    BOOL spawned = CreateProcessW(python, cmd.p, NULL, NULL, TRUE, flags, NULL, NULL, &si, &pi);
+    if (gl_mutex) {
+        ReleaseMutex(gl_mutex);
+        CloseHandle(gl_mutex);
+    }
+    if (!spawned) {
         DWORD e = GetLastError();
         say("NX-Style: cannot start %ls (error %lu)\n", python, e);
         if (gui)

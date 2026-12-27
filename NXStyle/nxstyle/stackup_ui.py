@@ -121,14 +121,25 @@ def invalidate(obj, problems):
     obj.Report = f"Tolerance stack-up: {obj.Label}\n{obj.Verdict}"
 
 
-def rows_of(obj):
-    out = []
-    for line in obj.Rows:
+def rows_and_problems(obj):
+    """(rows, problems): a stored row that does not parse is a problem, never silently dropped
+    -- recomputing without that contributor can flip the verdict from FAIL to OK."""
+    out, problems = [], []
+    for i, line in enumerate(obj.Rows, 1):
         try:
-            out.append(json.loads(line))
-        except ValueError:
+            row = json.loads(line)
+        except ValueError as e:
+            problems.append(f"row {i}: stored data does not parse ({e})")
             continue
-    return out
+        if not isinstance(row, dict):
+            problems.append(f"row {i}: stored data is not a contributor object")
+            continue
+        out.append(row)
+    return out, problems
+
+
+def rows_of(obj):
+    return rows_and_problems(obj)[0]
 
 
 def flat_refs(obj):
@@ -151,13 +162,13 @@ def pmi_values(row, doc):
 
 def evaluate(obj):
     """(contributors, measured values, anchor points, problems) of a stack-up object."""
-    rows = rows_of(obj)
+    rows, problems = rows_and_problems(obj)
     picks = flat_refs(obj)
     axis = App.Vector(obj.Direction)
     if axis.Length < 1e-12:
         axis = App.Vector(1, 0, 0)
     axis.normalize()
-    cs, measured, anchors, problems, k = [], [], [], [], 0
+    cs, measured, anchors, k = [], [], [], 0
     for i, row in enumerate(rows):
         nominal, direction = float(row.get("nominal", 0.0)), int(row.get("direction", 1))
         plus, minus = float(row.get("plus", 0.0)), float(row.get("minus", row.get("plus", 0.0)))

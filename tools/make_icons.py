@@ -43,8 +43,12 @@ def render(size: int) -> bytes:
     p.end()
     buf = QtCore.QBuffer()
     buf.open(QtCore.QIODevice.WriteOnly)
-    img.save(buf, "PNG")
-    return bytes(buf.data())
+    if not img.save(buf, "PNG"):
+        raise SystemExit(f"rendering the logo at {size} px failed")
+    data = bytes(buf.data())
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise SystemExit(f"rendering the logo at {size} px did not produce a PNG")
+    return data
 
 
 def ico(pngs: dict[int, bytes]) -> bytes:
@@ -82,8 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args(argv)
     files = build()
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, data in files.items():
-        (OUT / name).write_bytes(data)
+    for name, data in files.items():       # temp + replace per file: no half-written icon
+        tmp = OUT / (name + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(OUT / name)
         print(f"wrote packaging/icons/{name} ({len(data)} bytes)")
     return 0
 

@@ -75,6 +75,22 @@ class IconsQt(unittest.TestCase):
                         self.assertGreater(opaque, size, (path.name, size, mode))
         self.assertFalse(QtSvg.QSvgRenderer(b"<broken/>").isValid())
 
+    def test_python_group_whose_entries_have_no_object_name_takes_the_artwork(self):
+        # FreeCAD's PythonGroupCommand (Assembly_Insert) names its entries only in CommandName
+        entries = [self.action(""), self.action("")]
+        for entry, name in zip(entries, (b"PartDesign_Pad", b"NXStyle_NoSuchIcon")):
+            entry.setProperty("CommandName", QtCore.QByteArray(name))
+        group = self.action("Assembly_Insert")
+        owner = QtCore.QObject()
+        owner.setProperty("defaultAction", 0)
+        native, unmapped = group.icon().cacheKey(), entries[1].icon().cacheKey()
+        for entry in entries:
+            icon_theme.bind(entry, icon_theme.command_of(entry))
+        icon_theme.bind(group, "Assembly_Insert", entries=entries, owner=owner)
+        self.assertNotEqual(native, group.icon().cacheKey())
+        self.assertEqual(entries[0].icon().cacheKey(), group.icon().cacheKey())
+        self.assertEqual(unmapped, entries[1].icon().cacheKey())   # unmapped: never the group's artwork
+
     def test_binding_changes_only_icon_and_is_idempotent(self):
         a = self.action("PartDesign_Pad")
         native = a.icon().cacheKey()

@@ -149,9 +149,11 @@ def dimension_text(a, digits=3):
 
 
 def lower(a):
-    """The lower row of a two-row frame (dict), or None for a single frame."""
+    """The lower row of a two-row frame (dict), or None for a single frame. A lower row that is
+    present with a zero or negative tolerance is still a lower row: check() reports it, rather
+    than the frame silently becoming single-row everywhere."""
     low = a.get("lower")
-    if a.get("kind") != "fcf" or not low or not low.get("tolerance"):
+    if a.get("kind") != "fcf" or not isinstance(low, dict) or low.get("tolerance") is None:
         return None
     return low
 
@@ -183,6 +185,20 @@ def text(a, digits=3):
     return a.get("text", "")
 
 
+def _sizes(annotations):
+    """{feature: its size dimension}: a diameter on a hole/pin, or the width of a slot/tab.
+    Another dimension on the same feature (a distance to it, say) is not its size, and must not
+    overwrite it: bonus and departure are computed from the size limits."""
+    out = {}
+    for a in annotations:
+        if a["kind"] != "dimension" or a.get("basic") or a.get("feature_type") not in SIZE_FEATURES:
+            continue
+        dim = a.get("dim_type")
+        if dim == "diameter" or (dim == "distance" and a.get("feature_type") == "width") or dim is None:
+            out.setdefault(a.get("feature"), a)
+    return out
+
+
 # ------------------------------------------------------------------------ checks
 def check(annotations, standard="ISO", general=None):
     """Consistency checks. Returns [(severity, id, message)], severity "error", "warning" or "note"."""
@@ -204,8 +220,7 @@ def check(annotations, standard="ISO", general=None):
             if L in datums:
                 out.append(("error", a["id"], f"datum {L} is identified twice ({datums[L]['id']} and {a['id']})"))
             datums[L] = a
-    sizes = {a.get("feature"): a for a in annotations if a["kind"] == "dimension" and not a.get("basic")
-             and a.get("feature_type") in SIZE_FEATURES}
+    sizes = _sizes(annotations)
     form_on = {a.get("feature") for a in annotations if a["kind"] == "fcf" and a["characteristic"] in FORM}
     for a in annotations:
         if a["kind"] == "dimension":
@@ -259,7 +274,9 @@ def _check_lower(a, low, std, ds, fos):
     lds = [d[0] for d in low.get("datums", [])]
     if c not in {"position"} | PROFILE:
         out.append(("error", a["id"], f"a two-row frame is for position or profile, not {c}"))
-    if low["tolerance"] >= a.get("tolerance", 0):
+    if low["tolerance"] <= 0:
+        out.append(("error", a["id"], "the lower row's tolerance must be greater than zero"))
+    elif low["tolerance"] >= a.get("tolerance", 0):
         out.append(("error", a["id"], f"the lower row ({fmt(low['tolerance'])}) must be tighter than the upper "
                     f"({fmt(a.get('tolerance', 0))}): it refines the pattern within it"))
     if kind == "composite" and lds != ds[:len(lds)]:
@@ -364,7 +381,7 @@ def inspection_plan(annotations, digits=3, general=None):
     """One row per characteristic: number, requirement, nominal, lower and upper limit, where the
     tolerance comes from, feature, datums, method. Frames at MMC also give the tolerance at LMC."""
     annotations = [a for a in annotations if is_valid(a)]
-    sizes = {a.get("feature"): a for a in annotations if a["kind"] == "dimension" and not a.get("basic")}
+    sizes = _sizes(annotations)
     rows = []
     for a in annotations:
         if not characteristic(a, general):
@@ -463,8 +480,7 @@ def gauges(annotations, general=None):
     """Functional gauge elements for frames at MMC on features of size, and datum feature
     simulators at MMC (MMB). Returns rows: element, for, size, how."""
     annotations = [a for a in annotations if is_valid(a)]
-    sizes = {a.get("feature"): a for a in annotations if a["kind"] == "dimension" and not a.get("basic")
-             and a.get("feature_type") in SIZE_FEATURES}
+    sizes = _sizes(annotations)
     datum_feature = {a["letter"]: a.get("feature") for a in annotations if a["kind"] == "datum"}
     out = []
     vc_of = {}
@@ -487,7 +503,7 @@ def gauges(annotations, general=None):
             if mod != "MMC":
                 continue
             vc = mmc - tol if hole else mmc + tol
-            if not seg or seg in ("PLTZF", "upper"):
+            if not seg or seg in ("PLTZF", "upper") or a["characteristic"] in ORIENTATION:
                 vc_of.setdefault(a.get("feature"), []).append((a, vc))
             what = text(a) if not seg else f"{seg}: " + gdt.callout(a["characteristic"], fmt(tol), a.get("diameter", False),
                                                                    mod, [tuple(d) for d in datums])
@@ -499,7 +515,11 @@ def gauges(annotations, general=None):
             out.append({"element": ("gauge pin" if hole else "gauge hole") + (f" x{count}" if count > 1 else ""),
                         "for": what, "size": vc, "feature": a.get("feature"), "how": how})
     for letter, feat in datum_feature.items():
-        referenced = any(a["kind"] == "fcf" and any(d == letter and m == "MMC" for d, m in a.get("datums", []))
+        # either row of a two-row frame can reference the datum at MMC (the FRTZF gauge then
+        # needs the simulator even when the upper row references it RFS or not at all)
+        referenced = any(a["kind"] == "fcf" and any(d == letter and m == "MMC" for d, m in
+                                                    list(a.get("datums", [])) +
+                                                    list((lower(a) or {}).get("datums", [])))
                          for a in annotations)
         size = sizes.get(feat)
         if not referenced or size is None:
@@ -510,7 +530,11 @@ def gauges(annotations, general=None):
         cands = [vc for a, vc in vc_of.get(feat, []) if a["characteristic"] in ORIENTATION]
         cands = cands or [vc for _, vc in vc_of.get(feat, [])]
         mmc, _ = mmc_lmc(size, general)
-        mmb = (max(cands) if hole else min(cands)) if cands else mmc
+        # The maximum material boundary is the most restrictive virtual condition: the smallest
+        # boundary a datum hole's gauge pin may have (it must enter every conforming hole), the
+        # largest a datum pin's gauge hole may have. (Module docstring: a datum feature of size
+        # referenced at MMC is simulated at its maximum material boundary.)
+        mmb = (min(cands) if hole else max(cands)) if cands else mmc
         out.append({"element": f"datum {letter} simulator ({'pin' if hole else 'hole'})", "for": f"datum {letter} at MMC",
                     "size": mmb, "feature": feat,
                     "how": "maximum material boundary: " + ("its orientation tolerance's virtual condition" if cands

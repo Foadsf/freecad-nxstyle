@@ -78,6 +78,37 @@ class ExprError(ValueError):
     pass
 
 
+class Aliases(dict):
+    """{(sheet name or label, alias): parameter name}, and which of those parameters are angles."""
+
+    def __init__(self):
+        super().__init__()
+        self.angles = set()
+
+
+def _angle_power(node, var, num):
+    """The power of the angle unit a tree's value carries: 0 for a plain number, 1 for an angle. var(name)
+    and num(node) say it for the leaves."""
+    k = node[0]
+    if k == "num":
+        return num(node)
+    if k == "var":
+        return var(node[1])
+    if k == "call":
+        if node[1] in ("asin", "acos", "atan"):
+            return 1
+        if node[1] in ("min", "max", "abs"):
+            return max((_angle_power(a, var, num) for a in node[2]), key=abs)
+        return 0
+    a = _angle_power(node[1], var, num)
+    if k == "neg":
+        return a
+    if k == "^":
+        return a * node[2][1] if node[2][0] == "num" else 0
+    b = _angle_power(node[2], var, num)
+    return {"+": a or b, "-": a or b, "*": a + b, "/": a - b}[k]
+
+
 def expression_from_fc(text, aliases):
     """FreeCAD expression -> model expression tree (lengths in mm, angles in radians).
 
@@ -110,10 +141,41 @@ def expression_from_fc(text, aliases):
         i[0] += 1
         return t
 
+    def strip(node):
+        """Drop the internal "already radians" flag from numeric nodes (see atom)."""
+        if node[0] == "num":
+            return ["num", node[1]]
+        if node[0] == "call":
+            return ["call", node[1], [strip(a) for a in node[2]]]
+        return [node[0]] + [strip(x) if isinstance(x, list) else x for x in node[1:]]
+
+    angles = getattr(aliases, "angles", ())
+
+    def _already_radians(node):
+        # an angle: an explicit deg/rad number (converted by the tokeniser), an angle parameter (kept in
+        # radians in the model) or an inverse-trig call (the model functions return radians, where
+        # FreeCAD's return a degree quantity). An angle over an angle is a plain number again.
+        return _angle_power(node, lambda name: int(name in angles), lambda n: int(len(n) > 2)) != 0
+
+    def trig_arg(a):
+        """A sin/cos/tan argument in radians. FreeCAD reads a plain number as degrees, but a
+        number written with deg/rad was already converted by the tokeniser and must not be
+        converted again; a plain compound argument (30 + 15) is degrees as a whole."""
+        if a[0] == "num":
+            return strip(a) if len(a) > 2 else ["num", math.radians(a[1])]
+        if a[0] == "neg":
+            return ["neg", trig_arg(a[1])]
+        if a[0] in ("+", "-"):
+            return [a[0], trig_arg(a[1]), trig_arg(a[2])]
+        if _already_radians(a):
+            return strip(a)
+        return ["*", strip(a), ["num", math.pi / 180.0]]
+
     def atom():
         k, v, unit = take()
         if k == "num":
-            return ["num", v]
+            # flag angle numbers: v is already radians, unlike a plain number
+            return ["num", v, "angle"] if unit in ("deg", "°", "rad") else ["num", v]
         if k == "op" and v == "(":
             e = expr()
             take(")")
@@ -129,8 +191,8 @@ def expression_from_fc(text, aliases):
                 fn = {"atan2": "atan", "ln": "log"}.get(v, v)
                 if fn not in parametric.FUNCS:
                     raise ExprError(f"function {v} has no ISO 13584-20 counterpart")
-                if fn in TRIG:                     # FreeCAD reads a plain number as degrees
-                    args = [["num", math.radians(a[1])] if a[0] == "num" else a for a in args]
+                if fn in TRIG:
+                    args = [trig_arg(a) for a in args]
                 if v == "atan2":
                     args = [args[0], args[1]]
                 return ["call", fn, args]
@@ -178,39 +240,86 @@ def expression_from_fc(text, aliases):
     e = expr()
     if peek()[0] != "end":
         raise ExprError(f"cannot read the rest of {text!r}")
-    return e
+    return strip(e)
 
 
-def expression_to_fc(e, sheet="Parameters", angle=False):
+def expression_to_fc(e, sheet="Parameters", angle=False, angles=()):
     """Model expression tree -> FreeCAD expression text. A number added to or subtracted from a quantity
-    gets the attribute's unit (mm, or deg for an angle)."""
+    gets the attribute's unit (mm, or deg for an angle). angles: the parameters that are angles."""
     unit = "deg" if angle else "mm"
+    degree = math.pi / 180.0
+
+    def is_degree(x):
+        return x[0] == "num" and math.isclose(x[1], degree, rel_tol=1e-9)
+
+    def power(x):
+        return _angle_power(x, lambda name: int(name in angles), lambda n: int(is_degree(n)))
+
+    def per_degree(x):
+        """X when x is X * pi/180, X a plain number: what FreeCAD reads as degrees."""
+        return x[1] if x[0] == "*" and is_degree(x[2]) and power(x[1]) == 0 else None
 
     def num(v, with_unit):
         if with_unit:
             v = math.degrees(v) if angle else v
             return f"{_fmt(v)} {unit}"
-        return _fmt(v)
+        return "1 deg" if is_degree(["num", v]) else _fmt(v)
 
-    def go(x, additive=False, prec=0):
+    def go(x, additive=False, prec=0, units=True):
         k = x[0]
         if k == "num":
             return num(x[1], additive)
         if k == "var":
             return f"{sheet}.{x[1]}"
         if k == "neg":
-            return "-" + go(x[1], additive, 4)
+            return "-" + go(x[1], additive, 4, units)
         if k == "call":
-            if x[1] in TRIG and x[2][0][0] == "num":
-                return f"{x[1]}({_fmt(math.degrees(x[2][0][1]))} deg)"
+            if x[1] in TRIG:
+                return f"{x[1]}({trig(x[2][0])})"
             name = {"atan": "atan2" if len(x[2]) == 2 else "atan"}.get(x[1], x[1])
-            return f"{name}(" + "; ".join(go(a) for a in x[2]) + ")"
+            return f"{name}(" + "; ".join(go(a, units=units) for a in x[2]) + ")"
         p = parametric._PREC[k]
-        add = k in "+-"
-        s = f"{go(x[1], add, p)} {k} {go(x[2], add, p + (k != '^'))}"
+        add = units and k in "+-"
+        s = f"{go(x[1], add, p, units)} {k} {go(x[2], add, p + (k != '^'), units)}"
         return f"({s})" if p < prec else s
 
+    def as_angle(x, prec=0):
+        """Text whose value in FreeCAD is the angle x (radians in the model)."""
+        k = x[0]
+        if k == "num":
+            return f"{_fmt(math.degrees(x[1]))} deg"
+        if per_degree(x) is not None:
+            text = f"{go(per_degree(x), False, 2, False)} * 1 deg"
+            return f"({text})" if prec > 2 else text
+        if power(x) == 1:
+            if k in ("var", "call"):
+                return go(x, units=False)
+            if k == "neg":
+                return "-" + as_angle(x[1], 4)
+            p = parametric._PREC[k]
+            if k in "+-":
+                text = f"{as_angle(x[1], p)} {k} {as_angle(x[2], p + 1)}"
+            elif k in "*/" and power(x[1]) == 1 and power(x[2]) == 0:
+                text = f"{as_angle(x[1], p)} {k} {go(x[2], False, p + 1, False)}"
+            elif k == "*" and power(x[2]) == 1 and power(x[1]) == 0:
+                text = f"{go(x[1], False, p, False)} * {as_angle(x[2], p + 1)}"
+            else:
+                return go(x, False, prec, False)
+            return f"({text})" if p < prec else text
+        return f"({go(x, units=False)}) * 1 rad"             # a plain number of radians
+
+    def trig(arg):
+        if arg[0] == "num":
+            return f"{_fmt(math.degrees(arg[1]))} deg"
+        if per_degree(arg) is not None:
+            return go(per_degree(arg), units=False)           # a plain number: degrees to FreeCAD
+        return as_angle(arg)
+
     return go(e, additive=True)
+
+
+def _angle_parameters(doc):
+    return {p["name"] for p in parameters(doc)[0] if p["unit"] == "deg"}
 
 
 def _fmt(v):
@@ -383,7 +492,7 @@ def _attachment(sk, notes):
 
 def parameters(doc):
     """Spreadsheet aliases -> (model parameters, {(sheet name or label, alias): parameter name})."""
-    params, aliases = [], {}
+    params, aliases = [], Aliases()
     for sh in doc.findObjects("Spreadsheet::Sheet"):
         for cell in sorted(sh.getUsedCells()):
             alias = sh.getAlias(cell)
@@ -407,6 +516,8 @@ def parameters(doc):
             name = alias if not any(p["name"] == alias for p in params) else f"{sh.Label}_{alias}"
             params.append({"name": name, "value": val, "unit": unit, "description": f"{sh.Label}.{alias}"})
             aliases[(sh.Name, alias)] = aliases[(sh.Label, alias)] = name
+            if unit == "deg":
+                aliases.angles.add(name)
     return params, aliases
 
 
@@ -1142,7 +1253,8 @@ def make_sketch(container, doc, sk, notes, sheet):
         if c.get("expression") and sheet:
             path = f".Constraints.{c['name']}" if c.get("name") else f".Constraints[{i}]"
             try:
-                s.setExpression(path, expression_to_fc(c["expression"], angle=t == "Angle"))
+                s.setExpression(path, expression_to_fc(c["expression"], angle=t == "Angle",
+                                                       angles=_angle_parameters(s.Document)))
             except Exception as err:
                 notes.append(f"{sk['name']}: expression on {t} not set ({err})")
     return s
@@ -1152,7 +1264,7 @@ def _set_expr(obj, prop, e, notes, angle=False, wrap=None):
     if not e:
         return
     try:
-        text = expression_to_fc(e, angle=angle)
+        text = expression_to_fc(e, angle=angle, angles=_angle_parameters(obj.Document))
         obj.setExpression(prop, wrap.format(text) if wrap else text)
     except Exception as err:
         notes.append(f"{obj.Label}.{prop}: expression not set ({err})")

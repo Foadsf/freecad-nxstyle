@@ -201,9 +201,11 @@ def work_part_text():
 
 
 def foreign_dialog():
-    """A task dialog is open that is not one of NXStyle's collectors (FreeCAD's own may hold a gate)."""
+    """A task dialog is open that NXStyle did not claim as its own collector's
+    (FreeCAD's own may hold a gate). Panels claim theirs in push(own_dialog=True);
+    an unclaimed dialog is treated as foreign however many NX tasks are stacked."""
     try:
-        return bool(Gui.Control.activeDialog()) and not manager().tasks
+        return bool(Gui.Control.activeDialog()) and not manager().own_dialogs
     except Exception:
         return False
 
@@ -245,6 +247,8 @@ class GateManager:
         self.curve_rule = "inferred"        # Curve Rule key (selection_core.SECTION_RULES) for sections
         self.rule_listeners = []            # f(rule) when the curve rule changes
         self.tasks = []                     # [(token, Layer)], top last
+        self.own_dialogs = 0                # task dialogs NXStyle panels claimed as theirs
+        self._own_tokens = set()            # tokens pushed with own_dialog=True
         self.gate = NxGate()
         self.installed = False
         self.deferred = False               # a global change waits for a FreeCAD dialog to close
@@ -297,8 +301,8 @@ class GateManager:
         return ""
 
     # -------------------------------------------------------------- the gate
-    def install(self, closing_own=False):
-        if not closing_own and foreign_dialog():
+    def install(self):
+        if foreign_dialog():
             # FreeCAD's dialog may have a gate of its own up: leave it alone until the dialog closes
             self.deferred = True
             self.history.append("deferred")
@@ -342,20 +346,33 @@ class GateManager:
             except Exception:
                 pass
 
-    def push(self, layer):
+    def push(self, layer, own_dialog=False):
+        """Stack a command's gate. own_dialog: the open (or about-to-open) task dialog
+        is this command's own panel, so installing over it is right; without it, a
+        dialog already open is FreeCAD's and the gate waits for it to close (sync)."""
         token = self._next
         self._next += 1
         self.tasks.append((token, layer))
+        if own_dialog:
+            self.own_dialogs += 1
+            self._own_tokens.add(token)
         self.deferred = False
         self.install()
         return token
 
     def pop(self, token):
-        """End a command's gate; the one underneath (the global filter) is back in force."""
+        """End a command's gate; the one underneath (the global filter) is back in force.
+
+        The claim on the dialog is released first: if a dialog is still open now it
+        may be FreeCAD's underneath (or this panel still closing), so installing
+        waits for sync() to see it close instead of replacing its gate."""
         before = len(self.tasks)
         self.tasks = [(t, la) for t, la in self.tasks if t != token]
+        if token in self._own_tokens:
+            self._own_tokens.discard(token)
+            self.own_dialogs = max(0, self.own_dialogs - 1)
         if len(self.tasks) != before:
-            self.install(closing_own=True)     # the dialog still open is the command's own, closing
+            self.install()
 
     def sync(self):
         """Called by the shell's timer: drop the gates of commands whose dialogs are gone, and put the
@@ -368,7 +385,12 @@ class GateManager:
             dialog = bool(Gui.Control.activeDialog())
         except Exception:
             dialog = False
-        if self._dialog and not dialog and not self.tasks:
+        if self._dialog and not dialog:
+            # a dialog closed: a deferred task gate (pushed over FreeCAD's dialog)
+            # or the global gate goes up now
+            self.deferred = False
+            self.install()
+        elif self.deferred and not dialog:
             self.deferred = False
             self.install()
         self._dialog = dialog
@@ -481,7 +503,11 @@ class CurveRule(QtWidgets.QComboBox):
         self.setMinimumContentsLength(12)
         self.select(manager().curve_rule)
         self.currentIndexChanged.connect(lambda i: manager().set_curve_rule(self.itemData(i)))
-        manager().rule_listeners.append(self.select)
+        listeners = manager().rule_listeners
+        if self.select not in listeners:
+            listeners.append(self.select)
+        # a rebuilt selection bar must not leave a stale bound method behind
+        self.destroyed.connect(lambda *_: listeners.remove(self.select) if self.select in listeners else None)
 
     def select(self, key):
         i = self.findData(key)

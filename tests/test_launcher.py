@@ -14,6 +14,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import launch_nx  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_guard import require_vendor  # noqa: E402
 
 
 class ProfileTests(unittest.TestCase):
@@ -366,8 +368,7 @@ class LCInterlockingTests(unittest.TestCase):
 
     def test_real_submodule_is_a_freecad_workbench(self):
         real = self._saved
-        if not (real / "InitGui.py").is_file():
-            self.skipTest("vendor/LCInterlocking not checked out (git submodule update --init)")
+        require_vendor(self, real / "InitGui.py", "LCInterlocking")
         self.assertIn("LCInterlockingWorkbench", (real / "InitGui.py").read_text(encoding="utf-8"))
         self.assertTrue((real / "lasercut" / "join.py").is_file())    # what a profile copy is recognised by
 
@@ -524,11 +525,13 @@ class DFMTests(unittest.TestCase):
     def test_deps_pinned_and_installed_without_their_requirements(self):
         calls = []
 
-        def pip(cmd):           # what the vtk wheel leaves: its DLLs and its Python package
+        def pip(cmd, env=None):  # what the vtk wheel leaves: its DLLs and its Python package
             calls.append(cmd)
+            target = Path(cmd[cmd.index("--target") + 1])   # a staging folder, swapped in on success
             for d in ("vtk.libs", "vtkmodules", "OCP"):
-                (self.deps / d).mkdir(parents=True, exist_ok=True)
-            (self.deps / "vtk.py").write_text("")
+                (target / d).mkdir(parents=True, exist_ok=True)
+            (target / "OCP" / "__init__.py").write_text("")
+            (target / "vtk.py").write_text("")
             return 0
         saved = launch_nx.subprocess.call
         launch_nx.subprocess.call = pip
@@ -540,16 +543,16 @@ class DFMTests(unittest.TestCase):
         (cmd,) = calls
         self.assertEqual(cmd[:4], [str(self.bin / "python.exe"), "-m", "pip", "install"])
         self.assertIn("--no-deps", cmd)                    # vtk's numpy 2 would shadow FreeCAD's
-        self.assertEqual(cmd[cmd.index("--target") + 1], str(self.deps))
+        self.assertTrue(cmd[cmd.index("--target") + 1].startswith(str(self.deps)))
         self.assertTrue(all("==" in d for d in launch_nx.DFM_DEPS) and all(d in cmd for d in launch_nx.DFM_DEPS))
         # FreeCAD's own vtkmodules must stay the one imported (FEM); OCP keeps the DLLs it links to
-        self.assertEqual(sorted(p.name for p in self.deps.iterdir()), ["OCP", "vtk.libs"])
+        self.assertEqual(sorted(p.name for p in self.deps.iterdir()),
+                         [".nxstyle-dfm-complete", "OCP", "vtk.libs"])
 
     def test_real_submodule_is_a_freecad_workbench(self):
         real = self._saved[0]
         init = real / "freecad" / "DFM" / "init_gui.py"
-        if not init.is_file():
-            self.skipTest("vendor/FreeCAD-DFM-Workbench not checked out (git submodule update --init)")
+        require_vendor(self, init, "FreeCAD-DFM-Workbench")
         text = init.read_text(encoding="utf-8")
         self.assertIn("DFMWorkbench", text)
         self.assertIn("LGPL-2.1-or-later", (real / "package.xml").read_text(encoding="utf-8"))
@@ -627,8 +630,7 @@ class NxtTests(unittest.TestCase):
     def test_real_submodule_is_a_namespace_package(self):
         real = self._saved
         init = real / "freecad" / "nxt" / "init_gui.py"
-        if not init.is_file():
-            self.skipTest("vendor/FreeCAD-Nxt not checked out (git submodule update --init)")
+        require_vendor(self, init, "FreeCAD-Nxt")
         self.assertFalse((real / "InitGui.py").exists())            # no workbench: loaded as freecad.nxt
         manifest = (real / "package.xml").read_text(encoding="utf-8")
         self.assertIn("LGPL-2.1-or-later", manifest)

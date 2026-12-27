@@ -44,10 +44,11 @@ from .tutorial_mst4 import (MstArborPressTutorials, MstDieCavityTutorials, MstFa
                             MstShaftTutorials, MstUpperCasingTutorials)
 from .tutorial_mst5 import MstBoltDrawingTutorials, MstImpellerPMITutorials, MstRackDrawingTutorials
 from .tutorial_precision import PrecisionTutorials
+from . import harness_result
 from .widget_click import click_check_box
 
 OUT = os.environ.get("NXSTYLE_TUTORIAL_OUT", "")
-ALL_TUTORIALS = "A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AG,AH,AJ,AK,AL,AM,AN,AO,AP,AQ,AR,AS,AT,AU,AV,AW,AX,AY,AZ,BA,BB,BC,BD,BE,BF,BG"
+ALL_TUTORIALS = ",".join(harness_result.TUTORIAL_KEYS)
 IN = 25.4
 SAME, DIFFERS, MISSING, FAIL = "same", "differs", "missing", "FAILED"
 LIMIT = "limit"   # the NX way fails in FreeCAD itself (shown by the same call through the Part API); a workaround follows
@@ -86,6 +87,7 @@ class ModalWatcher(QtCore.QObject):
     def __init__(self):
         super().__init__()
         self.seen = []
+        self.expected = []       # dialogs a step used as evidence (consume): not unexpected
         self.accept = False      # True: answer Yes/OK (e.g. a delete confirmation the step expects)
         self.handler = None      # callable(widget) -> True when it handled a dialog the step expects
         self.timer = QtCore.QTimer(self)
@@ -117,6 +119,15 @@ class ModalWatcher(QtCore.QObject):
             w.reject()
         except Exception:
             w.close()
+
+    def consume(self, *needles):
+        """Take the recorded dialogs matching a needle (case-insensitive) out of the unexpected list:
+        the step expected this dialog and uses it as evidence (e.g. FreeCAD refusing a shell). Returns
+        what was consumed. Anything left in seen at the end fails the run (finish)."""
+        taken = [t for t in self.seen if any(n.lower() in t.lower() for n in needles)]
+        self.seen = [t for t in self.seen if t not in taken]
+        self.expected.extend(taken)
+        return taken
 
 
 class SaveWatch:
@@ -154,6 +165,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.retries = []          # actions a user would have had to repeat (reported, never hidden)
         self.misread = []          # typed numbers a field read back as another value (fail the next step)
         self.modals = ModalWatcher()
+        self.plan_problems = []
         self.steps = list(self.plan())
         self.planned = [fn.__name__ for fn in self.steps]
         self.ran, self.dropped = [], []      # run, and skipped after a failure in their tutorial
@@ -321,16 +333,16 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def check_typed(self, w, value, text):
         """Read the field back: a typed number it took as another value fails the step."""
         got = w.value() if isinstance(w, (QtWidgets.QDoubleSpinBox, QtWidgets.QSpinBox)) else w.property("rawValue")
-        if not isinstance(got, (int, float)):
-            return
         # a QDoubleSpinBox holds its value rounded to its decimals; FreeCAD's QuantitySpinBox must hold what was
-        # typed (it rounded to the Decimals preference on focus-out until nxstyle/precise_input.py)
+        # typed (it rounded to the Decimals preference on focus-out until nxstyle/precise_input.py). A value
+        # that cannot be read back as a number at all is a misread too, never a silent skip.
         tol = 1e-9 * max(1.0, abs(float(value)))
         if isinstance(w, QtWidgets.QDoubleSpinBox):
             tol += 0.5 * 10 ** -w.decimals()
-        if abs(got - float(value)) > tol:
-            self.misread.append(f"typed '{text}' into {w.objectName() or type(w).__name__}, the field read {got:g} "
-                                f"(locale {w.locale().name()}, decimal '{w.locale().decimalPoint()}')")
+        problem = harness_result.typed_readback_problem(got, value, tol, text,
+                                                       w.objectName() or type(w).__name__)
+        if problem:
+            self.misread.append(f"{problem} (locale {w.locale().name()}, decimal '{w.locale().decimalPoint()}')")
 
     def type_into(self, w, value):
         """Replace a quantity field's text with value, typed in the field's unit, then Tab out.
@@ -492,7 +504,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             list(getattr(self, f"{k}_STEPS", lambda: [])())
             for k in ("AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ",
                       "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG"))
-        wanted = [w.strip() for w in (os.environ.get("NXSTYLE_TUTORIALS") or ALL_TUTORIALS).upper().split(",")]
+        wanted = [w.strip() for w in (os.environ.get("NXSTYLE_TUTORIALS") or ALL_TUTORIALS).upper().split(",") if w.strip()]
         if "AZ" in wanted and "AT" not in wanted:    # AZ draws tutorial AT's rack
             wanted.insert(wanted.index("AZ"), "AT")
         if "BA" in wanted and "AU" not in wanted:    # BA documents tutorial AU's impeller with PMI
@@ -515,23 +527,32 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             wanted.insert(wanted.index("AU"), "AH")
         if "AW" in wanted and "AK" not in wanted:    # AW models the holder from AK's sketch
             wanted.insert(wanted.index("AW"), "AK")
-        if "KatydidWorkbench" not in Gui.listWorkbenches():
-            wanted = [w for w in wanted if w not in "OPQR"]   # Katydid off (--no-katydid): nothing to replay on
-        if "SMWorkbench" not in Gui.listWorkbenches():
-            wanted = [w for w in wanted if w != "W"]          # SheetMetal off (--no-sheetmetal)
-        if "LCInterlockingWorkbench" not in Gui.listWorkbenches():
-            wanted = [w for w in wanted if w != "AD"]         # LCInterlocking off (--no-lcinterlocking)
         if "NXStyle_MotionSolve" not in Gui.listCommands() or not _jmodelica():
             wanted = [w for w in wanted if w not in ("BD", "BE", "BF", "BG")]  # Motion off, or JModelica not installed
-        for key, steps in (("A", A), ("B", B), ("C", C), ("D", D), ("E", E), ("F", F), ("G", G), ("H", H),
+        # A requested tutorial must not vanish silently: an unknown key, a tutorial with no steps
+        # (its mixin method missing), or one whose add-on workbench is absent although the launcher
+        # expected it loaded becomes a FAILED row in finish(). Only an add-on turned off explicitly
+        # (--no-katydid/--no-sheetmetal/--no-lcinterlocking: NXSTYLE_*_EXPECTED=0) drops its tutorials.
+        expected = {env: os.environ.get(env, "1") == "1"
+                    for _wb, env in harness_result.TUTORIAL_WORKBENCHES.values()}
+        self.plan_problems = harness_result.tutorial_request_problems(wanted, Gui.listWorkbenches(), expected)
+        by_key = dict((("A", A), ("B", B), ("C", C), ("D", D), ("E", E), ("F", F), ("G", G), ("H", H),
                            ("I", I), ("J", J), ("K", K), ("L", L), ("M", M), ("N", N), ("O", O), ("P", P),
                            ("Q", Q), ("R", R), ("S", S), ("T", T), ("U", U), ("V", V), ("W", W), ("X", X), ("Y", Y), ("Z", Z),
                            ("AA", AA), ("AB", AB), ("AC", AC), ("AD", AD), ("AE", AE), ("AF", AF), ("AG", AG), ("AH", AH), ("AJ", AJ),
                            ("AK", AK), ("AL", AL), ("AM", AM), ("AN", AN), ("AO", AO), ("AP", AP), ("AQ", AQ), ("AR", AR), ("AS", AS),
                            ("AT", AT), ("AU", AU), ("AV", AV), ("AW", AW), ("AX", AX), ("AY", AY), ("AZ", AZ),
-                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG)):
-            if key in wanted:
-                yield from steps
+                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG)))
+        for key, steps in by_key.items():   # canonical order, whatever order they were asked in
+            if key not in wanted:
+                continue
+            if not steps:
+                self.plan_problems.append(f"tutorial {key} has no steps (its mixin method is missing)")
+                continue
+            wb = harness_result.TUTORIAL_WORKBENCHES.get(key, (None, None))[0]
+            if wb is not None and wb not in Gui.listWorkbenches():
+                continue                      # off by design, or a plan problem above: either way not replayed
+            yield from steps
 
     # ---------------------------------------------------------- tutorial A
     def units_step(self):
@@ -2645,7 +2666,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         ui_ok = (tip.TypeId == "PartDesign::Thickness" and tip.isValid() and not Gui.Control.activeDialog()
                  and not shape.isNull() and 0 < shape.Volume < 0.5 * solid0.Volume)
         if not ui_ok:
-            said = [s for s in self.modals.seen if "thick" in s.lower() or "brep" in s.lower()]
+            said = self.modals.consume("thick", "brep")   # the refusal this limit row is evidence of
             err = said[-1] if said else (tip.getStatusString() if hasattr(tip, "getStatusString") else "")
             self.step(label, how, LIMIT, f"FreeCAD 1.1.4 does not shell the part after the edge blend "
                       f"(FreeCAD: '{err or 'feature failed'}'); the same faces and thickness work before the blend "
@@ -6223,14 +6244,24 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def finish(self):
         self.progress("finish")
-        self.info["unexpected modal dialogs"] = self.modals.seen
+        # What no step row judged still fails the run, as FAILED rows of its own: a tutorial that
+        # could not be replayed as asked, a modal dialog no step expected (auto-rejected, so its
+        # step could still record "same"), a typed number misread after the last step row.
+        unexpected = harness_result.unexpected_modals(self.modals.seen)
+        for nx, detail in ([("Tutorial plan", "; ".join(self.plan_problems))] if self.plan_problems else []) + \
+                ([("Unexpected modal dialogs", "; ".join(unexpected))] if unexpected else []) + \
+                ([("Typed numbers misread", "; ".join(self.misread))] if self.misread else []):
+            self.rows.append({"tutorial": "plan: the run as asked",
+                              "n": sum(1 for r in self.rows if r["tutorial"].startswith("plan:")) + 1, "nx": nx,
+                              "replay": "-", "outcome": FAIL, "detail": detail})
+        self.info["unexpected modal dialogs"] = unexpected
+        self.info["expected modal dialogs"] = self.modals.expected + harness_result.expected_modals(self.modals.seen)
         from . import controller
         self.info["command controller trace"] = controller.CONTROLLER.trace
         self.info["actions repeated"] = self.retries
         self.info["typed numbers misread after the last step"] = self.misread
         self.info["decimal separator"] = QtCore.QLocale().decimalPoint()
         self.info["FreeCAD"] = App.Version()[:4]
-        from . import harness_result
         harness_result.write(os.path.join(OUT, "tutorial.json"), "tutorial",
                              {"steps": self.rows, "info": self.info, "dropped": self.dropped},
                              self.planned, self.ran + self.dropped)

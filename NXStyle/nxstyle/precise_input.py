@@ -180,17 +180,45 @@ class PreciseInput(QtCore.QObject):
     def note(self, text):
         self.trace = (self.trace + [text])[-8:]
 
+    @staticmethod
+    def _typed(edit):
+        if edit is not None:
+            try:
+                edit.setProperty(TYPED, True)
+            except RuntimeError:
+                pass
+
+    def _watch(self, edit):
+        """A line edit's own textEdited (typing, paste, drop, IME — never a
+        programmatic setText) marks the field typed."""
+        if edit is None or getattr(edit, "_nx_typed_watched", False):
+            return
+        try:
+            edit._nx_typed_watched = True
+            edit.textEdited.connect(lambda _text, e=edit: self._typed(e))
+        except Exception:
+            pass
+
     def eventFilter(self, obj, ev):
         t = ev.type()
-        if t != QtCore.QEvent.FocusOut and t != QtCore.QEvent.Show and t != QtCore.QEvent.KeyPress:
+        if t not in (QtCore.QEvent.FocusOut, QtCore.QEvent.Show, QtCore.QEvent.KeyPress,
+                     QtCore.QEvent.Drop, QtCore.QEvent.InputMethod, QtCore.QEvent.FocusIn):
             return False
         w = field_of(obj)              # the field or its line edit: what follows does nothing the second time
         if w is None:
             return False
         try:
             name = w.objectName() or CLASS
-            if t == QtCore.QEvent.KeyPress:
-                if ev.text() and ev.text().isprintable() or ev.key() in (QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete):
+            if t in (QtCore.QEvent.Drop, QtCore.QEvent.InputMethod):
+                w.setProperty(TYPED, True)          # pasted/dropped text is the user's
+            elif t == QtCore.QEvent.FocusIn:
+                edit = w.findChild(QtWidgets.QLineEdit) if hasattr(w, "findChild") else None
+                self._watch(edit)
+            elif t == QtCore.QEvent.KeyPress:
+                from .qt import QtGui
+                if ev.matches(QtGui.QKeySequence.Paste):
+                    w.setProperty(TYPED, True)
+                elif ev.text() and ev.text().isprintable() or ev.key() in (QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete):
                     w.setProperty(TYPED, True)
             elif t == QtCore.QEvent.FocusOut:
                 typed, before = w.property(TYPED), w.property("rawValue")

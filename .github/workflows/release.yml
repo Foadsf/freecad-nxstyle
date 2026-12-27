@@ -13,6 +13,8 @@ on:
       - "packaging/**"
       - ".github/workflows/release.yml"
       - "launch_nx.py"
+      - "NXStyle/**"
+      - "vendor/**"
   workflow_dispatch:
 
 concurrency:
@@ -303,7 +305,12 @@ jobs:
           [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "$NXSTYLE_EXPECT_VERSION" ]
           cmp "$APP/Contents/Resources/nxstyle.icns" packaging/icons/nxstyle.icns
           codesign --verify --verbose "$APP" || echo "::warning::the outer app's ad-hoc signature does not verify"
-          file "$APP/Contents/Resources/FreeCAD.app/Contents/Resources/bin/freecadcmd"
+          cmd="$APP/Contents/Resources/FreeCAD.app/Contents/Resources/bin/freecadcmd"
+          file "$cmd"
+          case " $(lipo -archs "$cmd") " in
+            *" ${{ matrix.arch }} "*) ;;
+            *) echo "::error::freecadcmd is not built for ${{ matrix.arch }}"; exit 1 ;;
+          esac
           echo "icon ok"
       - name: Headless check (freecadcmd loads NX-Style and its add-ons)
         run: '"$APP/Contents/MacOS/NX-Style" --headless-check'
@@ -331,6 +338,17 @@ jobs:
           pattern: "{windows,linux,macos}-*"
           path: dist
           merge-multiple: true
+      - name: The set holds exactly the six expected bundles
+        working-directory: dist
+        env:
+          V: ${{ needs.meta.outputs.version }}
+        run: |
+          printf '%s\n' \
+            "NX-Style-$V-linux-aarch64.AppImage" "NX-Style-$V-linux-x86_64.AppImage" \
+            "NX-Style-$V-macos-arm64.dmg" "NX-Style-$V-macos-x86_64.dmg" \
+            "NX-Style-$V-windows-arm64.exe" "NX-Style-$V-windows-x86_64.exe" | LC_ALL=C sort > ../expected.txt
+          ls -A | LC_ALL=C sort > ../actual.txt
+          diff ../expected.txt ../actual.txt || { echo "::error::not exactly the six expected bundles"; exit 1; }
       - name: Checksums
         working-directory: dist
         run: |

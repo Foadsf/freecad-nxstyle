@@ -46,7 +46,7 @@ class EscCancelQt(unittest.TestCase):
     def filter(self, stage="parameterize"):
         cancels = []
         ctl = types.SimpleNamespace(cancel=lambda: cancels.append(1), session=types.SimpleNamespace(
-            stage=stage, swapping=False, filtered=[self.app]))
+            stage=stage, swapping=False, filtered=[self.app], box=None, anchor=self.widget))
         flt = self.controller._CancelFilter(ctl)
         view = recorder()
         for f in (view, flt):                                # the last one installed sees an event first
@@ -71,6 +71,36 @@ class EscCancelQt(unittest.TestCase):
         self.assertEqual(cancels, [])
         self.assertIn((QtCore.QEvent.KeyRelease, QtCore.Qt.Key_Escape), view.seen)
 
+    def test_esc_in_a_text_field_outside_the_panel_is_the_fields_press_and_release(self):
+        view, cancels = self.filter()
+        outside, inside = QtWidgets.QLineEdit(), QtWidgets.QLineEdit(self.widget)
+        self.addCleanup(outside.deleteLater)
+        for field, reach, count in ((inside, [], 1), (outside, [QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease], 1)):
+            for kind in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
+                self.app.sendEvent(field, QtGui.QKeyEvent(kind, QtCore.Qt.Key_Escape, QtCore.Qt.NoModifier))
+            self.app.processEvents()
+            self.assertEqual([kind for kind, _key in view.seen], reach)
+            self.assertEqual(len(cancels), count)                    # only Esc in the panel's own field is Cancel
+
+    def test_abort_holds_esc_off_also_when_the_open_transaction_is_not_ours(self):
+        held, steps = [], []
+
+        class HeldOff:
+            def __enter__(self):
+                held.append(1)
+
+            def __exit__(self, *_exc):
+                held.pop()
+        for ours in (True, False):
+            ctl = self.controller.Controller()
+            ctl.session = types.SimpleNamespace(error=None, doc=types.SimpleNamespace(
+                recompute=lambda: steps.append(len(held))))
+            with patch.object(self.controller.App, "getActiveTransaction", lambda: ("Extrude", 1), create=True), \
+                    patch.object(self.controller, "_EscHeldOff", HeldOff), \
+                    patch.object(ctl, "_close_own_transaction", lambda _s, _abort, ours=ours: ours):
+                ctl._abort()
+            self.assertEqual(ctl.session.error is None, ours)        # another command's transaction is left alone
+        self.assertEqual(steps, [1, 1])
     def test_cancel_finishes_once_when_the_poll_finished_it_while_the_panel_closed(self):
         ctl, ends = self.controller.Controller(), []
 

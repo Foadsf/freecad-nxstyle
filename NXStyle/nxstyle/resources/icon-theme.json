@@ -48,7 +48,6 @@
   "perpendicular": ["Sketcher_ConstrainPerpendicular"],
   "tangent": ["Sketcher_ConstrainTangent"],
   "equal": ["Sketcher_ConstrainEqual"],
-  "concentric": ["Sketcher_ConstrainConcentric"],
   "lock": ["Sketcher_ConstrainLock", "Sketcher_ConstrainBlock"],
   "angle": ["Sketcher_ConstrainAngle"]
 }

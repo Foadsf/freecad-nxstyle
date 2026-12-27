@@ -11,7 +11,7 @@ import sys
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import nxt
+from . import harness_result, nxt
 from .nxt_navigator import FREECAD_TREE
 from .qt import QtCore, QtWidgets
 
@@ -100,8 +100,8 @@ def run(smoke):
     doc, pad, box = _probe_doc()
     try:
         _keys(smoke, info, doc, pad, panel)
-        _double_click(smoke, info, doc, pad)
-        _open_profile(info, doc)
+        _double_click(smoke, info, doc, pad, on)
+        _open_profile(smoke, info, doc, on)
         if on:
             _navigator_panels(smoke, info, doc, pad)
             _features(smoke, info, doc, pad, box)
@@ -298,7 +298,7 @@ def _close_edit(doc):
     _wait(300)
 
 
-def _double_click(smoke, info, doc, pad):
+def _double_click(smoke, info, doc, pad, on):
     """A double-click on the Pad's top face in the graphics window: what opens (Nxt edits the feature behind it)."""
     from .qt import Qt
     view = Gui.ActiveDocument.ActiveView
@@ -323,11 +323,17 @@ def _double_click(smoke, info, doc, pad):
         "hit": (hit or {}).get("Component") or (hit or {}).get("Object"), "sub": (hit or {}).get("SubName"),
         "in edit": getattr(getattr(editing, "Object", None), "Name", None),
         "dialog": bool(Gui.Control.activeDialog())}
+    if on and info.get("double-click edits"):
+        # Nxt's EditOnDoubleClick: the Pad behind the face is in edit (its dialog open), not merely picked
+        smoke.check("double-click on the Pad's top face edits the Pad (Nxt)",
+                    info["double-click on the Pad's top face"]["in edit"] == pad.Name
+                    or info["double-click on the Pad's top face"]["dialog"],
+                    info["double-click on the Pad's top face"])
     _close_edit(doc)
     Gui.Selection.clearSelection()
 
 
-def _open_profile(info, doc):
+def _open_profile(smoke, info, doc, on):
     """A Pad on a rectangle with a 0.01 mm gap at one corner: FreeCAD fails it; Nxt's sketch repair closes it."""
     import Part
     body = doc.addObject("PartDesign::Body", "GapBody")
@@ -346,6 +352,14 @@ def _open_profile(info, doc):
     doc.recompute()
     info["open profile (0.01 mm gap)"] = {"Pad valid at first": before, "Pad valid after 1.5 s": pad.isValid(),
                                          "constraints added": [c.Type for c in sk.Constraints[n0:]]}
+    if on and info.get("sketch repair on"):
+        # Nxt's sketch repair closes the gap: the Pad becomes valid, with the repair's constraints added
+        smoke.check("Nxt's sketch repair closes a 0.01 mm gap in the profile",
+                    pad.isValid() and len(sk.Constraints) > n0, info["open profile (0.01 mm gap)"])
+    elif not on:
+        # the control: without Nxt the gapped profile stays broken
+        smoke.check("without Nxt a 0.01 mm gap in the profile stays broken", not pad.isValid(),
+                    info["open profile (0.01 mm gap)"])
 
 
 def _navigator_panels(smoke, info, doc, pad):
@@ -478,17 +492,20 @@ def _features(smoke, info, doc, pad, box):
     except Exception as e:
         res["rollback"] = {"error": repr(e)}
     # Isolate (NX's Show Only)
-    Gui.Selection.clearSelection()
-    Gui.Selection.addSelection(doc.Name, "Box")
-    Gui.runCommand("Nxt_Isolate")
-    _wait(300)
-    iso = services.isolation()
-    res["isolate"] = {"active": bool(iso and iso.active()),
-                      "body hidden": not body.ViewObject.Visibility or not pad.ViewObject.Visibility}
-    if iso is not None and iso.active():
-        iso.exit()
-        _wait(200)
-    res["isolate"]["exited, body shown"] = bool(body.ViewObject.Visibility and pad.ViewObject.Visibility)
+    try:
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, "Box")
+        Gui.runCommand("Nxt_Isolate")
+        _wait(300)
+        iso = services.isolation()
+        res["isolate"] = {"active": bool(iso and iso.active()),
+                          "body hidden": not body.ViewObject.Visibility or not pad.ViewObject.Visibility}
+        if iso is not None and iso.active():
+            iso.exit()
+            _wait(200)
+        res["isolate"]["exited, body shown"] = bool(body.ViewObject.Visibility and pad.ViewObject.Visibility)
+    except Exception as e:
+        res["isolate"] = {"error": repr(e)}
     Gui.Selection.clearSelection()
     # Section view with filled cut faces
     from freecad.nxt.tools import section_view
@@ -568,4 +585,8 @@ def _features(smoke, info, doc, pad, box):
             Gui.Control.closeDialog()
         _wait(300)
     Gui.Selection.clearSelection()
-    smoke.check("Nxt's features tried (see info.nxt.features)", True, res)
+    # Not "tried": each feature must have done what it was tried for (harness_result judges the
+    # recorded outcomes; an exception a probe caught is a failure, not info)
+    problems = harness_result.nxt_features_problems(res)
+    smoke.check("Nxt's features work (rollback, isolate, section, inspector, quick mass, gizmos, fillet)",
+                not problems, problems or res)

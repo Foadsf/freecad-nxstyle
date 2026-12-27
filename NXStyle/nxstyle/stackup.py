@@ -48,7 +48,9 @@ class Contributor:
         self.minus = abs(self.plus) if minus is None else float(minus)
         if self.plus + self.minus < 0:
             raise ValueError(f"{name}: the upper limit is below the lower limit")
-        self.direction = 1 if direction >= 0 else -1
+        if direction not in (1, -1):
+            raise ValueError(f"{name}: direction must be +1 or -1, not {direction!r}")
+        self.direction = int(direction)
         self.kind = kind if kind in KINDS else "other"
         self.part = str(part)
         self.source = str(source)
@@ -94,11 +96,15 @@ class Contributor:
 # ---------------------------------------------------------------- GD&T contributors (Fischer)
 def geometric(name, zone, kind="position", part="", source=""):
     """A geometric tolerance of total zone width (or diameter) `zone`: 0 +/- zone/2."""
+    if zone < 0:
+        raise ValueError(f"{name}: a geometric tolerance zone cannot be negative ({zone:g})")
     return Contributor(name, 0.0, zone / 2, kind=kind, part=part, source=source or f"{kind} {zone:g}")
 
 
 def bonus(name, mmc, lmc, part="", source=""):
     """Bonus tolerance of a feature of size at MMC, on its own line: 0 +/- |LMC - MMC| / 2."""
+    if mmc < 0 or lmc < 0:
+        raise ValueError(f"{name}: MMC and LMC sizes cannot be negative ({mmc:g}, {lmc:g})")
     return Contributor(name, 0.0, abs(lmc - mmc) / 2, kind="bonus", part=part,
                        source=source or f"({lmc:g} - {mmc:g}) / 2")
 
@@ -115,6 +121,8 @@ def assembly_shift(name, hole_lmc, fastener_mmc, part="", source=""):
 def flatness(name, value, part="", source=""):
     """Flatness of one of two mating planar faces (the smaller one): a zone shift of -F/2
     with +/- F/2 (Fischer's translational nesting)."""
+    if value < 0:
+        raise ValueError(f"{name}: a flatness value cannot be negative ({value:g})")
     return Contributor(name, value / 2, value / 2, direction=-1, kind="flatness", part=part,
                        source=source or f"flatness {value:g}")
 
@@ -183,6 +191,12 @@ def analyse(contributors, lsl=None, usl=None, factor=1.5, samples=0, seed=1, sig
     """Analyse a stack. lsl / usl: the requirement on the result (e.g. a minimum gap), or None.
     samples > 0 adds a Monte Carlo run with that many assemblies (seeded, so repeatable).
     spreads: `sigma` standard deviations of each contributor, where they are known not to be its tolerance."""
+    if sigma <= 0:
+        raise ValueError(f"sigma must be greater than zero, not {sigma:g}")
+    if samples < 0:
+        raise ValueError(f"samples cannot be negative, not {samples:g}")
+    if lsl is not None and usl is not None and lsl > usl:
+        raise ValueError(f"the lower specification limit {lsl:g} is above the upper {usl:g}")
     cs = [c for c in contributors]
     if not cs:
         raise ValueError("a stack-up needs at least one contributor")
@@ -204,8 +218,16 @@ def analyse(contributors, lsl=None, usl=None, factor=1.5, samples=0, seed=1, sig
     wc_share = [t / t_wc if t_wc else 0.0 for t in tols]
     rss_share = [t * t / (spread * spread) if spread else 0.0 for t in (tols if spreads is None else spreads)]
     verdicts = {m: _verdict(lo, hi, lsl, usl) for m, (lo, hi) in limits.items()}
-    # the statistical prediction behind RSS: each tolerance is +/- sigma standard deviations
-    sd = spread / sigma
+    # The statistical prediction behind RSS, per contributor: a normal tolerance is +/- sigma
+    # standard deviations, so its variance is (t/sigma)^2. A uniform contributor over +/-t has
+    # variance (2t)^2/12 = t^2/3 (the variance of a uniform distribution on an interval of width
+    # 2t), independent of sigma. Variances of independent contributors add. Where the spreads are
+    # known, they replace the tolerances.
+    if spreads is None:
+        sd = math.sqrt(sum((c.tolerance ** 2 / 3.0 if c.distribution == "uniform"
+                            else (c.tolerance / sigma) ** 2) for c in cs))
+    else:
+        sd = spread / sigma
     stat = {"mean": mean, "sd": sd, "known": spreads is not None}
     if sd > 0:
         p_lo = normal_cdf((lsl - mean) / sd) if lsl is not None else 0.0
@@ -232,6 +254,10 @@ def _verdict(lo, hi, lsl, usl, eps=1e-12):
 
 def monte_carlo(contributors, samples, seed=1, sigma=3.0, lsl=None, usl=None):
     """Simulate `samples` assemblies; returns their statistics and the share out of spec."""
+    if samples <= 0:
+        raise ValueError(f"samples must be greater than zero, not {samples:g}")
+    if sigma <= 0:
+        raise ValueError(f"sigma must be greater than zero, not {sigma:g}")
     rng = random.Random(seed)
     draws = []
     for c in contributors:
@@ -302,8 +328,9 @@ def report(contributors, result, title="Tolerance stack-up", units="mm", digits=
         lo, hi = r.limits[m]
         lines.append(f"{m:<26} {f.format(t):>9} {f.format(lo):>10} {f.format(hi):>10}  {r.verdicts[m]}")
     s = r.stat
-    taken = "taken as +/-3 sigma" if not s.get("known") else "with its own spread (+/-3 sigma when it is normal)"
-    lines += ["", f"Statistical prediction: each tolerance {taken}; sigma of the result {f.format(s['sd'])}"]
+    taken = ("each tolerance with its own spread (+/-3 sigma when it is normal)" if s.get("known")
+             else "normal tolerances taken as +/-3 sigma, uniform ones spread over their limits")
+    lines += ["", f"Statistical prediction: {taken}; sigma of the result {f.format(s['sd'])}"]
     extra = []
     if "ppm" in s and (r.lsl is not None or r.usl is not None):
         extra.append(f"out of spec {s['ppm']:.1f} ppm")

@@ -77,6 +77,12 @@ def claim_checks(reading):
         raise MotionError("The document has no Volume Claim. Make one with Assemblies > Volume Claim.")
     back = reading.home.inverse()
 
+    def margined(offset, c, margin):
+        shape, applied = offset
+        if margin and not applied:     # against the claim without its margin, "ok" would be a false pass
+            raise MotionError(f"{c.Label}: the {margin:g} mm margin could not be applied (offsetting the claim failed).")
+        return shape
+
     def body(o, shape, link=0):
         shape = shape.copy()
         shape.Placement = back.multiply(shape.Placement)
@@ -102,9 +108,9 @@ def claim_checks(reading):
                     far = 10 * (reading.mechanism.size * 1000 + b.DiagonalLength)
                     around = Part.makeBox(b.XLength + 2 * far, b.YLength + 2 * far, b.ZLength + 2 * far,
                                           Vector(b.XMin - far, b.YMin - far, b.ZMin - far))
-                    zones[own] = body(c, around.cut(claims._inner(shape, margin)))
+                    zones[own] = body(c, around.cut(margined(claims._inner(shape, margin), c, margin)))
                 else:
-                    zones[own] = body(c, claims._grown(shape, margin))
+                    zones[own] = body(c, margined(claims._grown(shape, margin), c, margin))
             out.append(Check(c, own, part, zones[own]))
     if not out:
         raise MotionError("No part of the assembly is under a Volume Claim.")

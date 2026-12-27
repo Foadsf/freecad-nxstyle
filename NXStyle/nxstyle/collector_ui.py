@@ -189,7 +189,7 @@ class EdgeBlendPanel:
 
     # --- life cycle
     def start(self):
-        self.token = sf.manager().push(self.layer)
+        self.token = sf.manager().push(self.layer, own_dialog=True)
         sf.manager().listeners.append(self._refused)
         Gui.Selection.addObserver(self)
         self.widget.refresh()

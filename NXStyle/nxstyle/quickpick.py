@@ -7,9 +7,15 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import selection_filter as sf
-from .qt import QtCore, QtWidgets
+from .qt import QtCore, QtWidgets, Qt
 
 _last = None
+
+
+def _clear_last(menu):
+    global _last
+    if _last is menu:
+        _last = None
 
 
 def last():
@@ -21,6 +27,7 @@ class QuickPick(QtWidgets.QMenu):
     def __init__(self, rows, parent=None):
         super().__init__(parent or Gui.getMainWindow())
         self.setObjectName("NXQuickPick")
+        self.setAttribute(Qt.WA_DeleteOnClose)   # no hidden menu (and its rows) left behind
         self.setToolTipsVisible(True)
         self.rows = rows
         self.chosen = None
@@ -68,8 +75,15 @@ def open_at(view, xy, global_pos=None):
     rows = sf.rows_at(view, xy)
     if len(rows) < 2:
         return None
+    if _last is not None:
+        try:
+            _last.close()
+            _last.deleteLater()
+        except RuntimeError:
+            pass
     menu = QuickPick(rows)
     _last = menu
+    menu.destroyed.connect(lambda _obj=None: _clear_last(menu))
     if global_pos is None:
         global_pos = Gui.getMainWindow().mapToGlobal(QtCore.QPoint(200, 200))
     menu.popup(global_pos)

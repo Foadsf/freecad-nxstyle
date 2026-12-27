@@ -1538,12 +1538,18 @@ class _Reader:
 
 
 def _composite_edges(rd, r):
-    """COMPOSITE_CURVE (or one TRIMMED_CURVE) -> edges {curve, p1, p2} in its running sense."""
-    segs = [rd.get(s, "parent_curve") for s in rd.get(r, "segments")] if rd.isa(r, "composite_curve") else [r]
+    """COMPOSITE_CURVE (or one TRIMMED_CURVE) -> edges {curve, p1, p2} in its running sense.
+    A segment whose same_sense is .F. runs against its parent curve (ISO 10303-42
+    composite_curve_segment), on top of the trimmed curve's own sense_agreement."""
+    if rd.isa(r, "composite_curve"):
+        segs = [(rd.get(s, "parent_curve"), rd.get(s, "same_sense") == "F")
+                for s in rd.get(r, "segments")]
+    else:
+        segs = [(r, False)]
     out = []
-    for tc in segs:
+    for tc, reversed_segment in segs:
         pts = [[x for x in rd.get(tc, a) if isinstance(x, p21.Ref)][0] for a in ("trim_1", "trim_2")]
-        if rd.get(tc, "sense_agreement") == "F":
+        if (rd.get(tc, "sense_agreement") == "F") != reversed_segment:
             pts.reverse()
         out.append({"curve": rd.curve3(rd.get(tc, "basis_curve")), "p1": rd.coords(pts[0]), "p2": rd.coords(pts[1])})
     return out

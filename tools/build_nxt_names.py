@@ -21,7 +21,9 @@ TS = ROOT / "NXStyle" / "nxstyle" / "resources" / "nxt" / "nx_names.ts"
 
 
 def find_lrelease():
-    for install in launch_nx.discover():
+    # candidate paths only: finding lrelease must not execute every freecadcmd probe
+    for exe in launch_nx.candidate_executables():
+        install = launch_nx.Install(exe, None)
         root = install.exe.parent.parent
         for cand in (root / "lib" / "qt6" / "bin" / "lrelease.exe", root / "bin" / "lrelease",
                      root / "lib" / "qt6" / "bin" / "lrelease"):
@@ -33,14 +35,21 @@ def find_lrelease():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if len(argv) > 1:
+        print(__doc__)
+        return 2
     tool = Path(argv[0]) if argv else find_lrelease()
     if tool is None or not tool.is_file():
         print("lrelease not found: pass its path (FreeCAD ships it in lib/qt6/bin)")
         return 1
     env = dict(os.environ)
-    qt_bin = tool.parent.parent.parent.parent / "bin"        # FreeCAD/lib/qt6/bin/lrelease.exe -> FreeCAD/bin (Qt DLLs)
-    if qt_bin.is_dir():
-        env["PATH"] = f"{qt_bin}{os.pathsep}{env.get('PATH', '')}"
+    # only the FreeCAD layout (FreeCAD/lib/qt6/bin/lrelease.exe -> FreeCAD/bin, for the Qt DLLs);
+    # a PATH-found lrelease gets no invented bin folder prepended
+    parts = tool.resolve().parts
+    if len(parts) >= 4 and parts[-2] == "bin" and parts[-3] in ("qt6", "qt5") and parts[-4] == "lib":
+        qt_bin = tool.resolve().parents[3] / "bin"
+        if qt_bin.is_dir():
+            env["PATH"] = f"{qt_bin}{os.pathsep}{env.get('PATH', '')}"
     return subprocess.run([str(tool), str(TS), "-qm", str(TS.with_suffix(".qm"))], env=env).returncode
 
 

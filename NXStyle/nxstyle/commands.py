@@ -15,13 +15,27 @@ NOT_REPEATABLE_PREFIXES = (
     "Std_Show", "Std_Hide", "Std_Select", "Std_Sel", "Std_Tree", "Std_Save", "Std_Open",
     "Std_New", "Std_Close", "Std_Quit", "Std_Cut", "Std_Copy", "Std_Paste", "Std_Delete",
     "Std_Activate", "Std_Main", "Std_Tile", "Std_Cascade", "Std_Refresh", "Std_Recent",
-    "Std_Dlg", "Std_Python", "Std_Report", "NXStyle_", "Sketcher_LeaveSketch",
+    "Std_Dlg", "Std_Python", "Std_Report", "Sketcher_LeaveSketch",
     "Std_Measure", "Std_Window", "Std_Edit", "Std_Panel", "Std_Dock", "Std_Bookmark",
 )
 
+# NXStyle's own modelling commands are repeatable (F4 repeats the last one, as in NX);
+# its UI toggles, application switches and view commands are not, so they never
+# replace the modelling command F4 would run.
+REPEATABLE_NXSTYLE = frozenset(
+    "NXStyle_" + name for name in (
+        "Extrude", "ExtrudeSubtract", "Revolve", "RevolveSubtract", "Hole",
+        "Block", "Cylinder", "Cone", "Sphere", "MoveObject", "EdgeBlend", "Thread",
+        "ToggleSuppress"))
+
 
 def remember(name):
-    if name and not name.startswith(NOT_REPEATABLE_PREFIXES):
+    if not name:
+        return
+    if name.startswith("NXStyle_"):
+        if name in REPEATABLE_NXSTYLE:
+            last_command["name"] = name
+    elif not name.startswith(NOT_REPEATABLE_PREFIXES):
         last_command["name"] = name
 
 
@@ -202,19 +216,33 @@ class Expressions:
     def Activated(self):
         doc = App.ActiveDocument
         sheet = doc.getObject("Expressions")
+        if sheet is not None and sheet.TypeId != "Spreadsheet::Sheet":
+            # the name belongs to something else (a Part, say): it is not the sheet
+            App.Console.PrintWarning(
+                f"NXStyle: '{sheet.Label}' already uses the name Expressions and is not a "
+                "spreadsheet; the expression sheet is ExpressionSheet\n")
+            sheet = doc.getObject("ExpressionSheet")
+            if sheet is not None and sheet.TypeId != "Spreadsheet::Sheet":
+                sheet = None
         if sheet is None:
             import Spreadsheet  # noqa: F401  (registers the type)
+            name = "Expressions" if doc.getObject("Expressions") is None else "ExpressionSheet"
             doc.openTransaction("Create expression sheet")
-            sheet = doc.addObject("Spreadsheet::Sheet", "Expressions")
-            sheet.set("A1", "Name")
-            sheet.set("B1", "Value")
+            try:
+                sheet = doc.addObject("Spreadsheet::Sheet", name)
+                sheet.set("A1", "Name")
+                sheet.set("B1", "Value")
+            except Exception:
+                doc.abortTransaction()
+                raise
             doc.commitTransaction()
             doc.recompute()
         try:
             import SpreadsheetGui  # noqa: F401
         except ImportError:
             pass
-        sheet.ViewObject.doubleClicked()
+        if getattr(sheet, "ViewObject", None) is not None:
+            sheet.ViewObject.doubleClicked()
 
 
 class RepeatCommand:
@@ -308,7 +336,15 @@ class SwitchApplication:
         return {"MenuText": self.app["title"], "ToolTip": f"Switch to the {self.app['title']} application"}
 
     def IsActive(self):
-        return True
+        # not mid-dialog or mid-sketch-edit: switching rebuilds the ribbon and
+        # reactivates a workbench under the session in progress
+        try:
+            if Gui.Control.activeDialog():
+                return False
+            vp = Gui.ActiveDocument.getInEdit() if Gui.ActiveDocument else None
+            return not (vp is not None and vp.Object.isDerivedFrom("Sketcher::SketchObject"))
+        except Exception:
+            return True
 
     def Activated(self):
         from . import shell
@@ -363,22 +399,35 @@ class ToggleSuppress:
         return bool(self._features())
 
     def Activated(self):
-        feats = self._features()
+        feats = list(dict.fromkeys(self._features()))
         if not feats:
             return
-        doc = feats[0].Document
-        doc.openTransaction("Suppress")
+        # one transaction and one recompute per document: features picked in two
+        # documents must not leave the second document's change untransacted
+        by_doc = {}
         for f in feats:
-            f.Suppressed = not f.Suppressed
-        doc.commitTransaction()
-        doc.recompute()
+            by_doc.setdefault(f.Document, []).append(f)
+        for doc, group in by_doc.items():
+            doc.openTransaction("Suppress")
+            try:
+                for f in group:
+                    f.Suppressed = not f.Suppressed
+            except Exception:
+                doc.abortTransaction()
+                raise
+            doc.commitTransaction()
+            doc.recompute()
 
 
 class ImmediateHideObserver:
     def __init__(self):
         self.active = False
+        self.doc = None          # the document the mode was started in; picks elsewhere end it
 
     def addSelection(self, doc, obj, sub, _pnt=None):
+        if self.doc is not None and doc != self.doc:
+            stop_immediate_hide()   # switched document/application: do not hide there
+            return
         try:
             d = App.getDocument(doc)
             o = d.getObject(obj)
@@ -404,6 +453,7 @@ def stop_immediate_hide():
     if immediate_hide.active:
         Gui.Selection.removeObserver(immediate_hide)
         immediate_hide.active = False
+    immediate_hide.doc = None
 
 
 class ImmediateHide:
@@ -418,6 +468,7 @@ class ImmediateHide:
         if immediate_hide.active:
             stop_immediate_hide()
             return
+        immediate_hide.doc = App.ActiveDocument.Name if App.ActiveDocument is not None else None
         sel = Gui.Selection.getSelectionEx("", 0)
         if sel:   # objects already selected: hide those and stay in the mode
             for s in sel:
@@ -599,7 +650,7 @@ class MeasureBodies:
 
 class TouchMode:
     def GetResources(self):
-        return {"MenuText": "Touch Mode", "ToolTip": "Larger ribbon and bar icons for touch screens (NX: F4)",
+        return {"MenuText": "Touch Mode", "ToolTip": "Larger ribbon and bar icons for touch screens",
                 "Pixmap": _pixmap("Std_ViewFitAll")}
 
     def IsActive(self):
@@ -615,7 +666,7 @@ class TouchMode:
 # --------------------------------------------------------------------------
 # NX feature workflow: Extrude / Revolve first, sketch inside the command
 # --------------------------------------------------------------------------
-pending_feature = {"command": None, "sketch": None}
+pending_feature = {"command": None, "sketch": None, "support": None}
 
 
 def _selected_sketch():
@@ -651,6 +702,153 @@ class SketchFirstFeature:
             return
         pending_feature["command"] = self.target
         pending_feature["sketch"] = None
+        pending_feature["support"] = None
+        Gui.runCommand("PartDesign_NewSketch")
+
+
+# --------------------------------------------------------------------------
+# Hole (issue #78): FreeCAD's Hole derives its axes from the sketch's
+# non-construction points, circles or arcs (BaseProfileType bits: point 1,
+# circle 2, arc 4; FreeCAD 1.1+ and 26.3 default to 7 = points, circles and
+# arcs, see parametric_fc._hole_positions). A line/profile sketch therefore ends
+# in FreeCAD's "Finding axis failed", and on FreeCAD 26.3 the attachment-first
+# New Sketch can lose the picked face, leaving the sketch unattached or in the
+# wrong Body. Validate and guide instead of handing that sketch over, and
+# mirror Extrude/Revolve (controller._ensure_work_body): the picked face's
+# Body is made active before the sketch is started.
+HOLE_CENTRES = ("Part::GeomPoint", "Part::GeomCircle", "Part::GeomArcOfCircle")
+
+
+def _body_of(obj):
+    if obj is None:
+        return None
+    if obj.isDerivedFrom("PartDesign::Body"):
+        return obj
+    try:
+        group = obj.getParentGeoFeatureGroup()
+    except Exception:
+        return None
+    return group if group is not None and group.isDerivedFrom("PartDesign::Body") else None
+
+
+def _picked_support():
+    """(document, object, subname) of the picked face/plane Hole was started from, or None."""
+    for s in Gui.Selection.getSelectionEx("", 0):
+        for sub in s.SubElementNames or ("",):
+            leaf = sub.split(".")[-1]
+            if leaf.startswith("Face") or (not sub and s.Object.isDerivedFrom("Part::Datum")):
+                return s.DocumentName, s.ObjectName, sub
+    return None
+
+
+def _support_refs(sketch):
+    """{(object name, subname)} the sketch is attached to (AttachmentSupport, older: Support)."""
+    sup = getattr(sketch, "AttachmentSupport", None)
+    if sup is None:
+        sup = getattr(sketch, "Support", None) or []
+    refs = set()
+    for entry in sup or []:
+        try:
+            obj, subs = entry
+        except (TypeError, ValueError):
+            continue
+        if obj is None:
+            continue
+        if isinstance(subs, str):
+            subs = (subs,)
+        for sub in subs or ("",):
+            refs.add((obj.Name, sub or ""))
+    return refs
+
+
+def hole_problem(sketch, support=None):
+    """Why this sketch cannot go to PartDesign_Hole, or None when it can.
+
+    support is the (document, object, subname) picked before the sketch was started:
+    a sketch that came back unattached lost that face in the attachment-first flow.
+    A placed (unattached) sketch picked directly is left alone: FreeCAD drills those.
+    """
+    centres = 0
+    for i, geo in enumerate(getattr(sketch, "Geometry", []) or []):
+        try:
+            construction = bool(sketch.getConstruction(i))
+        except Exception:
+            construction = False
+        if not construction and geo.TypeId in HOLE_CENTRES:
+            centres += 1
+    if not centres:
+        return ("Hole needs a point, circle or arc at each hole centre: place points or circles "
+                "(profile lines give Hole no axis), then Finish Sketch again")
+    if support is not None:
+        refs = _support_refs(sketch)
+        mode = getattr(sketch, "MapMode", None)
+        if not refs or mode == "Deactivated":
+            return ("the hole sketch is not attached to the face that was picked: attach it to "
+                    "that face (or pick the face again) before Hole, so the hole axis meets the part")
+        picked = (support[1], support[2].split(".")[-1])
+        if picked not in refs and all(name != picked[0] for name, _sub in refs):
+            # attached, but to something else entirely: the user re-picked in the
+            # Attachment panel, which is their choice; only a lost attachment is refused
+            pass
+    elif getattr(sketch, "MapMode", None) not in (None, "Deactivated") and not _support_refs(sketch):
+        return "the hole sketch claims an attachment but has no support: re-attach it before Hole"
+    return None
+
+
+def _hole_status(message):
+    App.Console.PrintWarning(f"NXStyle: {message}\n")
+    try:
+        Gui.getMainWindow().statusBar().showMessage(message, 8000)
+    except Exception:
+        pass
+
+
+def _activate_body(body):
+    """Make body the active Body (the sketch and the Hole then land in it)."""
+    if body is None:
+        return
+    try:
+        view = Gui.getDocument(body.Document.Name).ActiveView
+        if view.getActiveObject("pdbody") is not body:
+            view.setActiveObject("pdbody", body)
+    except Exception:
+        pass
+
+
+class HoleFeature(SketchFirstFeature):
+    """Hole: validate the sketch (centres, attachment, Body) before stock PartDesign_Hole."""
+
+    def Activated(self):
+        sketch = _selected_sketch()
+        if sketch is not None:
+            problem = hole_problem(sketch)
+            if problem:
+                _hole_status(problem)
+                return
+            _activate_body(_body_of(sketch))
+            Gui.runCommand(self.target)
+            return
+        support = _picked_support()
+        body = None
+        if support is not None:
+            doc = App.getDocument(support[0]) if support[0] in App.listDocuments() else App.ActiveDocument
+            body = _body_of(doc.getObject(support[1])) if doc is not None else None
+        if body is not None:
+            _activate_body(body)
+        else:
+            # mirror controller._ensure_work_body: with several Bodies and none active,
+            # PartDesign_NewSketch stops at "Active Body Required"
+            doc = App.ActiveDocument
+            bodies = [o for o in doc.Objects if o.isDerivedFrom("PartDesign::Body")] if doc else []
+            try:
+                active = Gui.ActiveDocument.ActiveView.getActiveObject("pdbody")
+            except Exception:
+                active = None
+            if active is None and len(bodies) > 1:
+                _activate_body(bodies[0])
+        pending_feature["command"] = self.target
+        pending_feature["sketch"] = None
+        pending_feature["support"] = support
         Gui.runCommand("PartDesign_NewSketch")
 
 
@@ -725,7 +923,9 @@ def continue_pending_feature(sketch):
     """Called by the shell when a sketch leaves edit mode. A pending command that is a callable (the
     command controller) is told the sketch, or None when it was cancelled or left empty."""
     cmd = pending_feature["command"]
+    support = pending_feature.get("support")
     pending_feature["command"] = None
+    pending_feature["support"] = None
     if not cmd:
         return False
     if sketch is None or sketch.Document is None or not sketch.Geometry:   # sketch cancelled or left empty
@@ -734,6 +934,14 @@ def continue_pending_feature(sketch):
         return False
     if callable(cmd):
         return cmd(sketch)
+    if cmd == "PartDesign_Hole":
+        problem = hole_problem(sketch, support)
+        if problem:
+            _hole_status(problem)
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(sketch)   # left selected, so it can be edited and retried
+            return False
+        _activate_body(_body_of(sketch))
     Gui.Selection.clearSelection()
     Gui.Selection.addSelection(sketch)
     Gui.runCommand(cmd)
@@ -775,7 +983,7 @@ def register(apps):
                                              "first or pick curves", "PartDesign_Revolution"),
         "NXStyle_RevolveSubtract": ControlledFeature("Revolve", "subtract", "Revolve (Subtract)",
                                                      "Revolve a section with Boolean Subtract", "PartDesign_Groove"),
-        "NXStyle_Hole": SketchFirstFeature("PartDesign_Hole", "Hole",
+        "NXStyle_Hole": HoleFeature("PartDesign_Hole", "Hole",
                                            "Hole: pick a face or plane, place the hole centres (circles), "
                                            "Finish Sketch continues into the Hole dialog", "PartDesign_Hole"),
     }
