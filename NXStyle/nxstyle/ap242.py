@@ -18,10 +18,24 @@ OpenCASCADE's XCAF dimension and tolerance tools (XCAFDoc_DimTolTool) and its AP
 The mapping follows OCCT's XCAFDimTolObjects enumerations, the same ones FreeCAD's planned PMI
 workbench names for its AP242 exchange (FreeCAD issue 29772, appendix A).
 
-Not written, because OCCT 7.8 has no semantic slot for them: ISO 14405 (E) envelope, basic
-(theoretically exact) dimensions, "4X" counts and the ISO 2768 general tolerance (it stays in
-pmi.json and on the drawing). A dimension that takes its tolerance from ISO 2768 is written with its
-nominal only.
+Written semantically where OCCT 7.8 has a slot (measured on FreeCAD 1.1.4's OCCT): angular and
+coordinate (oriented) dimensions, frame modifiers free state / tangent plane / common zone /
+separate requirement (GEOMETRIC_TOLERANCE_WITH_MODIFIERS), datum translation
+(SIMPLE_DATUM_REFERENCE_MODIFIER .TRANSLATION.), and the label point of a dimension.
+Projected tolerance zone and datum targets have AP242 entities OCCT's writer does not emit (its
+datum-target setters produce a plain DATUM, and setting the target shape segfaults the writer; its
+zone-modifier child writes a runout zone definition), so write() injects
+PROJECTED_ZONE_DEFINITION / DATUM_TARGET into the file text, as fix_limits_and_fits already
+repairs LIMITS_AND_FITS, and verifies them by reading back. The unequally disposed zone's entity
+(UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE) is not injected: OCCT 7.8's reader drops the whole
+tolerance when it is present (measured), so the frame is written and its UZ offset itemised.
+ISO 14405 (E) envelope, basic (theoretically exact), "4X" counts and the ISO 2768 general tolerance
+have no semantic slot: they are carried as a DESCRIPTIVE_REPRESENTATION_ITEM on the dimension
+(OCCT's dimension description, which it does write), and a general-tolerance dimension also gets
+its ISO 2768 limits as a plus-minus tolerance, so the limits survive even where the source does
+not. Notes, centerlines, surface texture, weld and edge condition, saved model views and the
+composite link between frame rows have no slot OCCT writes (its NotesTool/ViewTool objects produce
+no entities at all, measured): they stay itemised in the export report and in pmi.json.
 
 OCCT 7.8 writes the grade of LIMITS_AND_FITS two too high (IT7 as '9'), so its own reader returns
 IT9; write() puts the IT number the annotation has into the file. The pure functions here (plan,
@@ -61,6 +75,10 @@ ENTITY = {
     "TotalRunout": "TOTAL_RUNOUT_TOLERANCE",
 }
 MATERIAL = {"MMC": "M", "LMC": "L"}
+# frame modifier -> OCCT XCAFDimTolObjects_GeomToleranceModif name (child 7 of the tolerance label)
+FRAME_MODIFIER_TYPES = {"F": "Free_State", "T": "Tangent_Plane", "CZ": "Common_Zone",
+                        "SZ": "Separate_Requirement"}
+GT_MODIFIERS = 7          # child tag of the modifiers integer array (measured: 1-based array)
 
 # XCAF child labels of a geometric tolerance (XCAFDoc_GeomTolerance.cxx); pythonocc does not wrap
 # XCAFDoc_GeomTolerance, so write() sets these attributes as XCAFDoc_GeomTolerance::SetObject does
@@ -85,6 +103,10 @@ def dimension_type(a):
         return "Size_Radius", True
     if d == "angle":
         return "Location_Angular", False
+    if d == "coordinate":
+        # OCCT's oriented dimension segfaults its own reader (measured); a coordinate is written
+        # as a linear distance to its origin face, axis/origin/sign as description text
+        return "Location_LinearDistance", False
     if a.get("feature_type") == "width":
         return "Size_Thickness", True
     return "Location_LinearDistance", False
@@ -106,10 +128,20 @@ def plan(annotations, standard="ISO", general=None):
         k = a["kind"]
         if k == "datum":
             out.append({"kind": "datum", "id": a["id"], "letter": a["letter"]})
+        elif k == "datum_target":
+            out.append({"kind": "datum_target", "id": a["id"], "letter": a["letter"],
+                        "target": pmi.target_id(a), "target_type": a.get("target_type", "point"),
+                        "size": a.get("size", 0.0), "movable": bool(a.get("movable")),
+                        "location": a.get("location"),
+                        "not_written": ["datum target size/location/movable (DATUM_TARGET carries the "
+                                        "target id only; OCCT writes no target geometry)"]})
+        elif k in ("surface_texture", "weld", "edge_condition"):
+            out.append({"kind": k, "id": a["id"], "text": pmi.text(a),
+                        "not_written": [f"{k.replace('_', ' ')} (no AP242 semantic form in OCCT)"]})
         elif k == "dimension":
             t, size = dimension_type(a)
             r = {"kind": "dimension", "id": a["id"], "type": t, "size": size, "nominal": a["nominal"],
-                 "upper": None, "lower": None, "fit": None, "not_written": []}
+                 "upper": None, "lower": None, "fit": None, "not_written": [], "descriptions": []}
             p, m, src = pmi.deviations(a, general)
             if src.startswith("ISO 286"):
                 letter, grade, kind = iso.parse_class(a["fit"])
@@ -117,27 +149,53 @@ def plan(annotations, standard="ISO", general=None):
             elif src == "individual":
                 r.update(upper=p, lower=-m)
             elif src.startswith("ISO 2768"):
-                r["not_written"].append(f"{src} general tolerance")
+                # the limits are written as a plus-minus tolerance and the source as a description:
+                # what is lost is only that the tolerance is general, not individual
+                r["general"] = (p, -m)
+                r["descriptions"].append(f"{src} general tolerance")
+                r["not_written"].append(f"{src} general tolerance (limits written as individual, "
+                                        "source as description text)")
             if a.get("basic"):
+                r["descriptions"].append("basic (theoretically exact)")
                 r["not_written"].append("basic (theoretically exact)")
             if a.get("envelope"):
+                r["descriptions"].append("ISO 14405 envelope (E)")
                 r["not_written"].append("ISO 14405 envelope (E)")
             if a.get("count", 1) > 1:
+                r["descriptions"].append(f"{a['count']}X")
                 r["not_written"].append(f"{a['count']}X")
+            if a.get("dim_type") == "coordinate":
+                r["axis"] = a.get("axis", "X")
+                r["coordinate"] = True
+                r["descriptions"].append(f"coordinate {r['axis']} {a['nominal']:+g}"
+                                         + (f" from {a['origin']}" if a.get("origin") else ""))
+                r["not_written"].append("coordinate axis/origin/sign (written as a linear distance "
+                                        "to the origin face, axis and sign as description text)")
             out.append(r)
         elif k == "fcf":
+            mods = pmi.frame_modifiers(a)
             r = {"kind": "fcf", "id": a["id"], "type": geom_type(a, standard), "value": a["tolerance"],
                  "diameter": bool(a.get("diameter")), "material": MATERIAL.get(a.get("modifier", ""), ""),
                  "datums": [(d[0], i, MATERIAL.get(d[1] if len(d) > 1 else "", ""))
                             for i, d in enumerate(a.get("datums", []), 1)],
-                 "not_written": []}
+                 "translation": [d[0] for d in a.get("datums", []) if pmi.datum_translation(d)],
+                 "modifiers": [m for m in mods if m in FRAME_MODIFIER_TYPES],
+                 "projected_height": a.get("projected_height", 0.0) if "P" in mods else 0.0,
+                 "unequal_offset": a.get("unequal_offset") if "UZ" in mods else None,
+                 # UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE is valid AP242, but OCCT 7.8's reader
+                 # drops the whole tolerance when it is present (measured), so it is not injected:
+                 # the frame is written, its UZ offset is the loss
+                 "not_written": [f"unequally disposed zone offset {a.get('unequal_offset'):g} "
+                                 "(OCCT's reader drops a tolerance carrying it)"] if "UZ" in mods else []}
             low = pmi.lower(a)
             if low:
                 # the lower row goes out as a second tolerance on the same faces; OCCT's XCAF has no relationship
                 # that ties it to the upper one, so a composite frame reads back as two single-segment frames
                 r["lower"] = {"value": low["tolerance"], "material": MATERIAL.get(low.get("modifier", ""), ""),
                               "datums": [(d[0], i, MATERIAL.get(d[1] if len(d) > 1 else "", ""))
-                                         for i, d in enumerate(low.get("datums", []), 1)]}
+                                         for i, d in enumerate(low.get("datums", []), 1)],
+                              "translation": [d[0] for d in low.get("datums", [])
+                                              if pmi.datum_translation(d)]}
                 if pmi.composite(a):
                     r["not_written"].append("the composite link between the rows (written as two frames)")
             out.append(r)
@@ -377,7 +435,8 @@ def summary(text):
     sm = re.search(r"FILE_SCHEMA\s*\(\s*\(\s*'([^'{]*)", head)
     ents = _entities(text)
     s = {"schema": sm.group(1).strip(" .") if sm else "", "datums": [], "datum_systems": 0, "dimensions": {},
-         "locations": 0, "plus_minus": 0, "fits": [], "tolerances": {}, "material_requirements": 0, "values": []}
+         "locations": 0, "plus_minus": 0, "fits": [], "tolerances": {}, "material_requirements": 0, "values": [],
+         "descriptions": [], "datum_targets": [], "modifiers": [], "projected_zones": 0, "unequal_zones": 0}
     measures = {}
     for i, e in ents.items():
         m = re.match(r"LENGTH_MEASURE_WITH_UNIT\(LENGTH_MEASURE\(([-+0-9.E]+)\)", e)
@@ -423,7 +482,8 @@ def _summary_parsed(f):
     schemas = f.schemas
     schema = schemas[0].split("{")[0].strip(" .") if schemas else ""
     s = {"schema": schema, "datums": [], "datum_systems": 0, "dimensions": {},
-         "locations": 0, "plus_minus": 0, "fits": [], "tolerances": {}, "material_requirements": 0, "values": []}
+         "locations": 0, "plus_minus": 0, "fits": [], "tolerances": {}, "material_requirements": 0, "values": [],
+         "descriptions": [], "datum_targets": [], "modifiers": [], "projected_zones": 0, "unequal_zones": 0}
     types = set(ENTITY.values())
     toleranced = set()
     for inst in f:
@@ -441,6 +501,19 @@ def _summary_parsed(f):
                 toleranced.add(int(r.params[1]) if isinstance(r.params[1], p21.Ref) else repr(r.params[1]))
             elif r.name == "LIMITS_AND_FITS" and len(r.params) >= 3:
                 s["fits"].append(f"{r.params[0]}{r.params[2]}")
+            elif r.name == "DESCRIPTIVE_REPRESENTATION_ITEM" and len(r.params) >= 2:
+                s["descriptions"].append(str(r.params[1]))
+            elif r.name == "DATUM_TARGET" and r.params:
+                s["datum_targets"].append(str(r.params[0]))
+            elif r.name == "PROJECTED_ZONE_DEFINITION":
+                s["projected_zones"] += 1
+            elif r.name == "UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE":
+                s["unequal_zones"] += 1
+            elif r.name == "GEOMETRIC_TOLERANCE_WITH_MODIFIERS":
+                for p_ in r.params:
+                    for x in (p_ if isinstance(p_, list) else [p_]):
+                        if isinstance(x, p21.Enum):
+                            s["modifiers"].append(str(x))
         found = [t for t in types if t in names]
         for t in found:
             s["tolerances"][t] = s["tolerances"].get(t, 0) + 1
@@ -476,6 +549,177 @@ def summary_text(s):
     return (f"schema {s['schema']}; datums {', '.join(s['datums']) or 'none'} ({s['datum_systems']} datum systems); "
             f"sizes: {dims}; locations: {s['locations']}; with ± tolerances: {s['plus_minus']}; "
             f"fits: {', '.join(s['fits']) or 'none'}; geometric tolerances: {tols}")
+
+
+# ------------------------------------------------------------------ entities OCCT does not emit (pure)
+def _length_measure(f, value):
+    """A LENGTH_MEASURE_WITH_UNIT instance for value, reusing the file's length unit."""
+    from . import p21
+    unit = None
+    for inst in f:
+        r = inst.record("LENGTH_MEASURE_WITH_UNIT")
+        if r is not None and len(r.params) >= 2 and isinstance(r.params[1], p21.Ref):
+            unit = r.params[1]
+            break
+    if unit is None:
+        return None
+    return f.add("LENGTH_MEASURE_WITH_UNIT", p21.Typed("LENGTH_MEASURE", float(value)), unit)
+
+
+def inject_projected_zones(text, heights):
+    """Replace the runout zone definitions OCCT writes for a projected zone (child 5/6 of the
+    tolerance label) with PROJECTED_ZONE_DEFINITION(zone, projection length), one per height.
+    Returns (text, injected); the text is unchanged when the counts disagree."""
+    f = _parse(text)
+    if f is None or not heights:
+        return text, 0
+    defs = [i for i in f if i.record("RUNOUT_ZONE_DEFINITION") is not None]
+    if len(defs) != len(heights):
+        return text, 0
+    # match by the orientation angle OCCT wrote from the projection height
+    remaining = list(heights)
+    for inst in defs:
+        r = inst.record("RUNOUT_ZONE_DEFINITION")
+        zone = r.params[0]
+        angle = None
+        for other in f:
+            o = other.record("RUNOUT_ZONE_ORIENTATION")
+            if o is not None and o.params and isinstance(o.params[0], type(zone)):
+                angle = _instance_measure(f.get(o.params[0]))
+        match = next((h for h in remaining if angle is not None and abs(h - angle) < 1e-9), None)
+        if match is None:
+            return text, 0
+        remaining.remove(match)
+        measure = _length_measure(f, match)
+        if measure is None:
+            return text, 0
+        inst.records = [type(r)("PROJECTED_ZONE_DEFINITION", [zone, measure])]
+        for other in list(f):       # the runout orientation OCCT wrote for the height is now orphaned
+            o = other.record("RUNOUT_ZONE_ORIENTATION")
+            if o is not None and o.params and isinstance(o.params[0], type(zone)):
+                for section in f.sections:
+                    section.instances.pop(other.id, None)
+                    if isinstance(o.params[0], type(zone)):
+                        section.instances.pop(int(o.params[0]), None)
+    from . import p21
+    return p21.dumps(f), len(heights)
+
+
+def inject_unequal_zones(text, offsets):
+    """Add UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE(displacement) to profile tolerance instances,
+    one per (entity name, tolerance value, offset). Returns (text, injected)."""
+    from . import p21
+    f = _parse(text)
+    if f is None or not offsets:
+        return text, 0
+    done = 0
+    for entity, value, offset in offsets:
+        cands = []
+        for inst in f:
+            if entity not in inst.names or "UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE" in inst.names:
+                continue
+            for r in inst.records:
+                if r.name == "GEOMETRIC_TOLERANCE":
+                    for p_ in r.params:
+                        if isinstance(p_, p21.Ref) and abs((_instance_measure(f.get(p_)) or -1) - value) < 1e-12:
+                            cands.append(inst)
+        if len(cands) != 1:
+            return text, 0
+        measure = _length_measure(f, offset)
+        if measure is None:
+            return text, 0
+        cands[0].records.append(p21.Record("UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE", [measure]))
+        cands[0].records.sort(key=lambda r: r.name)
+        done += 1
+    return p21.dumps(f), done
+
+
+def inject_datum_targets(text, targets):
+    """Add a DATUM_TARGET complex instance per (letter, target id), cloned from the datum feature
+    of that letter (its shape aspect and geometric usage), related to the same DATUM.
+    Returns (text, injected)."""
+    from . import p21
+    f = _parse(text)
+    if f is None or not targets:
+        return text, 0
+    done = 0
+    for letter, tid in targets:
+        datum = next((i for i in f if (r := i.record("DATUM")) is not None and r.params
+                      and r.params[-1] == letter), None)
+        if datum is None:
+            return text, 0
+        feature = None
+        for inst in f:
+            r = inst.record("SHAPE_ASPECT_RELATIONSHIP")
+            if r is not None and len(r.params) >= 4 and isinstance(r.params[3], p21.Ref) \
+                    and int(r.params[3]) == datum.id and isinstance(r.params[2], p21.Ref):
+                cand = f.get(r.params[2])
+                if cand is not None and cand.record("DATUM_FEATURE") is not None \
+                        and "DATUM_TARGET" not in cand.names:
+                    feature = cand
+                    break
+        if feature is None:
+            return text, 0
+        params = list(feature.record("DATUM_FEATURE").params)
+        target_ref = f.add_complex([("DATUM_FEATURE", params), ("DATUM_TARGET", [tid])])
+        for inst in list(f):
+            r = inst.record("GEOMETRIC_ITEM_SPECIFIC_USAGE")
+            if r is not None and len(r.params) >= 3 and isinstance(r.params[1], p21.Ref) \
+                    and int(r.params[1]) == feature.id:
+                f.add("GEOMETRIC_ITEM_SPECIFIC_USAGE", r.params[0], target_ref, r.params[2])
+                break
+        f.add("SHAPE_ASPECT_RELATIONSHIP", "", None, target_ref, p21.Ref(datum.id))
+        done += 1
+    return p21.dumps(f), done
+
+
+MODIFIER_ENUMS = {"FREE_STATE": "F", "TANGENT_PLANE": "T", "COMMON_ZONE": "CZ",
+                  "SEPARATE_REQUIREMENT": "SZ"}
+
+
+def file_modifiers(text):
+    """[(tolerance entity, value, [modifier codes], projected height or 0, UZ offset or None)] from
+    a STEP file's entities: OCCT's reader does not surface frame modifiers, projected zones or UZ
+    offsets in its XCAF labels (measured), so import reads them from the file itself."""
+    from . import p21
+    f = _parse(text)
+    if f is None:
+        return []
+    projected = {}
+    for inst in f:
+        r = inst.record("PROJECTED_ZONE_DEFINITION")
+        if r is not None and len(r.params) >= 2:
+            zone = f.get(r.params[0]) if isinstance(r.params[0], p21.Ref) else None
+            zr = zone.record("TOLERANCE_ZONE") if zone is not None else None
+            height = _instance_measure(f.get(r.params[1])) if isinstance(r.params[1], p21.Ref) else None
+            if zr is not None and len(zr.params) >= 5 and isinstance(zr.params[4], list):
+                for ref in zr.params[4]:
+                    if isinstance(ref, p21.Ref):
+                        projected[int(ref)] = height
+    out = []
+    for inst in f:
+        entity = next((n for n in inst.names if n in set(ENTITY.values())), None)
+        if entity is None:
+            continue
+        value = None
+        for r in inst.records:
+            if r.name == "GEOMETRIC_TOLERANCE":
+                for p_ in r.params:
+                    if isinstance(p_, p21.Ref) and value is None:
+                        value = _instance_measure(f.get(p_))
+        mods = []
+        r = inst.record("GEOMETRIC_TOLERANCE_WITH_MODIFIERS")
+        if r is not None:
+            for p_ in r.params:
+                for x in (p_ if isinstance(p_, list) else [p_]):
+                    if isinstance(x, p21.Enum) and str(x) in MODIFIER_ENUMS:
+                        mods.append(MODIFIER_ENUMS[str(x)])
+        unequal = None
+        r = inst.record("UNEQUALLY_DISPOSED_GEOMETRIC_TOLERANCE")
+        if r is not None and r.params and isinstance(r.params[0], p21.Ref):
+            unequal = _instance_measure(f.get(r.params[0]))
+        out.append((entity, value, mods, projected.get(inst.id, 0.0) or 0.0, unequal))
+    return out
 
 
 # ------------------------------------------------------------------ writing (FreeCAD + OCCT)
@@ -518,7 +762,7 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
     from OCC.Core.Quantity import Quantity_Color, Quantity_TOC_RGB
     from OCC.Core.STEPCAFControl import STEPCAFControl_Controller, STEPCAFControl_Writer
     from OCC.Core.TCollection import TCollection_HAsciiString
-    from OCC.Core.TDataStd import TDataStd_Integer, TDataStd_Name, TDataStd_Real
+    from OCC.Core.TDataStd import TDataStd_Integer, TDataStd_IntegerArray, TDataStd_Name, TDataStd_Real
     from OCC.Core.TDF import TDF_Label, TDF_LabelSequence
     from OCC.Core.TDocStd import TDocStd_Document
     from OCC.Core.TopAbs import TopAbs_EDGE, TopAbs_FACE
@@ -596,7 +840,10 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
     anns = []
     for p in pmi_objs:
         a = pmi_ui.semantic(p)
-        if a["kind"] not in ("datum", "dimension", "fcf"):    # a note or a centerline: no semantic AP242 form here
+        if a["kind"] not in ("datum", "datum_target", "dimension", "fcf",
+                             "surface_texture", "weld", "edge_condition"):
+            # a note or a centerline: no semantic AP242 form OCCT writes (measured: its NotesTool
+            # objects produce no entities), so it stays in pmi.json and is itemised here
             problems.append(f"{p.Label}: a {a['kind']} has no AP242 semantic form in OCCT; not written")
         elif pmi.is_valid(a):
             anns.append(a)
@@ -604,13 +851,17 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
             problems.append(f"{p.Label}: not valid ({a.get('invalid', '')}); not written")
     datum_faces = {}
     for a in anns:
-        if a["kind"] == "datum":
-            datum_faces.setdefault(a["letter"], labels_of(objs_by_id[a["id"]]))
+        if a["kind"] in ("datum", "datum_target"):
+            faces = labels_of(objs_by_id[a["id"]])
+            known = datum_faces.setdefault(a["letter"], [])
+            for lab in faces:
+                if all(lab != k for k in known):
+                    known.append(lab)
 
-    def datum(letter, position, material=""):
+    def datum(letter, position, material="", translation=False):
         faces = datum_faces.get(letter)
         if not faces:
-            problems.append(f"datum {letter} is referenced but has no datum feature symbol")
+            problems.append(f"datum {letter} is referenced but has no datum feature symbol or datum target")
             return None
         lab = dimtol.AddDatum()
         d = X.XCAFDimTolObjects_DatumObject()
@@ -619,34 +870,59 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
         if material:
             d.AddModifier(X.XCAFDimTolObjects_DatumSingleModif_MaximumMaterialRequirement if material == "M"
                           else X.XCAFDimTolObjects_DatumSingleModif_LeastMaterialRequirement)
+        if translation:
+            d.AddModifier(X.XCAFDimTolObjects_DatumSingleModif_Translation)
         XCAFDoc_Datum.Set(lab).SetObject(d)
         dimtol.SetDatum(seq(faces), lab)
         return lab
 
-    fits = []
+    fits, projected, targets = [], [], []
     referenced = {d[0] for a in anns if a["kind"] == "fcf"
                   for d in list(a.get("datums", [])) + list((pmi.lower(a) or {}).get("datums", []))}
+    written_datums = set()
     for a, r in zip(anns, plan(anns, standard, general)):
         p = objs_by_id[a["id"]]
         for what in r.get("not_written", []):
-            problems.append(f"{p.Label}: {what} has no AP242 semantic form in OCCT; not written")
-        if r["kind"] == "datum":
-            if r["letter"] not in referenced:          # datums in a frame are written with it
-                datum(r["letter"], 1)
+            carried = bool(r.get("descriptions")) and r["kind"] == "dimension"
+            problems.append(f"{p.Label}: {what} has no semantic AP242 form in OCCT"
+                            + ("; carried as description text on the dimension" if carried else "; not written"))
+        if r["kind"] in ("surface_texture", "weld", "edge_condition"):
+            continue
+        if r["kind"] in ("datum", "datum_target"):
+            if r["kind"] == "datum_target":
+                targets.append((r["letter"], r["target"]))
+            if r["letter"] not in referenced and r["letter"] not in written_datums:
+                datum(r["letter"], 1)          # datums in a frame are written with it
+                written_datums.add(r["letter"])
             continue
         on = labels_of(p)
         if not on:
+            continue
+        if r["kind"] == "dimension" and r.get("coordinate") and len(on) < 2:
+            problems.append(f"{p.Label}: a coordinate dimension without an origin face has no "
+                            "AP242 form in OCCT; not written")
             continue
         if r["kind"] == "dimension":
             lab = dimtol.AddDimension()
             d = X.XCAFDimTolObjects_DimensionObject()
             d.SetType(getattr(X, "XCAFDimTolObjects_DimensionType_" + r["type"]))
-            d.SetValue(float(r["nominal"]))
-            if r["upper"] is not None:
-                d.SetUpperTolValue(float(r["upper"]))
+            d.SetValue(abs(float(r["nominal"])) if r.get("coordinate") else float(r["nominal"]))
+            upper, lower = r["upper"], r["lower"]
+            if upper is None and r.get("general") is not None:
+                upper, lower = r["general"]     # ISO 2768 limits, written as an individual tolerance
+            if upper is not None:
+                d.SetUpperTolValue(float(upper))
                 # OCCT takes the lower tolerance as the size below nominal and writes its negative as the
                 # TOLERANCE_VALUE lower bound (measured: -0.1 given became +0.1 in the file)
-                d.SetLowerTolValue(-float(r["lower"]))
+                d.SetLowerTolValue(-float(lower))
+            for text in r.get("descriptions", []):
+                d.AddDescription(TCollection_HAsciiString(text), TCollection_HAsciiString("NXStyle PMI"))
+            try:        # graphical placement: where the label sits (OCCT writes the point)
+                from OCC.Core.gp import gp_Pnt
+                at = p.Anchor + p.LabelOffset
+                d.SetPoint(gp_Pnt(at.x, at.y, at.z))
+            except Exception:
+                pass
             if r["fit"]:
                 letter, grade, kind = r["fit"]
                 variance = getattr(X, "XCAFDimTolObjects_DimensionFormVariance_" + letter.upper(), None)
@@ -659,7 +935,8 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
             XCAFDoc_Dimension.Set(lab).SetObject(d)
             if r["size"] and len(on) == 1:
                 dimtol.SetDimension(on[0], lab)
-            elif r["size"]:
+            elif r["size"] or len(on) == 1:
+                # a coordinate dimension locates one feature along its direction
                 dimtol.SetDimension(seq(on), TDF_LabelSequence(), lab)
             elif len(on) >= 2:
                 dimtol.SetDimension(seq(on[:1]), seq(on[1:2]), lab)
@@ -678,10 +955,24 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
                        "L": X.XCAFDimTolObjects_GeomToleranceMatReqModif_L}.get(
                     row["material"], X.XCAFDimTolObjects_GeomToleranceMatReqModif_None)
                 TDataStd_Integer.Set(lab.FindChild(GT_MATERIAL), int(mat))
-                TDataStd_Integer.Set(lab.FindChild(GT_ZONE), int(X.XCAFDimTolObjects_GeomToleranceZoneModif_None))
+                if row is r and r.get("projected_height"):
+                    # OCCT writes this as a runout zone definition; inject_projected_zones turns it
+                    # into PROJECTED_ZONE_DEFINITION with the height as its projection length
+                    TDataStd_Integer.Set(lab.FindChild(GT_ZONE),
+                                         int(X.XCAFDimTolObjects_GeomToleranceZoneModif_Projected))
+                    TDataStd_Real.Set(lab.FindChild(GT_ZONE + 1), float(r["projected_height"]))
+                    projected.append(float(r["projected_height"]))
+                else:
+                    TDataStd_Integer.Set(lab.FindChild(GT_ZONE),
+                                         int(X.XCAFDimTolObjects_GeomToleranceZoneModif_None))
+                if row is r and r.get("modifiers"):
+                    arr = TDataStd_IntegerArray.Set(lab.FindChild(GT_MODIFIERS), 1, len(r["modifiers"]))
+                    for i, m in enumerate(r["modifiers"], 1):
+                        arr.SetValue(i, int(getattr(X, "XCAFDimTolObjects_GeomToleranceModif_"
+                                                    + FRAME_MODIFIER_TYPES[m])))
                 dimtol.SetGeomTolerance(seq(on), lab)
                 for letter, position, material in row["datums"]:
-                    dl = datum(letter, position, material)
+                    dl = datum(letter, position, material, letter in row.get("translation", []))
                     if dl is not None:
                         dimtol.SetDatumToGeomTol(dl, lab)
 
@@ -698,6 +989,13 @@ def write(objs, pmi_objs, path, standard="ISO", general=None, names=None, colors
     if "NUL REF" in text:
         problems.append("the STEP file has null references: a PMI attachment did not reach the model")
     text, _ = fix_limits_and_fits(text, fits)
+    for inject, items, what in ((inject_projected_zones, projected, "projected tolerance zone"),
+                                (inject_datum_targets, targets, "datum target")):
+        if items:
+            text, done = inject(text, items)
+            if done != len(items):
+                problems.append(f"the {what} entities could not be injected into the STEP file "
+                                f"({done} of {len(items)}); not written")
     if fits and summary(text)["fits"] != sorted(f"{letter}{grade}" for letter, grade, _k, _n in fits):
         problems.append("the LIMITS_AND_FITS classes in the file do not match the annotations' "
                         "ISO 286 classes (the repair declined rather than guess)")
@@ -726,10 +1024,24 @@ def pmi_values(record):
     if k == "dimension":
         t = record["type"]
         dim = "Diameter" if t == "Size_Diameter" else "Radius" if t == "Size_Radius" else \
+            "Angle" if t == "Location_Angular" else "Coordinate" if t == "Location_Oriented" else \
             "Distance" if t in ("Size_Thickness", "Location_LinearDistance") else None
         if dim is None:
             return None, f"dimension type {t} is not one NXStyle's PMI has"
         values = {"DimensionType": dim}
+        for text in record.get("descriptions", []):
+            if text.startswith("basic"):
+                values["Basic"] = True
+            elif "envelope" in text:
+                values["Envelope"] = True
+            elif text.endswith("X") and text[:-1].isdigit():
+                values["Quantity"] = int(text[:-1])
+            elif text.startswith("coordinate "):
+                parts = text.split()
+                if len(parts) > 1 and parts[1] in ("X", "Y", "Z"):
+                    values["Axis"] = parts[1]
+                if " from " in text:
+                    values["Origin"] = text.split(" from ", 1)[1]
         if record.get("fit"):
             letter, grade, kind = record["fit"]
             values["Fit"] = f"{letter.upper() if kind == 'hole' else letter.lower()}{grade}"
@@ -741,12 +1053,27 @@ def pmi_values(record):
         name = GEOM_NAMES.get(record["type"])
         if name is None:
             return None, f"tolerance type {record['type']} is not one NXStyle's PMI has"
-        refs = [f"{letter}({mat})" if mat else letter for letter, _, mat in sorted(record.get("datums", []),
-                                                                                   key=lambda d: d[1])]
-        return "Feature Control Frame", {"Characteristic": name.title(), "Tolerance": float(record["value"]),
-                                         "ZoneDiameter": bool(record.get("diameter")),
-                                         "MaterialCondition": MATERIAL_NAMES.get(record.get("material", ""), "None"),
-                                         "DatumReferences": refs}
+        refs = []
+        for entry in sorted(record.get("datums", []), key=lambda d: d[1]):
+            letter, mat = entry[0], entry[2]
+            ref = f"{letter}({mat})" if mat else letter
+            if len(entry) > 3 and entry[3]:
+                ref += "(T)"
+            refs.append(ref)
+        values = {"Characteristic": name.title(), "Tolerance": float(record["value"]),
+                  "ZoneDiameter": bool(record.get("diameter")),
+                  "MaterialCondition": MATERIAL_NAMES.get(record.get("material", ""), "None"),
+                  "DatumReferences": refs}
+        mods = [m for m in record.get("modifiers", []) if m in FRAME_MODIFIER_TYPES]
+        if record.get("projected_height"):
+            mods.append("P")
+            values["ProjectedHeight"] = float(record["projected_height"])
+        if record.get("unequal_offset") is not None:
+            mods.append("UZ")
+            values["UnequalOffset"] = float(record["unequal_offset"])
+        if mods:
+            values["FrameModifiers"] = [m for m in ("P", "F", "T", "CZ", "SZ", "UZ") if m in mods]
+        return "Feature Control Frame", values
     return None, f"unknown record {k}"
 
 
@@ -773,6 +1100,9 @@ def read(path):
     grade = {k: v for k, v in names("XCAFDimTolObjects_DimensionGrade_").items()}
     mmb = int(X.XCAFDimTolObjects_DatumSingleModif_MaximumMaterialRequirement)
     lmb = int(X.XCAFDimTolObjects_DatumSingleModif_LeastMaterialRequirement)
+    translation = int(X.XCAFDimTolObjects_DatumSingleModif_Translation)
+    modifier_names = {int(getattr(X, "XCAFDimTolObjects_GeomToleranceModif_" + v)): k
+                      for k, v in FRAME_MODIFIER_TYPES.items()}
 
     r = STEPCAFControl_Reader()
     r.SetGDTMode(True)
@@ -857,7 +1187,9 @@ def read(path):
 
     records = []
     with open(path, encoding="latin-1") as f:
-        written = signed_tolerances(f.read())
+        file_text = f.read()
+    written = signed_tolerances(file_text)
+    file_summary = summary(file_text)
     q = TDF_LabelSequence()
     dt.GetDatumLabels(q)
     seen = set()
@@ -879,7 +1211,13 @@ def read(path):
         a, b = TDF_LabelSequence(), TDF_LabelSequence()
         dt.GetRefShapeLabel(lab, a, b)
         rec = {"kind": "dimension", "type": dims.get(int(o.GetType()), str(o.GetType())), "nominal": o.GetValue(),
-               "upper": None, "lower": None, "fit": None, "faces": where(a), "faces2": where(b)}
+               "upper": None, "lower": None, "fit": None, "faces": where(a), "faces2": where(b),
+               "descriptions": []}
+        try:
+            rec["descriptions"] = [o.GetDescription(j).ToCString() if hasattr(o.GetDescription(j), "ToCString")
+                                   else str(o.GetDescription(j)) for j in range(o.NbDescriptions())]
+        except Exception:
+            rec["descriptions"] = []
         if o.IsDimWithClassOfTolerance():
             vals = list(o.GetClassOfTolerance())        # pythonocc: (ok, isHole, form variance, grade)
             hole, fv, gr = vals[-3:]
@@ -899,6 +1237,16 @@ def read(path):
     for i in range(1, q.Length() + 1):
         lab = q.Value(i)
         child = {n: attrs(lab.FindChild(n, False)) for n in (GT_TYPE, GT_TYPE_OF_VALUE, GT_VALUE, GT_MATERIAL)}
+        frame_mods = []
+        try:
+            from OCC.Core.TDataStd import TDataStd_IntegerArray
+            arr = TDataStd_IntegerArray.DownCast(lab.FindChild(GT_MODIFIERS, False).FindAttribute(
+                TDataStd_IntegerArray.GetID()))
+            if arr is not None:
+                frame_mods = [modifier_names[int(arr.Value(j))] for j in range(arr.Lower(), arr.Upper() + 1)
+                              if int(arr.Value(j)) in modifier_names]
+        except Exception:
+            frame_mods = []
         a, b = TDF_LabelSequence(), TDF_LabelSequence()
         dt.GetRefShapeLabel(lab, a, b)
         mat = {int(X.XCAFDimTolObjects_GeomToleranceMatReqModif_M): "M",
@@ -911,13 +1259,30 @@ def read(path):
             d = XCAFDoc_Datum.Set(refs.Value(k)).GetObject()
             mods = d.GetModifiers()
             mm = [int(mods.Value(j)) for j in range(1, mods.Length() + 1)] if mods is not None else []
-            datums.append((d.GetName().ToCString(), d.GetPosition(), "M" if mmb in mm else "L" if lmb in mm else ""))
+            datums.append((d.GetName().ToCString(), d.GetPosition(),
+                           "M" if mmb in mm else "L" if lmb in mm else "", translation in mm))
         records.append({"kind": "fcf", "type": geom.get(child[GT_TYPE].get("TDataStd_Integer", -1), "?"),
                         "value": child[GT_VALUE].get("TDataStd_Real", 0.0),
                         "diameter": child[GT_TYPE_OF_VALUE].get("TDataStd_Integer", 0) ==
                         int(X.XCAFDimTolObjects_GeomToleranceTypeValue_Diameter),
-                        "material": mat, "datums": datums, "faces": where(a)})
-    return {"shapes": shapes, "records": records, "problems": problems}
+                        "material": mat, "datums": datums, "faces": where(a), "modifiers": frame_mods})
+    # frame modifiers / projected height / UZ offset from the file (see file_modifiers)
+    from_file = file_modifiers(file_text)
+    for rec in records:
+        if rec["kind"] != "fcf":
+            continue
+        entity = ENTITY.get(rec["type"])
+        match = next((m for m in from_file if m[0] == entity and m[1] is not None
+                      and abs(m[1] - rec["value"]) < 1e-12), None)
+        if match is not None:
+            from_file.remove(match)
+            if match[2]:
+                rec["modifiers"] = match[2]
+            if match[3]:
+                rec["projected_height"] = match[3]
+            if match[4] is not None:
+                rec["unequal_offset"] = match[4]
+    return {"shapes": shapes, "records": records, "problems": problems, "summary": file_summary}
 
 
 def read_back(path):

@@ -223,6 +223,9 @@ class PatternExplodedWaveTest(unittest.TestCase):
                  {"name": "Plate", "source": "Plate", "instances": 1}]
         self.assertEqual(core.quantities(comps), {"Pin": 8, "Plate": 1})
 
+    def test_assembly_pmi_is_offered(self):
+        self.assertNotIn("Assembly PMI", core.not_offered_note())
+
     def test_not_offered_named(self):
         note = core.not_offered_note()
         for name in ("Arrangements", "Reference sets", "Lightweight"):

@@ -16,14 +16,21 @@ image::tutorial-T-03-pmi.png[The guide bush of tutorial T with its PMI: ISO fits
 | *Rapid Dimension* | A dimension on the model. Select one cylinder (diameter) or two faces (distance) first. The nominal is measured from the model and follows design changes. Give it an ISO 286 *tolerance class* (H7, g6 …: the dialog shows the limits), or upper and lower deviations, the *envelope* Ⓔ (ISO 14405), *theoretically exact*, and a quantity (4X).
 | *Linear* | A distance between the two selected faces, as Rapid Dimension measures it.
 | *Radial* | The diameter of the selected cylinder or circular edge; choose *Radius* for a radius.
+| *Angular* | The angle between two selected faces (or a face and a cylindrical axis), measured from the model and following it; ISO 2768's angular general tolerance applies by the shorter side.
+| *Coordinate* | A signed coordinate dimension: the selected face's coordinate along X, Y or Z from an origin face selected second (or the model origin), with its datum letter. The origin face must be square to the axis.
 | *Note* | A note with a leader to the selected face: type the text, one line per line.
 | *Centerline* | The axis of the selected cylindrical face, drawn long dash, short dash a little past both ends of the cylinder. It follows the face when the model changes.
-| *Feature Control Frame* | A geometrical tolerance on the selected face: characteristic, Ø zone, tolerance, Ⓜ or Ⓛ, up to three datums with modifiers. The same dialog as Drafting's. *Frame Style* makes it a two-row frame (below).
+| *Feature Control Frame* | A geometrical tolerance on the selected face: characteristic, Ø zone, tolerance, Ⓜ or Ⓛ, up to three datums with modifiers, datum translation, and the frame modifiers Ⓟ (with its projection height), Ⓕ, Ⓣ, CZ, SZ and the unequally disposed zone UZ with its offset. The same dialog as Drafting's. *Frame Style* makes it a two-row frame (below).
 | *Datum Feature Symbol* | A datum letter on the selected face.
+| *Datum Target* | A point, line or area datum target (A1, A2 …) on the selected face, fixed or movable, an area target with its size. The target seats where you clicked to select the face; the dialog's *Location* X, Y and Z change it, and two targets of one letter cannot share a point. Targets of one letter establish that datum: the inspection plan, the functional gauge (simulator pads) and the datum reference frame analysis use them.
+| *Surface Texture* | An ISO 1302 surface texture on the selected face: Ra or Rz with its limit, lay and process.
+| *Weld* | An ISO 2553 weld on the selected edge or face: type, size, length and pitch, contour, other side.
+| *Edge Condition* | An ISO 13715 edge condition: external or internal edge, chamfer/rounded/undercut/burr/sharp, size range.
 | *Inspection Plan* | Numbers the characteristics (the balloons on the model) and lists them with their limits, where the tolerance comes from, and how to measure them; the functional gauge sizes; the checks.
 | *Tolerance Stackup* | xref:tolerance-analysis.adoc[Tolerance analysis], with *Add from PMI*.
 | *Pin Location* | xref:pin-location.adoc[How precisely two pins locate a part], from the PMI of the pins and the holes.
 | *Position Evaluation*, *Gauge Study* | xref:inspection.adoc[Inspection]: a measured hole pattern against its frame, a gauge against its tolerance.
+| *Move Label* | Drag the selected PMI's label to a new place in its view plane.
 | *Display in Views* | Which model views the selected PMI show in: tick one to move it, several to copy it, or *All views* (NX: RMB › Display › in Views).
 | *New Model View* | The current view direction as a new model view, made the work view.
 | *Show All PMI* | No work view: every PMI shows, whichever view it belongs to.
@@ -79,7 +86,8 @@ As in NX, PMI belongs to model views.
 The part's first PMI command (*Tolerancing*, *Rapid Dimension* …) adds a *Model Views* folder to the Part Navigator with NX's eight: Front, Top, Right, Back, Bottom, Left, Isometric and Trimetric. They look as FreeCAD's standard views do.
 
 * *Double-click a model view*: it becomes the work view (marked _Work_). The camera turns to it, and PMI not displayed in it are hidden.
-* A new PMI goes into the work view, and its label lies in that view's plane: a column left of the part as the view shows it, rows down the screen. Sizes seen from above go in Top, thicknesses and flatness in Front, and each view stays readable.
+* A new PMI goes into the work view, and its label lies in that view's plane. With *Place at click* (the default in each dialog) the next click in the graphics window places it there, dragging moves it, and Esc leaves it in the column left of the part, rows down the screen. Sizes seen from above go in Top, thicknesses and flatness in Front, and each view stays readable.
+* PMI can be made in an assembly on a component's face: it is stored with the assembly, names its component, and follows the component when it is moved.
 * *Display in Views* moves or copies the selected PMI to other views, or shows them in all views.
 * *Show All PMI* ends the work view; everything shows, each label in its own view's plane.
 * PMI made with no work view, and PMI of parts made before model views existed, show in every view.
@@ -163,6 +171,13 @@ The PMI goes in as data that CAM, CMM software and other CAD systems read, not a
 | Distance | `DIMENSIONAL_LOCATION` between the two faces
 | Deviations, ISO 286 class | `PLUS_MINUS_TOLERANCE`; a class adds `LIMITS_AND_FITS` ('H', 'hole', '7')
 | Feature Control Frame | its tolerance entity (position, flatness …) with the cylindrical zone for Ø, Ⓜ or Ⓛ, and its datum system; coaxiality under ISO when the toleranced feature is an axis
+| Frame modifiers Ⓕ Ⓣ CZ SZ, datum translation | `GEOMETRIC_TOLERANCE_WITH_MODIFIERS` (`.FREE_STATE.`, `.TANGENT_PLANE.`, `.COMMON_ZONE.`, `.SEPARATE_REQUIREMENT.`) and `SIMPLE_DATUM_REFERENCE_MODIFIER(.TRANSLATION.)`
+| Projected zone Ⓟ | `PROJECTED_ZONE_DEFINITION` with the projection height (OpenCASCADE writes a runout zone instead; NX-Style replaces it with the projected form)
+| Datum targets | a `DATUM_TARGET` ('A1') on the datum feature; its size, location and movable/fixed do not go (below)
+| Angular dimension | `ANGULAR_LOCATION` between the two faces
+| Coordinate dimension | a linear distance to its origin face, axis/origin/sign as description text (OpenCASCADE's oriented dimension crashes its own reader)
+| Envelope Ⓔ, theoretically exact, 4X, general tolerance | description text on the dimension (`DESCRIPTIVE_REPRESENTATION_ITEM`); a general tolerance's limits are written as `PLUS_MINUS_TOLERANCE`
+| Assembly PMI | the components in place with their PMI; the assembly structure and joints are not written
 |===
 
 FreeCAD's own STEP export drops PMI.
@@ -170,8 +185,8 @@ Its Windows and conda builds ship pythonocc, which reaches OpenCASCADE's dimensi
 After writing, OpenCASCADE reads the file back, and the Information window reports what it found.
 Without pythonocc the command writes plain STEP and says why.
 
-Not written, because OpenCASCADE has no semantic slot for them: the envelope Ⓔ, theoretically exact dimensions, a count such as 4X, the ISO 2768 general tolerance, notes and centerlines.
-The Information window lists each one; they stay in `pmi.json`, the inspection plan and on the drawing.
+Not written, because OpenCASCADE has no semantic slot for them (each measured on the real host, and listed in the Information window): notes and centerlines (its notes tool emits nothing), surface texture, weld and edge condition, the unequally disposed zone's offset (the valid AP242 entity makes OpenCASCADE's reader drop the whole tolerance), a datum target's size, location and movable/fixed, a coordinate dimension without an origin face, and the link between a composite frame's rows.
+They stay in `pmi.json`, the inspection plan and on the drawing.
 
 OpenCASCADE 7.8 writes the IT grade of `LIMITS_AND_FITS` two too high (IT7 as '9'), and its own reader then returns IT9.
 NX-Style writes the grade each dimension has; the unit tests and the self-test check it.
@@ -184,7 +199,7 @@ The first two NX-Style versions with STEP with PMI (commits 8b05383 and e217d17,
 *PMI › Import STEP with PMI* reads an AP242 file into the open part (or a new one): each part as a solid, and its semantic PMI as NX-Style PMI on the same faces, which the Inspection Plan, the stack-ups, Pin Location and Inherit PMI then use as if they had been made here.
 A supplier receives the model and its tolerances in one file, and plans the inspection from it (xref:tutorials/z.adoc[tutorial Z]).
 
-What comes in: datums, diameters, radii, widths and distances with their deviations or ISO 286 class, and the frames NX-Style has, with their zone, Ⓜ/Ⓛ and datum system (MMB/LMB).
+What comes in: datums, diameters, radii, widths and distances with their deviations or ISO 286 class, angular dimensions, the envelope/count/basic/origin descriptions, and the frames NX-Style has, with their zone, Ⓜ/Ⓛ, datum system (MMB/LMB), datum translation and frame modifiers Ⓕ Ⓣ CZ SZ Ⓟ.
 What does not: dimension types and tolerances NX-Style's PMI has no form for (they are listed), saved views, and the graphical PMI.
 OpenCASCADE's reader returns only the size of a lower tolerance; NX-Style takes its sign from the file's own `TOLERANCE_VALUE`, so +0.050/+0.020 comes back as written.
 
@@ -214,8 +229,8 @@ The https://wiki.freecad.org/Tolerancing[Tolerancing] page of the FreeCAD wiki c
 
 == What differs from NX
 
-* NX places a PMI with a click in the graphics window; here it is placed beside its face, one row per PMI in its view's plane.
+* NX places a PMI with a click in the graphics window; here *Place at click* does the same, with the column beside the part as the fallback.
 * In NX *Display › in Views* is on the PMI's right-click menu; here it is on the PMI tab. A model view here is a direction: the part is fitted when it becomes the work view. *Show All PMI* is NX-Style's.
 * Model views are not written to STEP: OpenCASCADE does not export AP242 saved views (FreeCAD issue 29772 notes the same for OCCT 8.0).
-* NX's PMI goes to STEP AP242 and JT. NX-Style writes STEP AP242 with semantic PMI, but no graphical PMI (the frames as drawn) and no JT.
+* NX's PMI goes to STEP AP242 and JT. NX-Style writes STEP AP242 with semantic PMI, but no graphical PMI (the frames as drawn, beyond a dimension's label point) and no JT.
 * The checks and the gauge sizes are NX-Style's own; NX has PMI validation through separate checkers.

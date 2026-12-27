@@ -92,7 +92,7 @@ NX's *Open in Window* is opening the part's own document; *Make Work Part* in th
 == Not offered
 
 Arrangements, reference sets (Empty/Entire/Model/Simplified/user) and lightweight or partial loading have no equivalent in FreeCAD's document and link model: one assembly has one set of component placements, visibility and suppression are the only per-component states, and a component link loads its whole part.
-Tangent, Path and symmetric assembly constraints, and assembly PMI, are likewise not offered; the Assembly Navigator's *Not Offered* section names them in the dock.
+Tangent, Path and symmetric assembly constraints are likewise not offered; the Assembly Navigator's *Not Offered* section names them in the dock.
 
 == Clearance and space
 

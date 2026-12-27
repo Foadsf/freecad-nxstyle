@@ -63,8 +63,6 @@ NOT_OFFERED = [
     ("Tangent, Path and symmetric assembly constraints",
      "no host joint removes exactly those freedoms; Fit and Center cover the "
      "pin/hole and centred cases"),
-    ("Assembly PMI",
-     "PMI attaches to part faces in this profile, not in assembly context"),
     ("NX Touch/Align tilt removal",
      "the host Distance joint removes the normal separation only (1 DOF); "
      "add Parallel to remove the two tilts as NX Touch would"),

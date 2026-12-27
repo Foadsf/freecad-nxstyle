@@ -14,7 +14,12 @@ The datums arrest, in their order of precedence, what each adds to the rank of t
 motions left free are its null space.
 
 A datum feature is ("plane" | "axis" | "centre plane", point, direction): the plane's normal, the
-axis's direction.
+axis's direction. A datum established by targets is ("targets", [(target_type, point, direction,
+movable), ...], None): each target contacts along its direction (the surface normal at the target);
+a fixed area target contacts like a small plane (3), a fixed line at two points (2), a fixed point
+at one (1). A movable target's simulator adjusts to the part, so it arrests one degree fewer: a
+movable area still orients (2), a movable line one rotation (1), a movable point none — it only
+seats. Three fixed point targets on a plane therefore arrest the same 3 as the plane itself.
 """
 
 _EPS = 1e-9
@@ -70,9 +75,31 @@ def contacts(feature):
         for x in (p, _add(p, a)):
             for n in (u, w):
                 rows.append(n + _cross(x, n))
+    elif kind == "targets":
+        for target_type, point, direction, movable in p:
+            rows += target_contacts(target_type, point, direction, movable)
     else:
-        raise ValueError(f"datum feature kind {kind!r}: plane, axis or centre plane")
+        raise ValueError(f"datum feature kind {kind!r}: plane, axis, centre plane or targets")
     return rows
+
+
+def target_contacts(target_type, point, direction, movable=False):
+    """Constraint rows of one datum target: contact along direction (the surface normal there)."""
+    n = _unit(direction)
+    u, w = _perpendiculars(n)
+    if target_type == "area":
+        if movable:
+            # a movable pad floats along n: it arrests the two rotations about u and w, not the
+            # translation along n (rows with no translation part)
+            return [(0.0, 0.0, 0.0) + _cross(u, n), (0.0, 0.0, 0.0) + _cross(w, n)]
+        return [n + _cross(x, n) for x in (point, _add(point, u), _add(point, w))]
+    if target_type == "line":
+        if movable:
+            return [(0.0, 0.0, 0.0) + _cross(u, n)]
+        return [n + _cross(x, n) for x in (point, _add(point, u))]
+    if target_type == "point":
+        return [] if movable else [n + _cross(point, n)]
+    raise ValueError(f"datum target type {target_type!r}: point, line or area")
 
 
 def _rank(rows):

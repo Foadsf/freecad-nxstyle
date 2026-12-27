@@ -74,8 +74,9 @@ def solids(doc):
     """What a STEP of the part holds: assemblies, else bodies and other solids not used by others. A flat
     pattern is neither one of them nor uses the formed part up (the package held the flat plate instead of
     the bent part, and the PMI on its faces did not land)."""
-    tops = [o for o in doc.Objects if o.isDerivedFrom("Assembly::AssemblyObject")]
-    if tops:
+    tops = [o for o in doc.Objects if o.isDerivedFrom("Assembly::AssemblyObject")
+            and not any(p.isDerivedFrom("Assembly::AssemblyObject") for p in o.InListRecursive)]
+    if tops:        # the outermost ones: a sub-assembly is written with the assembly that holds it
         return tops
     out = []
     for o in doc.Objects:
@@ -123,14 +124,38 @@ def colors(objs):
 
 def export_step_pmi(doc, objs, path):
     """STEP AP242 of objs with the part's semantic PMI (ap242.py). Returns (schema, summary text,
-    problems), or None when there is no PMI, the model is an assembly or this FreeCAD lacks pythonocc."""
+    problems), or None when there is no PMI or this FreeCAD lacks pythonocc. An assembly is written
+    as its components in place, with the assembly PMI on their faces: the component placements are
+    baked into the shapes, the assembly structure and joints are not written (itemised)."""
     from . import ap242, pmi_ui
     p = pmi_ui.all_pmi(doc)
-    if not p or not ap242.available() or any(o.isDerivedFrom("Assembly::AssemblyObject") for o in objs):
+    if not p or not ap242.available():
+        return None
+    problems = []
+    solids_ = []
+    for o in objs:
+        if o.isDerivedFrom("Assembly::AssemblyObject"):
+            comps = []
+            for c in o.Group:
+                if c.isDerivedFrom("App::DocumentObjectGroup"):
+                    continue                    # a folder's members are in o.Group themselves
+                shape = getattr(c, "Shape", None)
+                if shape is None or shape.isNull():
+                    continue
+                if shape.Solids:
+                    comps.append(c)
+                elif shape.Faces and c.Visibility and not c.isDerivedFrom("Part::Datum"):
+                    problems.append(f"{c.Label}: a surface with no solid; not written")
+            solids_ += comps
+            problems.append(f"{o.Label}: assembly structure and joints are not written; its "
+                            f"{len(comps)} component(s) are written in place with their PMI")
+        else:
+            solids_.append(o)
+    if not solids_:
         return None
     std, general = pmi_ui.settings(doc)
-    s, problems = ap242.write(objs, p, path, std, general, colors=colors(objs))
-    return s["schema"], ap242.summary_text(s), problems
+    s, found = ap242.write(solids_, p, path, std, general, colors=colors(solids_))
+    return s["schema"], ap242.summary_text(s), problems + found
 
 
 def export_step(objs, path):
@@ -216,7 +241,9 @@ def export_analysis(doc, folder):
     return n
 
 
-FORMAT_LIMITS = ("has no AP242 semantic form", "OCCT has no form variance")
+# ap242.write's and export_step_pmi's words for what the format cannot hold (fc_package_limits.py keeps them in step)
+FORMAT_LIMITS = ("AP242 semantic form in OCCT", "AP242 form in OCCT", "OCCT has no form variance",
+                 "assembly structure and joints are not written")
 
 
 def losses_of(src, info, meta=None):
