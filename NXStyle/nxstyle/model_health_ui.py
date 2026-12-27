@@ -116,12 +116,32 @@ def analyze_shape_topology(shape) -> tuple[core.EulerReport, dict]:
     geom_issues = core.detect_micro_and_sliver_issues(
         shape.BoundBox.DiagonalLength, edge_lengths, face_metrics
     )
+
+    nurbs_issues = []
+    for idx, face in enumerate(shape.Faces, start=1):
+        surf = face.Surface
+        if surf.__class__.__name__ == "BSplineSurface":
+            try:
+                u_p = core.validate_nurbs_basis(
+                    surf.UDegree, surf.NbUPoles, list(surf.getUKnots()),
+                    list(surf.getUMultiplicities()), periodic=bool(surf.isUPeriodic()),
+                )
+                v_p = core.validate_nurbs_basis(
+                    surf.VDegree, surf.NbVPoles, list(surf.getVKnots()),
+                    list(surf.getVMultiplicities()), periodic=bool(surf.isVPeriodic()),
+                )
+                for msg in u_p + v_p:
+                    nurbs_issues.append({"face": f"Face{idx}", "issue": msg})
+            except Exception:
+                continue
+
     return euler, {
         "continuity": continuity,
         "near_g1_details": near_g1_details,
         "micro_edges": geom_issues["micro_edges"],
         "sliver_faces": geom_issues["sliver_faces"],
         "micro_threshold_mm": geom_issues["micro_threshold_mm"],
+        "nurbs_issues": nurbs_issues,
     }
 
 

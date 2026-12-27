@@ -1596,15 +1596,17 @@ def register(apps):
                                   "(thickness, draft)", "PartDesign_Pad"),
         "NXStyle_EditWithRollback": EditWithRollbackCommand(),
     }
-    from . import (alignment_ui, assembly_config_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims, clearance,
-                   collector_ui, drafting_ui, dressup_ui, gdt_ui, layers_ui, model_health_ui, motion_ui, move_ui,
-                   msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
-                   primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, sync_ui, thread_ui,
-                   titleblock_ui, tolerance_nd_ui, tube_ui)
+    from . import (alignment_ui, assembly_config_ui, assembly_ops_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims,
+                   clearance, collector_ui, divide_emboss_ui, drafting_ui, dressup_ui, gdt_ui, layers_ui,
+                   model_health_ui, motion_ui, move_ui, msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui,
+                   pmi_ui, package_ui, position_ui, primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui,
+                   surface_analysis_ui, sync_ui, thread_ui, titleblock_ui, tolerance_nd_ui, tube_ui)
     table.update(collector_ui.COMMANDS)
     table.update(cad_exchange_ui.COMMANDS)
     table.update(nx_prt_ui.COMMANDS)
     table.update(tube_ui.COMMANDS)
+    table.update(divide_emboss_ui.COMMANDS)
+    table.update(assembly_ops_ui.COMMANDS)
     table.update(sync_ui.COMMANDS)
     table.update(surface_analysis_ui.COMMANDS)
     table.update(model_health_ui.COMMANDS)

@@ -310,3 +310,52 @@ def format_health_markdown(report: dict) -> str:
 
 def format_health_json(report: dict) -> str:
     return json.dumps(report, indent=2)
+
+
+def validate_nurbs_basis(
+    degree: int,
+    num_poles: int,
+    knots: list[float],
+    multiplicities: list[int],
+    weights: list[float] | None = None,
+    periodic: bool = False,
+) -> list[str]:
+    """Validate ISO 10303-42 (Clauses 4.4.34-39, 4.6.22-23) & ISO 10303-50 B-spline/NURBS invariants.
+
+    Checks:
+    - degree >= 1 and num_poles >= degree + 1
+    - strictly increasing distinct knots (len(knots) == len(multiplicities) >= 2)
+    - knot-multiplicity sum rule: non-periodic sum(m_j) == degree + num_poles + 1;
+      interior multiplicities 1 <= m_j <= degree; end multiplicities 1 <= m_1, m_L <= degree + 1
+    - strictly positive rational weights w_i > 0 (when provided)
+    """
+    problems: list[str] = []
+    d = int(degree)
+    n_p = int(num_poles)
+    if d < 1:
+        problems.append(f"B-spline degree {d} must be >= 1")
+    if n_p < d + 1 and not periodic:
+        problems.append(f"Need at least degree+1 ({d + 1}) poles, got {n_p}")
+    if len(knots) != len(multiplicities) or len(knots) < 2:
+        problems.append("Knot vector and multiplicity list must match with >= 2 distinct knots")
+        return problems
+    for i in range(len(knots) - 1):
+        if knots[i + 1] <= knots[i]:
+            problems.append(f"Distinct knots not strictly increasing at index {i}: {knots[i]} >= {knots[i + 1]}")
+            break
+    total_m = sum(int(m) for m in multiplicities)
+    if not periodic:
+        expected = d + n_p + 1
+        if total_m != expected:
+            problems.append(f"ISO 10303-42 knot multiplicity sum {total_m} != degree+poles+1 ({expected})")
+        if not (1 <= multiplicities[0] <= d + 1) or not (1 <= multiplicities[-1] <= d + 1):
+            problems.append(f"End knot multiplicities ({multiplicities[0]}, {multiplicities[-1]}) outside [1, {d + 1}]")
+        for idx, m in enumerate(multiplicities[1:-1], start=1):
+            if not (1 <= m <= d):
+                problems.append(f"Interior knot multiplicity m[{idx}]={m} outside [1, {d}]")
+    if weights is not None:
+        if len(weights) != n_p:
+            problems.append(f"Weight count {len(weights)} != pole count {n_p}")
+        elif any((not math.isfinite(w)) or w <= 0.0 for w in weights):
+            problems.append("ISO 10303-42 curve/surface weights must be strictly positive (> 0)")
+    return problems

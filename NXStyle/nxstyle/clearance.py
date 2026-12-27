@@ -279,6 +279,17 @@ def perform(cset):
     pairs = []
     if second:
         pairs = [(a, b) for a in first for b in second if a.Name != b.Name]
+    elif len(first) >= 8:
+        # O(N log N + k) Sweep-and-Prune AABB broad phase for multi-component assemblies
+        max_zone = max([float(cset.ClearanceZone)] + [float(v) for v in rules.values() if isinstance(v, float)])
+        by_name = {o.Name: o for o in first}
+        boxes = []
+        for o in first:
+            s = shapes.get(o.Name)
+            if s is not None and s.BoundBox.isValid():
+                bb = s.BoundBox
+                boxes.append((o.Name, bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax))
+        pairs = [(by_name[ka], by_name[kb]) for ka, kb in cc.sweep_and_prune_pairs(boxes, margin=max_zone + 1e-3)]
     else:
         pairs = [(a, b) for i, a in enumerate(first) for b in first[i + 1:]]
     rows, solids = [], []
