@@ -91,6 +91,15 @@ class ConstraintPanel(OnComponents):
     def component_step(self, key):
         return key in ("two", "fixed")
 
+    def _type_chosen(self, label):
+        self.kind = label
+        for key, picks in self.picks.items():              # two flat faces are no use to Fit
+            self.picks[key] = []
+            for pick in picks:
+                if self._verdict_for(key, pick)[0]:
+                    self.picks[key].append(pick)
+        super()._type_chosen(label)
+
     def fits(self, key, comp, sub):
         others = [c for c, _s in self.on(key)]
         if key in ("pair", "seats") and comp in others and (comp, sub) not in self.on(key):

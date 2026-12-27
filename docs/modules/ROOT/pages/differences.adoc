@@ -56,7 +56,7 @@ This page lists the differences found by working through the xref:tutorials/inde
 
 * One FreeCAD joint can do the work of two NX constraints (Touch/Align plus an axis). Concentric seats the faces; Fit without seat faces leaves the axial position to you. Tangent, Path and symmetric constraints are not offered.
 * Degrees of freedom are computed from the constraint graph (the solver exposes none) and shown per component in the Assembly Navigator; constraint status is measured from the placements, because the solver reports success even when it drops a constraint.
-* Exploded View has a distance field and tracelines and is saved in the assembly; on a drawing it is a saved shape, not a live explosion. *Reference Sets* (`Model`, `Entire Part`, `Empty`) and *Arrangements* (named multi-configuration placements persisted in the document) are built in; lightweight tessellated loading is not offered.
+* Exploded View has a distance field and tracelines and is saved in the assembly; on a drawing it is a saved shape, not a live explosion. *Reference Sets* (`Model`, `Entire Part`, `Empty` and your own; two components of one part show the same set, except `Empty`) and *Arrangements* (named multi-configuration placements persisted in the document) are built in; lightweight tessellated loading is not offered.
 * The parts list is a spreadsheet shown as a table on the drawing, with balloons numbered from its rows; regenerate it after components are added.
 * NX names a new assembly in the New dialog, FreeCAD at the first save.
 

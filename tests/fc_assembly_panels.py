@@ -355,6 +355,20 @@ def constraints():
     pump()
     check(pin.Placement.isSame(home, 1e-6) and len(host.joints(asm)) == count, "undo takes both back", pin.Placement)
 
+    sides = "Pin2." + round_face(pin), "Plate." + round_face(plate)
+    Gui.Selection.clearSelection()
+    tap(asm, *sides)
+    Gui.runCommand("NXStyle_Fit")
+    pump(0.3)
+    from nxstyle import feature_ui
+    panel = feature_ui.current()
+    check(len(panel.picks["pair"]) == 2 and panel.error is None and close(pin.Shape.BoundBox.Center.x, 28, 1e-3),
+          "cylinders selected before Fit are taken", (panel.picks, panel.refused, panel.error))
+    set_type(panel, "Touch Align")
+    check(not panel.picks["pair"] and pin.Placement.isSame(home, 1e-6), "a type drops picks it cannot use", panel.picks)
+    panel.cancel()
+    pump()
+
     panel = started("NXStyle_Fit")
     tap(asm, "Pin2." + round_face(pin), "Plate." + round_face(plate))
     box = pin.Shape.BoundBox

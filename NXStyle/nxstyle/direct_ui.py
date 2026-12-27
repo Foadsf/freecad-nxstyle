@@ -13,7 +13,7 @@ from . import direct_feature as df
 from . import icon_theme, selection_core
 from .block_ui import AngleField, LengthField
 from .feature_core import merged
-from .feature_ui import CollectorSpec, FeatureCommand, FeaturePanel, make_pick, resolve_pick, start_panel
+from .feature_ui import CollectorSpec, FeatureCommand, FeaturePanel, _remembered, make_pick, resolve_pick, start_panel
 from .qt import QtWidgets
 
 CURVES = ("sketch", "edge", "feature")
@@ -67,6 +67,9 @@ class DirectPanel(FeaturePanel):
         self.kind = self.TYPES[0][0]
         if feature is not None:
             self.kind = next(label for label, cls in self.TYPES if type(feature.Proxy) is cls)
+        else:                      # before the selection is taken: what fits depends on the type
+            wanted = (context or {}).get("type") or _remembered.get(self.NAME, {}).get("type")
+            self.kind = wanted if wanted in dict(self.TYPES) else self.kind
         defaults = {f.prop: f.default for f in self.FIELDS}
         defaults.update(type=self.kind, preview=True)
         self.CORE = _Core(defaults, self.NOT_OFFERED)
