@@ -5,4 +5,5 @@ __pycache__/
 # documentation build (npm run docs)
 node_modules/
 /build/
+/.macos-tools/
 docs/modules/ROOT/partials/generated/

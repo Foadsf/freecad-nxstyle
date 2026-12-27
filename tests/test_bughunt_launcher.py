@@ -716,14 +716,15 @@ class ShellAndWorkflowGuardTests(unittest.TestCase):
 
     def test_la29_codesign_failure_fails(self):
         self.assertNotIn("codesign --force --sign - \"$APP\" ||", text_of("packaging/macos/build.sh"))
-        self.assertIn("lipo -archs", text_of(".github/workflows/release.yml"))
+        self.assertIn("check_macos.py verify-dmg", text_of(".github/workflows/release.yml"))
 
     def test_la31_ci_permissions_pins_and_matrix(self):
         text = text_of(".github/workflows/ci.yml")
         self.assertIn("permissions:\n  contents: read", text)
         self.assertIn("PySide6==", text)
         self.assertIn("ruff==", text)
-        self.assertIn("macos-latest", text)
+        self.assertIn("windows-latest", text)
+        self.assertNotIn("macos-latest", text)
         self.assertIn('"3.8"', text)
 
     def test_la32_release_artifact_set_and_pr_paths(self):

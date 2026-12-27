@@ -11,6 +11,9 @@ ARCH="${1:?usage: build.sh <arm64|x86_64> <output folder>}"
 OUT="$(mkdir -p "${2:?output folder}" && cd "$2" && pwd)"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HERE="$ROOT/packaging/macos"
+if [ "$(uname -s)" = "Linux" ]; then
+    exec python3 "$HERE/build_linux.py" build "$ARCH" "$OUT"
+fi
 WORK="${WORK:-$ROOT/build/release-macos-$ARCH}"
 mkdir -p "$WORK" && WORK="$(cd "$WORK" && pwd)"   # absolute: the script cd's into it, and mounts under it
 VERSION="$(python3 "$ROOT/packaging/bundle.py" version)"

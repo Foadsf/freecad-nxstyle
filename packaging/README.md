@@ -20,7 +20,7 @@ Every entry point runs `launch_nx.py` with FreeCAD's own Python and `--freecad` 
 
 - Windows: one `.exe`: [`windows/launcher.c`](windows/launcher.c), a small GUI program with NX-Style's icon and version resource, statically linked, with FreeCAD and NX-Style appended as a zstd-compressed payload ([`windows/sfx_pack.py`](windows/sfx_pack.py) writes it, [`windows/sfx.c`](windows/sfx.c) reads it with zstd's decoder, built in from zstd 1.5.7's sources, BSD licence, its notice unpacked as `licenses\zstd-LICENSE.txt`). The first start unpacks the payload once into `%LOCALAPPDATA%\FreeCAD-NXStyle\runtime\<version>-<hash>` (`NXSTYLE_RUNTIME_DIR` puts it elsewhere, such as beside the .exe on a USB stick), with a progress window; every later start goes straight to FreeCAD. Started from Explorer it shows a failure in a message box (log in `%TEMP%\NX-Style-launch-<pid>.log`). From a terminal, pipe its output so the shell waits and gets the exit code: `& .\NX-Style-<ver>-windows-x86_64.exe --dry-run | Out-Host` in PowerShell, `start /wait` in cmd.
 - Linux: [`linux/AppRun`](linux/AppRun) in front of FreeCAD's own AppRun (renamed `AppRun.freecad`). `NX-Style.AppImage freecadcmd ...` still reaches FreeCAD's tools.
-- macOS: [`macos/NX-Style`](macos/NX-Style), the app's executable.
+- macOS: [`macos/launcher.c`](macos/launcher.c) (native Mach-O launcher cross-compiled via Zig on Linux for arm64 and x86_64, linking only `/usr/lib/libSystem.B.dylib`, signed ad-hoc with `rcodesign`, and packed into a compressed UDIF `.dmg` via `hfsprogs` + `libdmg-hfsplus` without a Mac or Xcode; [`macos/NX-Style`](macos/NX-Style) remains the native shell entry point when built on macOS directly).
 
 ## OpenGL without a GPU vendor
 
