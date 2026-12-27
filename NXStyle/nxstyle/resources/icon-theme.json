@@ -399,5 +399,11 @@
   "step-exchange": [
     "NXStyle_OpenCADFile",
     "NXStyle_SaveBackSTEP"
+  ],
+  "resize-blend": [
+    "NXStyle_ResizeBlend"
+  ],
+  "face-analysis": [
+    "NXStyle_FaceAnalysis"
   ]
 }

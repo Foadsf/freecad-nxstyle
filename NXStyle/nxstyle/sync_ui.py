@@ -217,6 +217,52 @@ def apply_resize_cylinder(shape, face, target_diameter: float):
     return res
 
 
+def apply_resize_blend(shape, face, target_radius: float):
+    """Resize a cylindrical edge blend (fillet) directly on ``shape`` (STEP / .prt / Body)."""
+    if face.Surface.__class__.__name__ != "Cylinder":
+        raise ValueError("Resize Blend requires a cylindrical fillet face")
+    r_cur = float(face.Surface.Radius)
+    problems = core.validate_resize_blend(r_cur, float(target_radius))
+    if problems:
+        raise ValueError("; ".join(problems))
+
+    axis = App.Vector(face.Surface.Axis)
+    axis.normalize()
+    com = App.Vector(face.CenterOfMass)
+
+    defeatured = shape.defeaturing([face])
+    if defeatured.isNull() or not defeatured.Solids or not defeatured.isValid():
+        raise ValueError("Could not strip existing blend face cleanly via OCCT defeaturing")
+
+    # Locate the recreated sharp edge parallel to the original blend axis and closest to its midpoint
+    best_edge = None
+    best_dist = float("inf")
+    for edge in defeatured.Edges:
+        if edge.Curve.__class__.__name__ != "Line":
+            continue
+        p0 = edge.valueAt(edge.FirstParameter)
+        p1 = edge.valueAt(edge.LastParameter)
+        edir = p1 - p0
+        if edir.Length < 1e-6:
+            continue
+        edir.normalize()
+        if abs(edir.dot(axis)) < 0.995:
+            continue
+        emid = edge.CenterOfMass
+        dist = (emid - com).Length
+        if dist < best_dist:
+            best_dist = dist
+            best_edge = edge
+
+    if best_edge is None:
+        raise ValueError("Could not locate recreated sharp edge after stripping blend")
+
+    res = defeatured.makeFillet(float(target_radius), [best_edge])
+    if res.isNull() or not res.Solids or not res.isValid():
+        raise ValueError(f"Resize Blend to R={target_radius:g} mm produced an invalid solid")
+    return res
+
+
 def _selected_object_and_faces():
     sels = Gui.Selection.getSelectionEx("", 0)
     faces = []
@@ -338,6 +384,62 @@ class ParametricReplaceFaceProxy:
         sface = obj.Base.Shape.getElement(obj.SourceFace)
         tface = obj.TargetObject.Shape.getElement(obj.TargetFace)
         obj.Shape = apply_replace_face(obj.Base.Shape, sface, tface, float(obj.Offset))
+
+
+class ParametricResizeBlendProxy:
+    """Live parametric Synchronous Resize Blend feature (works on STEP/.prt solids)."""
+
+    def __init__(self, obj):
+        obj.Proxy = self
+        self._ensure_props(obj)
+
+    @staticmethod
+    def _ensure_props(obj):
+        if "Base" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyLink", "Base", "Synchronous", "Source solid to direct-edit")
+        if "FaceName" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", "FaceName", "Synchronous", "Blend face name on Base")
+        if "TargetRadius" not in obj.PropertiesList:
+            obj.addProperty("App::PropertyFloat", "TargetRadius", "Synchronous", "Target blend radius (mm)")
+
+    def onDocumentRestored(self, obj):
+        self._ensure_props(obj)
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def execute(self, obj):
+        if obj.Base is None or getattr(obj.Base, "Shape", None) is None or obj.Base.Shape.isNull():
+            return
+        if not obj.FaceName:
+            return
+        face = obj.Base.Shape.getElement(obj.FaceName)
+        obj.Shape = apply_resize_blend(obj.Base.Shape, face, float(obj.TargetRadius))
+
+
+def create_parametric_resize_blend(doc, base_obj, face_name: str, target_radius: float):
+    """Create a live parametric Resize Blend feature over ``base_obj``."""
+    doc.openTransaction("Resize Blend")
+    try:
+        obj = doc.addObject("Part::FeaturePython", "ResizeBlend")
+        ParametricResizeBlendProxy(obj)
+        obj.Label = "Resize Blend"
+        obj.Base = base_obj
+        obj.FaceName = str(face_name)
+        obj.TargetRadius = float(target_radius)
+        if getattr(base_obj, "ViewObject", None) is not None:
+            base_obj.ViewObject.Visibility = False
+        doc.recompute()
+        if obj.Shape.isNull() or not obj.Shape.Solids or not obj.Shape.isValid():
+            raise ValueError("Resize Blend produced an invalid solid")
+        doc.commitTransaction()
+        return obj
+    except Exception:
+        doc.abortTransaction()
+        raise
 
 
 def create_parametric_pull_face(doc, base_obj, face_names: list[str], distance: float, mode: str = "pull_face"):
@@ -604,9 +706,64 @@ class ResizeHoleCommand:
         return panel
 
 
+class ResizeBlendPanel:
+    def __init__(self, owner, face, face_name):
+        self.doc = App.ActiveDocument
+        self.owner = owner
+        self.face = face
+        self.face_name = face_name
+        cur_r = float(face.Surface.Radius)
+        dlg = BlockDialog("Resize Blend")
+        self.form = dlg
+        sec = dlg.add_section("Blend (Parametric)")
+        sec.add_row("Current Radius", QtWidgets.QLabel(f"{cur_r:.4f} mm"))
+        self.radius = LengthField("nxResizeBlendRadius", minimum=0.01, maximum=1e6)
+        self.radius.set_value_mm(cur_r + 1.0)
+        sec.add_row("Target Radius", self.radius)
+        dlg.finish()
+
+    def accept(self):
+        try:
+            create_parametric_resize_blend(self.doc, self.owner, self.face_name, self.radius.value_mm())
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self.form, "Resize Blend", str(exc))
+            return False
+        Gui.Control.closeDialog()
+        return True
+
+    def reject(self):
+        Gui.Control.closeDialog()
+        return True
+
+
+class ResizeBlendCommand:
+    def GetResources(self):
+        return {
+            "MenuText": "Resize Blend",
+            "ToolTip": "Live parametric radius resize of an existing cylindrical edge blend on any solid (STEP / .prt / Body)",
+            "Pixmap": "",
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None and not Gui.Control.activeDialog()
+
+    def Activated(self):
+        owner, triples = _selected_object_and_faces()
+        cyl = [(o, f, nm) for o, f, nm in triples if f.Surface.__class__.__name__ == "Cylinder"]
+        if not cyl:
+            Gui.getMainWindow().statusBar().showMessage(
+                "Resize Blend: select a cylindrical fillet blend face first", 4000
+            )
+            return None
+        panel = ResizeBlendPanel(cyl[0][0], cyl[0][1], cyl[0][2])
+        Gui.Control.showDialog(panel)
+        return panel
+
+
 COMMANDS = {
     "NXStyle_PullFace": PullFaceCommand(),
     "NXStyle_OffsetRegion": OffsetRegionCommand(),
     "NXStyle_ReplaceFace": ReplaceFaceCommand(),
     "NXStyle_ResizeHole": ResizeHoleCommand(),
+    "NXStyle_ResizeBlend": ResizeBlendCommand(),
 }

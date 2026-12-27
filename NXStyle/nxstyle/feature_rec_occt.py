@@ -236,6 +236,59 @@ def _add_circle_sketch(
     return sk
 
 
+def _add_stepped_shaft_sketch(body, xz_plane, z_bottom: float, steps: tuple[tuple[float, float], ...], step_exprs: list[tuple[str, str]]):
+    """Build a DoF-0 closed stepped-shaft profile on XZ_Plane for 360 deg Revolution about V_Axis."""
+    import Sketcher
+
+    sk = body.newObject("Sketcher::SketchObject", "SteppedShaftSketch")
+    sk.AttachmentSupport = [(xz_plane, "")]
+    sk.MapMode = "FlatFace"
+
+    # Trace closed polygon in XZ_Plane (sketch X = radius >= 0, sketch Y = global Z):
+    # Start at (0, z_bottom) -> (r1, z_bottom) -> (r1, z1) -> (r2, z1) -> ... -> (rn, z_top) -> (0, z_top) -> (0, z_bottom)
+    pts: list[tuple[float, float]] = [(0.0, z_bottom)]
+    z_cur = z_bottom
+    for diam, seg_len in steps:
+        r = 0.5 * diam
+        pts.append((r, z_cur))
+        z_cur += seg_len
+        pts.append((r, z_cur))
+    pts.append((0.0, z_cur))
+
+    n = len(pts)
+    lines = [
+        Part.LineSegment(App.Vector(pts[i][0], pts[i][1], 0), App.Vector(pts[(i + 1) % n][0], pts[(i + 1) % n][1], 0))
+        for i in range(n)
+    ]
+    sk.addGeometry(lines, False)
+    # Coincident corners around the loop
+    for i in range(n):
+        sk.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % n, 1))
+    # Horizontal/Vertical orientations (even indices are horizontal radial segments, odd are vertical)
+    for i in range(n):
+        sk.addConstraint(Sketcher.Constraint("Horizontal" if i % 2 == 0 else "Vertical", i))
+
+    # Anchor bottom-left vertex (0, z_bottom) on V_Axis (X=0) and at Y=z_bottom
+    if abs(z_bottom) < 1e-7:
+        sk.addConstraint(Sketcher.Constraint("Coincident", 0, 1, -1, 1))
+    else:
+        sk.addConstraint(Sketcher.Constraint("PointOnObject", 0, 1, -2))
+        sk.addConstraint(Sketcher.Constraint("DistanceY", -1, 1, 0, 1, z_bottom))
+
+    # Constrain each step's radius (Diameter / 2) and vertical length driven by Expressions
+    for idx, ((diam, seg_len), (e_dia, e_len)) in enumerate(zip(steps, step_exprs)):
+        vert_idx = 2 * idx + 1
+        c_rad = sk.addConstraint(Sketcher.Constraint("DistanceX", -1, 1, vert_idx, 1, 0.5 * diam))
+        sk.setExpression(f"Constraints[{c_rad}]", f"{e_dia} / 2")
+        c_len = sk.addConstraint(Sketcher.Constraint("DistanceY", vert_idx, 1, vert_idx, 2, seg_len))
+        sk.setExpression(f"Constraints[{c_len}]", e_len)
+
+    rc = sk.solve()
+    if rc != 0 or sk.DoF != 0 or not sk.FullyConstrained:
+        raise ValueError(f"SteppedShaftSketch did not reach DoF 0 (solve={rc}, DoF={sk.DoF})")
+    return sk
+
+
 def rebuild_parametric_body(
     doc,
     source_obj,
@@ -244,9 +297,10 @@ def rebuild_parametric_body(
 ) -> dict:
     """Rebuild ``source_obj`` as a fully constrained parametric ``PartDesign::Body`` + ``Expressions``.
 
+    Supports rectangular boxes, single cylinders, multi-step revolved turned shafts,
+    multi-axis holes (+Z/-Z/+X/-X/+Y/-Y) with counterbores, and rectangular pockets.
     Verifies every sketch reaches DoF 0 and checks geometric equivalence against
-    ``source_obj.Shape`` via ``parametric_fc.compare_solids``; aborts cleanly if
-    the solid contains unmodeled geometry exceeding ``rel_tol``.
+    ``source_obj.Shape`` via ``parametric_fc.compare_solids``.
     """
     orig_shape = getattr(source_obj, "Shape", None)
     if orig_shape is None or orig_shape.isNull() or not orig_shape.Solids:
@@ -258,12 +312,6 @@ def rebuild_parametric_body(
             f"{source_obj.Label}: cannot rebuild full parametric tree ({plan.summary_line()}); "
             "use lossless BaseFeature + Parametric Synchronous Modeling."
         )
-    # Only Z-axis holes/pockets are currently reconstructed onto XY datum planes;
-    # keep guard explicit so off-axis holes are never silently dropped.
-    if any(h.axis != (0.0, 0.0, 1.0) for h in plan.holes):
-        raise ValueError(
-            f"{source_obj.Label}: contains non-Z hole axes; use BaseFeature + Parametric Synchronous Modeling."
-        )
 
     sheet = expressions_host.ensure_sheet(doc)
     row = _next_free_row(sheet)
@@ -271,7 +319,6 @@ def rebuild_parametric_body(
 
     def add_param(alias: str, val: float) -> str:
         nonlocal row
-        # Ensure unique alias when recognizing multiple bodies in one document
         unique = alias
         existing = {r["name"] for r in expressions_host.read_rows(sheet)}
         suffix = 2
@@ -288,13 +335,15 @@ def rebuild_parametric_body(
         body = doc.addObject("PartDesign::Body", f"Parametric_{source_obj.Name}")
         body.Label = f"{source_obj.Label} (Parametric)"
         xy = _origin_plane(body, "XY_Plane")
+        xz = _origin_plane(body, "XZ_Plane")
+        yz = _origin_plane(body, "YZ_Plane")
         sketches = []
 
         st = plan.stock
-        z_bottom = st.bbox[2]
-        z_top = st.bbox[5]
+        x_min, y_min, z_bottom, x_max, y_max, z_top = st.bbox
+        e_len = e_wid = e_ht = None
 
-        # 1. Base stock
+        # 1. Base stock (box, cylinder, or revolved multi-step turned shaft)
         if st.kind == "box":
             e_len = add_param("Base_Length", st.length)
             e_wid = add_param("Base_Width", st.width)
@@ -326,55 +375,101 @@ def rebuild_parametric_body(
             pad.Profile = sk_base
             pad.Length = st.height
             pad.setExpression("Length", e_ht)
+        elif st.kind == "stepped_shaft":
+            step_exprs = []
+            for idx, (sd, sl) in enumerate(st.steps, start=1):
+                ed = add_param(f"Step{idx}_Dia", sd)
+                el = add_param(f"Step{idx}_Len", sl)
+                step_exprs.append((ed, el))
+            e_ht = " + ".join(el for _, el in step_exprs)
+            sk_base = _add_stepped_shaft_sketch(body, xz, z_bottom, st.steps, step_exprs)
+            sketches.append(sk_base)
+            rev = body.newObject("PartDesign::Revolution", "SteppedShaft")
+            rev.Profile = sk_base
+            rev.ReferenceAxis = (sk_base, ["V_Axis"])
+            rev.Angle = 360.0
 
         doc.recompute()
 
-        # 2. Subtractive Holes (Through, Blind, Counterbore)
-        e_z_top = e_ht if abs(z_bottom) < 1e-7 else f"{z_bottom:.6f} mm + {e_ht}"
+        # 2. Subtractive Holes across all 6 principal directions (+Z, -Z, +X, -X, +Y, -Y)
+        e_z_top = e_ht if (e_ht and abs(z_bottom) < 1e-7) else (f"{z_bottom:.6f} mm + ({e_ht})" if e_ht else None)
+        e_x_max = e_len if (e_len and abs(x_min) < 1e-7) else (f"{x_min:.6f} mm + {e_len}" if e_len else None)
+        e_y_max = e_wid if (e_wid and abs(y_min) < 1e-7) else (f"{y_min:.6f} mm + {e_wid}" if e_wid else None)
+
         for h in plan.holes:
             prefix = f"Hole{h.index}"
             e_dia = add_param(f"{prefix}_Dia", h.diameter)
-            e_x = add_param(f"{prefix}_X", h.center[0])
-            e_y = add_param(f"{prefix}_Y", h.center[1])
-            from_top = h.entry_side == "+Z"
-            z_entry = z_top if from_top else z_bottom
+
+            if h.axis == (0.0, 0.0, 1.0):
+                plane = xy
+                u_val, v_val = h.center[0], h.center[1]
+                u_name, v_name = "X", "Y"
+                from_pos = h.entry_side == "+Z"
+                offset_val = z_top if from_pos else z_bottom
+                offset_expr = e_z_top if from_pos else None
+                reversed_cut = not from_pos
+                span_total = st.height
+            elif h.axis == (1.0, 0.0, 0.0):
+                # YZ_Plane: sketch X = global Y, sketch Y = global Z, normal = +X
+                plane = yz
+                u_val, v_val = h.center[1], h.center[2]
+                u_name, v_name = "Y", "Z"
+                from_pos = h.entry_side == "+X"
+                offset_val = x_max if from_pos else x_min
+                offset_expr = e_x_max if from_pos else None
+                reversed_cut = not from_pos
+                span_total = st.length
+            else:
+                # XZ_Plane: sketch X = global X, sketch Y = global Z, normal = -Y
+                # AttachmentOffset.Base.z along -Y means +Y face is at offset = -y_max
+                plane = xz
+                u_val, v_val = h.center[0], h.center[2]
+                u_name, v_name = "X", "Z"
+                from_pos = h.entry_side == "+Y"
+                offset_val = -y_max if from_pos else -y_min
+                offset_expr = (f"-({e_y_max})" if e_y_max else None) if from_pos else None
+                # Pocket default cuts along -normal = +Y; cutting inward from +Y needs Reversed=True
+                reversed_cut = from_pos
+                span_total = st.width
+
+            e_u = add_param(f"{prefix}_{u_name}", u_val)
+            e_v = add_param(f"{prefix}_{v_name}", v_val)
 
             if h.kind == "counterbore":
-                # Counterbore recess first from entry face (tracks Base_Height on +Z)
                 e_cbd = add_param(f"{prefix}_CBDia", h.cb_diameter)
                 e_cbz = add_param(f"{prefix}_CBDepth", h.cb_depth)
                 sk_cb = _add_circle_sketch(
-                    body, f"{prefix}_CBSketch", xy, z_entry,
-                    h.center[0], h.center[1], h.cb_diameter, e_x, e_y, e_cbd,
+                    body, f"{prefix}_CBSketch", plane, offset_val,
+                    u_val, v_val, h.cb_diameter, e_u, e_v, e_cbd,
                 )
-                if from_top:
-                    sk_cb.setExpression("AttachmentOffset.Base.z", e_z_top)
+                if offset_expr:
+                    sk_cb.setExpression("AttachmentOffset.Base.z", offset_expr)
                 sketches.append(sk_cb)
                 pk_cb = body.newObject("PartDesign::Pocket", f"{prefix}_Counterbore")
                 pk_cb.Profile = sk_cb
                 pk_cb.Type = "Length"
                 pk_cb.Length = h.cb_depth
-                pk_cb.Reversed = not from_top
+                pk_cb.Reversed = reversed_cut
                 pk_cb.setExpression("Length", e_cbz)
                 doc.recompute()
 
             sk_h = _add_circle_sketch(
-                body, f"{prefix}_Sketch", xy, z_entry,
-                h.center[0], h.center[1], h.diameter, e_x, e_y, e_dia,
+                body, f"{prefix}_Sketch", plane, offset_val,
+                u_val, v_val, h.diameter, e_u, e_v, e_dia,
             )
-            if from_top:
-                sk_h.setExpression("AttachmentOffset.Base.z", e_z_top)
+            if offset_expr:
+                sk_h.setExpression("AttachmentOffset.Base.z", offset_expr)
             sketches.append(sk_h)
             pk = body.newObject("PartDesign::Pocket", f"{prefix}")
             pk.Profile = sk_h
-            if h.kind == "through" or (h.kind == "counterbore" and abs(h.depth - st.height) < 0.05):
+            if h.kind == "through" or (h.kind == "counterbore" and abs(h.depth - span_total) < 0.05):
                 pk.Type = "ThroughAll"
-                pk.Reversed = not from_top
+                pk.Reversed = reversed_cut
             else:
                 e_dep = add_param(f"{prefix}_Depth", h.depth)
                 pk.Type = "Length"
                 pk.Length = h.depth
-                pk.Reversed = not from_top
+                pk.Reversed = reversed_cut
                 pk.setExpression("Length", e_dep)
             doc.recompute()
 

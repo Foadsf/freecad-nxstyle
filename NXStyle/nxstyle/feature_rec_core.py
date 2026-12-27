@@ -37,7 +37,7 @@ class FaceSummary:
 
 @dataclass(frozen=True)
 class RecognizedStock:
-    kind: str  # "box" | "cylinder" | "freeform"
+    kind: str  # "box" | "cylinder" | "stepped_shaft" | "freeform"
     bbox: tuple[float, float, float, float, float, float]
     length: float = 0.0
     width: float = 0.0
@@ -45,6 +45,7 @@ class RecognizedStock:
     diameter: float = 0.0
     axis: tuple[float, float, float] = (0.0, 0.0, 1.0)
     origin: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    steps: tuple[tuple[float, float], ...] = ()  # for stepped_shaft: ((diameter, length), ...) from z_min to z_max
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,7 @@ class RecognitionPlan:
 
     @property
     def can_rebuild_parametric(self) -> bool:
-        return self.stock.kind in ("box", "cylinder") and not self.unsupported_surfaces
+        return self.stock.kind in ("box", "cylinder", "stepped_shaft") and not self.unsupported_surfaces
 
     def summary_line(self) -> str:
         parts = [f"stock={self.stock.kind}"]
@@ -122,6 +123,9 @@ class RecognitionPlan:
                 f"  Cylinder parameters: Base_Diameter={self.stock.diameter:.3f}, "
                 f"Base_Height={self.stock.height:.3f} mm"
             )
+        elif self.stock.kind == "stepped_shaft":
+            desc = ", ".join(f"Step{i}: D={d:.3f} x L={h:.3f}" for i, (d, h) in enumerate(self.stock.steps, 1))
+            lines.append(f"  Stepped shaft parameters: {desc} mm")
         for h in self.holes:
             extra = f", CB D={h.cb_diameter:.3f} x {h.cb_depth:.3f}" if h.kind == "counterbore" else ""
             lines.append(
@@ -200,13 +204,57 @@ def recognize_faces(
         if f.surface_type not in ("Plane", "Cylinder", "Cone", "Torus")
     ]
 
-    # 1. Detect base stock (cylindrical vs rectangular prismatic vs freeform)
+    # 1. Detect base stock (single cylinder vs multi-step turned shaft vs rectangular box vs freeform)
     outer_z_cyls = [
         c for c in cyls
-        if not c.is_internal and c.angle_span_deg >= 179.0 and _align_axis(c.axis) == (0.0, 0.0, 1.0)
+        if not c.is_internal and c.angle_span_deg >= 179.0 and _align_axis(c.axis) == (0.0, 0.0, 1.0) and c.axis_point is not None
     ]
     stock: RecognizedStock
+    # Group coaxial outer cylinders along Z
+    coaxial_outer = []
+    if outer_z_cyls:
+        ref_pt = max(outer_z_cyls, key=lambda c: c.radius).axis_point
+        coaxial_outer = [
+            c for c in outer_z_cyls
+            if _dist_point_to_axis(c.axis_point, ref_pt, (0.0, 0.0, 1.0)) < tol
+        ]
+    shaft_steps: list[tuple[float, float, float]] = []  # (z_lo, z_hi, diameter)
+    for c in coaxial_outer:
+        zlo, zhi = float(c.bbox[2]), float(c.bbox[5])
+        diam = 2.0 * float(c.radius)
+        merged = False
+        for i, (ez0, ez1, ed) in enumerate(shaft_steps):
+            if abs(ed - diam) < tol and not (zhi < ez0 - tol or zlo > ez1 + tol):
+                shaft_steps[i] = (min(ez0, zlo), max(ez1, zhi), ed)
+                merged = True
+                break
+        if not merged:
+            shaft_steps.append((zlo, zhi, diam))
+    shaft_steps.sort(key=lambda item: item[0])
+    # Check if coaxial steps span [zmin, zmax] contiguously
+    steps_contiguous = (
+        len(shaft_steps) >= 2
+        and abs(shaft_steps[0][0] - zmin) < tol
+        and abs(shaft_steps[-1][1] - zmax) < tol
+        and all(abs(shaft_steps[i + 1][0] - shaft_steps[i][1]) < tol for i in range(len(shaft_steps) - 1))
+    )
+
     if (
+        steps_contiguous
+        and abs(dx - dy) < max(tol * 2.0, 1e-3 * max(dx, dy, 1.0))
+        and abs(max(s[2] for s in shaft_steps) - dx) < tol * 2.0
+    ):
+        cx, cy = ref_pt[0], ref_pt[1]
+        stock = RecognizedStock(
+            kind="stepped_shaft",
+            bbox=solid_bbox,
+            diameter=max(s[2] for s in shaft_steps),
+            height=dz,
+            axis=(0.0, 0.0, 1.0),
+            origin=(cx, cy, zmin),
+            steps=tuple((d, z1 - z0) for z0, z1, d in shaft_steps),
+        )
+    elif (
         outer_z_cyls
         and abs(dx - dy) < max(tol * 2.0, 1e-3 * max(dx, dy, 1.0))
         and any(abs(2.0 * c.radius - dx) < tol * 2.0 for c in outer_z_cyls)

@@ -255,6 +255,30 @@ ISO_15_BEARING = {
     "6205": (25.0, 52.0, 15.0),
 }
 
+# T-Slot Aluminum Extrusions: (size, bore_d, slot_open, slot_inner_w, slot_depth)
+TSLOT_EXTRUSION = {
+    "2020": (20.0, 5.0, 6.0, 11.0, 5.5),
+    "3030": (30.0, 6.8, 8.0, 16.0, 8.5),
+    "4040": (40.0, 8.5, 8.2, 18.0, 11.0),
+}
+
+# EN 10219 Square / Rectangular Hollow Structural Sections: (width, height, wall)
+EN_10219_SHS = {
+    "20x20x2": (20.0, 20.0, 2.0),
+    "30x30x2": (30.0, 30.0, 2.0),
+    "40x40x3": (40.0, 40.0, 3.0),
+    "50x50x3": (50.0, 50.0, 3.0),
+    "60x40x3": (60.0, 40.0, 3.0),
+}
+
+# EN 10056 Equal Leg Angle (L-Profile): (leg_a, thickness_t)
+EN_10056_ANGLE = {
+    "20x20x3": (20.0, 3.0),
+    "30x30x3": (30.0, 3.0),
+    "40x40x4": (40.0, 4.0),
+    "50x50x5": (50.0, 5.0),
+}
+
 REUSE_CATEGORIES = [
     ("iso4762", "ISO 4762 Socket Head Cap Screw", ISO_4762_SHCS, True),
     ("iso4017", "ISO 4017 Hex Head Bolt", ISO_4017_HEX_BOLT, True),
@@ -262,6 +286,9 @@ REUSE_CATEGORIES = [
     ("iso7089", "ISO 7089 Flat Washer", ISO_7089_WASHER, False),
     ("iso2338", "ISO 2338 Parallel Dowel Pin", ISO_2338_DOWEL, True),
     ("iso15",   "ISO 15 Deep Groove Ball Bearing", ISO_15_BEARING, False),
+    ("tslot",   "T-Slot Aluminum Extrusion (2020/3030/4040)", TSLOT_EXTRUSION, True),
+    ("en10219", "EN 10219 Structural Hollow Tube (SHS/RHS)", EN_10219_SHS, True),
+    ("en10056", "EN 10056 Equal Leg Angle (L-Profile)", EN_10056_ANGLE, True),
 ]
 
 
@@ -297,4 +324,23 @@ def reuse_spec(category: str, size: str, length: float = 20.0) -> dict:
         d, D, B = ISO_15_BEARING[size]
         return {"category": category, "size": size, "label": f"ISO15_{size}",
                 "d": d, "D": D, "B": B}
+    if category == "tslot":
+        sz, bore, s_open, s_inner, s_depth = TSLOT_EXTRUSION[size]
+        if length <= 0:
+            raise ValueError("Extrusion length must be positive")
+        return {"category": category, "size": size, "label": f"TSlot_{size}x{length:g}",
+                "width": sz, "bore": bore, "slot_open": s_open, "slot_inner": s_inner,
+                "slot_depth": s_depth, "length": float(length)}
+    if category == "en10219":
+        w, h, t = EN_10219_SHS[size]
+        if length <= 0:
+            raise ValueError("Tube length must be positive")
+        return {"category": category, "size": size, "label": f"SHS_{size}x{length:g}",
+                "width": w, "height": h, "wall": t, "length": float(length)}
+    if category == "en10056":
+        a, t = EN_10056_ANGLE[size]
+        if length <= 0:
+            raise ValueError("Angle length must be positive")
+        return {"category": category, "size": size, "label": f"Angle_{size}x{length:g}",
+                "leg": a, "thickness": t, "length": float(length)}
     raise KeyError(f"Unknown reuse library category {category!r}")
