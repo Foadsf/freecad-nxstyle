@@ -9,6 +9,7 @@ QAction and follows native icon changes without touching dispatch or state.
 import json
 from functools import lru_cache
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parent / "resources"
 _icons = {}
@@ -22,12 +23,17 @@ def catalogue():
     return {command: stem for stem, commands in groups.items() for command in commands}
 
 
-def asset_path(command):
+@lru_cache(maxsize=None)
+def _asset_path_in(root, command):
     stem = catalogue().get(command)
     if stem is None:
         return None
-    path = ROOT / "icons" / "nx" / (stem + ".svg")
+    path = root / "icons" / "nx" / (stem + ".svg")
     return path if path.is_file() else None
+
+
+def asset_path(command):
+    return _asset_path_in(ROOT, command)
 
 
 def enabled():
@@ -43,6 +49,7 @@ DARK_PALETTE = {
     "#5f8eaf": "#5588AC", "#6695b5": "#5E92B4", "#3f7399": "#4A84AC", "#e0f0f8": "#B9D9EC",
     "#bc5054": "#E08A8E", "#6b94b4": "#93B8D2",
 }
+_DARK_RE = re.compile("|".join(re.escape(k) for k in DARK_PALETTE), re.IGNORECASE)
 
 
 def _dark_icon(path):
@@ -52,9 +59,7 @@ def _dark_icon(path):
             from PySide import QtCore, QtGui, QtSvg
         except ImportError:
             from PySide6 import QtCore, QtGui, QtSvg
-        text = path.read_text(encoding="utf-8")
-        for light, dark in DARK_PALETTE.items():
-            text = text.replace(light, dark).replace(light.upper(), dark)
+        text = _DARK_RE.sub(lambda m: DARK_PALETTE[m.group(0).lower()], path.read_text(encoding="utf-8"))
         renderer = QtSvg.QSvgRenderer(QtCore.QByteArray(text.encode("utf-8")))
         if not renderer.isValid():
             return None

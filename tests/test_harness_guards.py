@@ -171,10 +171,11 @@ class CatalogueCounts(unittest.TestCase):
         # and Tube add 3 (169); Superior Suite adds 11 (180); First-class STEP/.prt
         # exchange and Feature Recognition add 3 (183); Resize Blend & Face Analysis
         # add 2 (185); Model Health, Make Coplanar/Coaxial & Edit with Rollback add 4 (189);
-        # Divide Face, Emboss, Mirror Assembly, Replace Component & Show DOF add 5 (194).
+        # Divide Face, Emboss, Mirror Assembly, Replace Component & Show DOF add 5 (194);
+        # Model Compare, CNC/Molding DFM Check, Variable-Radius Blend & Law Extension add 4 (198).
         # Smoke asserts 100% materialize.
         groups = json.loads(source("NXStyle", "nxstyle", "resources", "icon-theme.json"))
-        self.assertEqual(len({c for commands in groups.values() for c in commands}), 194)
+        self.assertEqual(len({c for commands in groups.values() for c in commands}), 198)
 
     def test_smoke_asserts_the_exact_counts(self):
         # source check (FreeCAD-only path)
