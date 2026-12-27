@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Minimum-Cost Tolerance Allocation Engine via KKT / Lagrange Multipliers (no FreeCAD).
 
-Grounded in Drake (Dimensioning and Tolerancing Handbook, ch. 11: Cost-Tolerance Optimization).
+Follows Drake (Dimensioning and Tolerancing Handbook, ch. 14), whose shaft-and-housing and clutch examples it
+reproduces (tests/test_tranche6.py).
 Solves the strictly convex constrained optimization problem:
 
     minimize    sum_i C_i(t_i)
@@ -12,6 +13,9 @@ Solves the strictly convex constrained optimization problem:
 Supported strictly convex, decreasing cost-vs-tolerance models:
 - ``"reciprocal_power"``: ``C_i(t) = A_i + B_i / t^k_i``  (B_i > 0, k_i > 0)
 - ``"exponential"``:      ``C_i(t) = A_i + B_i * exp(-k_i * t)``  (B_i > 0, k_i > 0)
+
+``"fixed"`` is a contributor whose tolerance is given, such as a bought bearing: it takes its share of the budget
+and costs ``A_i`` whatever the rest are.
 """
 
 from __future__ import annotations
@@ -36,13 +40,22 @@ class CostComponent:
 
     def cost(self, tol: float) -> float:
         t = max(float(tol), 1e-12)
+        if self.model == "fixed":
+            return self.a_fixed
         if self.model == "exponential":
             return self.a_fixed + self.b_scale * math.exp(-self.k_exp * t)
         return self.a_fixed + self.b_scale * (t ** (-self.k_exp))
 
 
+def fixed(name: str, tolerance: float, sensitivity: float = 1.0, cost: float = 0.0) -> CostComponent:
+    """A contributor with a given tolerance."""
+    return CostComponent(name, sensitivity, "fixed", cost, 1.0, 1.0, tolerance, tolerance)
+
+
 def _solve_component_t(c: CostComponent, lam: float, mode: str) -> float:
     """Compute optimal ``t_i(lam)`` clamped to ``[t_min, t_max]`` from KKT stationarity."""
+    if c.model == "fixed":
+        return c.t_min
     a = abs(float(c.sensitivity))
     if a < 1e-12 or lam <= 0.0:
         return c.t_max
@@ -103,7 +116,7 @@ def allocate_minimum_cost(
         raise ValueError("target_assembly_tol must be finite and positive")
 
     for c in components:
-        if c.model not in ("reciprocal_power", "exponential"):
+        if c.model not in ("reciprocal_power", "exponential", "fixed"):
             raise ValueError(f"Unknown cost model {c.model!r} on {c.name}")
         if c.b_scale <= 0.0 or c.k_exp <= 0.0:
             raise ValueError(f"Component {c.name} requires b_scale > 0 and k_exp > 0")
@@ -143,13 +156,20 @@ def allocate_minimum_cost(
         lam_star = math.exp(0.5 * (lo_log + hi_log))
         tols = [_solve_component_t(c, lam_star, mode) for c in components]
 
-    # Equal-tolerance baseline (scaled to satisfy target_assembly_tol)
-    active_sens = [abs(c.sensitivity) for c in components if abs(c.sensitivity) > 1e-12]
-    if mode == "wc":
-        t_eq = t_asm / sum(active_sens) if active_sens else t_asm
-    else:
-        t_eq = t_asm / math.sqrt(sum(a * a for a in active_sens)) if active_sens else t_asm
-    eq_tols = [max(c.t_min, min(c.t_max, t_eq)) for c in components]
+    # The baseline: one tolerance for all that are free, as large as the budget allows with each within its limits.
+    # Without the limits in it the baseline could break the budget and look cheaper than it can be.
+    def equal(t):
+        return [c.t_min if c.model == "fixed" else max(c.t_min, min(c.t_max, t)) for c in components]
+    lo, hi = min(c.t_min for c in components), max(c.t_max for c in components)
+    if _assembly_tol(components, equal(hi), mode) > t_asm:
+        for _ in range(100):
+            mid = 0.5 * (lo + hi)
+            if _assembly_tol(components, equal(mid), mode) > t_asm:
+                hi = mid
+            else:
+                lo = mid
+        hi = lo
+    eq_tols = equal(hi)
     eq_cost = sum(c.cost(t) for c, t in zip(components, eq_tols))
 
     opt_cost = sum(c.cost(t) for c, t in zip(components, tols))
@@ -158,7 +178,7 @@ def allocate_minimum_cost(
 
     rows = []
     for c, t in zip(components, tols):
-        clamp = "min" if abs(t - c.t_min) <= 1e-9 else "max" if abs(t - c.t_max) <= 1e-9 else "free"
+        clamp = "fixed" if c.model == "fixed" else "min" if abs(t - c.t_min) <= 1e-9 else "max" if abs(t - c.t_max) <= 1e-9 else "free"
         rows.append({
             "name": c.name,
             "model": c.model,

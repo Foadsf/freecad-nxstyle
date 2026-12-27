@@ -158,12 +158,19 @@ def main() -> None:
         cone = Part.makeCone(20.0, 15.0, 20.0)  # tapered wall draft = atan(5/20) = 14.036 deg relative to +Z
         d_res = surface_analysis_ui.analyze_draft(cone, pull_dir=(0.0, 0.0, 1.0), min_draft_deg=2.0)
         d_inv = surface_analysis_ui.analyze_draft(cone, pull_dir=(0.0, 0.0, -1.0), min_draft_deg=2.0)
+        # the head of a T-slot is trapped pulling up, and free along the slot
+        tee = Part.makeBox(40, 40, 20).cut(Part.makeBox(8, 40, 10, App.Vector(16, 0, 10))).cut(
+            Part.makeBox(20, 40, 6, App.Vector(10, 0, 4))).removeSplitter()
+        slot = surface_analysis_ui.analyze_draft(tee, (0, 0, 1))
+        across = surface_analysis_ui.analyze_draft(tee, (0, 1, 0))
         wall_ang = next(r["angle_deg"] for r in d_res["rows"] if 5.0 < r["angle_deg"] < 80.0)
         exp_ang = math.degrees(math.atan(5.0 / 20.0))
         check(
             "surface_draft_angle_and_undercut",
-            abs(wall_ang - exp_ang) < 0.1 and d_inv["counts"]["undercut"] >= 1,
-            f"wall={wall_ang:.3f} deg (exp {exp_ang:.3f}), inv_undercuts={d_inv['counts']['undercut']}",
+            abs(wall_ang - exp_ang) < 0.1 and d_inv["counts"]["undercut"] == 0 and d_inv["counts"]["away"] == 2
+            and slot["counts"]["undercut"] == 5 and across["counts"]["undercut"] == 0,
+            f"wall={wall_ang:.3f} deg (exp {exp_ang:.3f}), the cone pulled the other way {d_inv['counts']}, "
+            f"a T-slot along Z {slot['counts']} and along itself {across['counts']}",
         )
         filleted3 = raw_box.makeFillet(3.0, [v_edge])
         c_res = surface_analysis_ui.analyze_curvature(filleted3, min_radius_mm=1.0)

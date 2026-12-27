@@ -474,3 +474,19 @@ def motion(doc, asm, diagnosis=None):
 def _kind(face):
     return {"plane": "plane", "cylinder": "line", "edge": "line", "vertex": "point", "sphere": "point"}.get(
         face["kind"], "?")
+
+
+# ------------------------------------------------------------------ Exploded View
+def explosion(asm, comps, distance, way=None):
+    """[(component, move)]: along way, or away from the middle of the assembly (upwards for a part in the middle)."""
+    whole = App.BoundBox()
+    for c in host.components(asm):
+        shape = getattr(c, "Shape", None)
+        if shape is not None and not shape.isNull():
+            whole.add(shape.BoundBox)
+    out = []
+    for c in comps:
+        go = App.Vector(*way) if way else c.Shape.BoundBox.Center - whole.Center
+        go = App.Vector(0, 0, 1) if go.Length < 1e-6 else go.normalize()
+        out.append((c, tuple(go * distance)))
+    return out

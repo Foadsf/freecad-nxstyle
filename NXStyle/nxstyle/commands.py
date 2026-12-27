@@ -1600,7 +1600,7 @@ def register(apps):
                                   "(thickness, draft)", "PartDesign_Pad"),
         "NXStyle_EditWithRollback": EditWithRollbackCommand(),
     }
-    from . import (alignment_ui, assembly_config_ui, assembly_ops_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims,
+    from . import (alignment_ui, assembly_config_ui, assembly_constraint_ui, assembly_ops_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims,
                    clearance, collector_ui, dfm_check_ui, direct_ui, drafting_ui, dressup_ui, gdt_ui, inertia_dfa_ui, layers_ui, model_compare_ui, model_health_ui, motion_ui, move_ui,
                    msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
                    primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, thread_ui,
@@ -1641,6 +1641,7 @@ def register(apps):
     table.update(claims.COMMANDS)
     table.update(clearance.COMMANDS)
     table.update(assembly_ui.COMMANDS)
+    table.update(assembly_constraint_ui.COMMANDS)
     table.update(sheetmetal_ui.COMMANDS)
     from . import journal_ui
     table.update(journal_ui.COMMANDS)
@@ -1671,6 +1672,7 @@ def register(apps):
     from . import sketch_profile, sketch_typed
     sketch_typed.install()
     sketch_profile.install()
+    layers_ui.install()
     sketch_parity_ui.install()
     # FreeCAD 1.0 creates a Python command's QAction only when the command is
     # placed in a toolbar or menu. A global custom toolbar (hidden by the shell)

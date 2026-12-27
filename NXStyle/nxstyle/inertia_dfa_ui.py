@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import FreeCAD as App
-import FreeCADGui as Gui
 
 from . import geomcheck
 from . import inertia_dfa_core as core
+from .body_dialog import BodyDialog, Command
 from .qt import QtWidgets
 
 
@@ -49,6 +49,47 @@ def _unit_inertia_tensor(shape, cog) -> list[list[float]]:
     return tot
 
 
+def _asymmetry(shape, centre, axis, volume) -> float:
+    """The part of the body that falls outside itself when it is turned half way round the axis."""
+    turned = shape.copy()
+    turned.rotate(centre, App.Vector(*axis), 180.0)
+    try:
+        left = shape.cut(turned)
+        return max(0.0, min(1.0, float(left.Volume) / volume if left.Solids else 0.0))
+    except Exception:
+        return 1.0
+
+
+def _symmetry_axes(shape, centre, volume, moments, axes):
+    """The principal axes. Where moments are equal, as for a square plate, every direction between them is one:
+    then the direction the shape itself is laid out along is taken, not an arbitrary one."""
+    vectors = [App.Vector(*a).normalize() for a in axes]
+    scale = max(moments[-1], 1e-12)
+    same = [abs(moments[i + 1] - moments[i]) < 1e-4 * scale for i in range(2)]
+    if not any(same):
+        return axes
+    own = []
+    for f in shape.Faces:
+        way = getattr(f.Surface, "Axis", None)
+        if way is not None and all(abs(way.dot(w)) < 0.9999 for w in own):
+            own.append(App.Vector(way).normalize())
+    if all(same):
+        first = min(own[:12] or vectors[:1], key=lambda w: _asymmetry(shape, centre, w, volume))
+        keep = 0
+    else:
+        keep = 0 if same[1] else 2                         # the one axis that is certain
+        first = vectors[keep]
+    across = [w for w in own if abs(w.dot(first)) < 1e-4][:12] or [
+        next(v for i, v in enumerate(vectors) if i != keep and abs(v.dot(first)) < 0.9)]
+    across += [w + first.cross(w) for w in across[:4]]      # corner to corner
+    second = App.Vector(min(across, key=lambda w: _asymmetry(shape, centre, w, volume))).normalize()
+    second = (second - first * second.dot(first)).normalize()
+    third = first.cross(second).normalize()
+    out = [second, third]
+    out.insert(keep, first)
+    return [tuple(v) for v in out]
+
+
 def analyze_inertia_fea_dfa(shape, density_kg_m3: float = 7850.0, run_dfa_symmetry: bool = True) -> dict:
     """Compute exact OCCT mass/principal inertia, FEA element recommendation, and 3-axis 180-deg DFA symmetry."""
     if shape is None or shape.isNull() or not shape.Solids:
@@ -70,98 +111,88 @@ def analyze_inertia_fea_dfa(shape, density_kg_m3: float = 7850.0, run_dfa_symmet
 
     asym: dict[str, float] = {}
     if run_dfa_symmetry and vol > 1e-6:
-        for idx, ax_tup in enumerate(inert["principal_axes"], start=1):
-            rot_shape = shape.copy()
-            rot_shape.rotate(cog, App.Vector(*ax_tup), 180.0)
-            try:
-                diff = shape.cut(rot_shape)
-                d_vol = float(diff.Volume) if not diff.isNull() and diff.Solids else 0.0
-                asym[f"P{idx}"] = max(0.0, min(1.0, d_vol / vol))
-            except Exception:
-                asym[f"P{idx}"] = 1.0
+        axes = _symmetry_axes(shape, cog, vol, inert["principal_moments_kg_mm2"], inert["principal_axes"])
+        inert["principal_axes"] = [tuple(round(c, 6) for c in a) for a in axes]
+        for idx, axis in enumerate(axes, start=1):
+            asym[f"P{idx}"] = _asymmetry(shape, cog, axis, vol)
     dfa = core.classify_dfa_symmetry(asym)
 
     return {
+        "area_mm2": float(shape.Area),
         "inertia": inert,
         "fea_advisor": fea,
         "dfa_symmetry": dfa,
     }
 
 
-class InertiaDFADialog(QtWidgets.QDialog):
-    def __init__(self, target_obj, parent=None):
-        super().__init__(parent)
-        self.setObjectName("NXInertiaDFADialog")
-        self.setWindowTitle("Principal Inertia, FEA Element Advisor & DFA Symmetry Audit")
-        self.resize(620, 460)
-        self._target = target_obj
-        self._last = None
+class InertiaDFADialog(BodyDialog):
+    NAME, TITLE = "NXInertiaDFADialog", "Mass Properties and Handling"
+    HEAD = ("Axis", "Moment (kg\u00b7mm\u00b2)", "Gyration radius (mm)", "Turned half way round")
+    WORDS = {"symmetric_180": "fits either way", "poka_yoke_hazard": "looks the same but is not",
+             "clearly_asymmetric": "plainly different"}
 
-        lay = QtWidgets.QVBoxLayout(self)
-        top = QtWidgets.QHBoxLayout()
-        top.addWidget(QtWidgets.QLabel("Material Density:"))
-        self.cb_mat = QtWidgets.QComboBox()
+    def settings(self, form):
+        self.material = QtWidgets.QComboBox(self)
         for name, rho in core.MATERIAL_DENSITIES_KG_M3.items():
-            self.cb_mat.addItem(f"{name} ({rho:g} kg/m^3)", rho)
-        top.addWidget(self.cb_mat, 1)
-        btn_run = QtWidgets.QPushButton("Analyze")
-        btn_run.clicked.connect(self._run)
-        top.addWidget(btn_run)
-        lay.addLayout(top)
+            self.material.addItem(name, rho)
+        self.material.addItem("Other", None)
+        form.addRow("Material", self.material)
+        self.density = QtWidgets.QDoubleSpinBox(self)
+        self.density.setRange(1.0, 30000.0)
+        self.density.setDecimals(1)
+        self.density.setSuffix(" kg/m\u00b3")
+        self.density.setValue(self.material.currentData())
+        form.addRow("Density", self.density)
+        self.material.currentIndexChanged.connect(self._material)
+        self.density.valueChanged.connect(self._density)
 
-        self.output = QtWidgets.QPlainTextEdit()
-        self.output.setReadOnly(True)
-        lay.addWidget(self.output, 1)
+    def _material(self):
+        if self.material.currentData() is not None:
+            self.density.blockSignals(True)
+            self.density.setValue(self.material.currentData())
+            self.density.blockSignals(False)
+            self.later()
 
-        btns = QtWidgets.QHBoxLayout()
-        btn_copy = QtWidgets.QPushButton("Copy Markdown")
-        btn_copy.clicked.connect(self._copy)
-        btns.addWidget(btn_copy)
-        btns.addStretch()
-        btn_close = QtWidgets.QPushButton("Close")
-        btn_close.clicked.connect(self.accept)
-        btns.addWidget(btn_close)
-        lay.addLayout(btns)
-        self._run()
+    def _density(self, value):
+        self.material.blockSignals(True)
+        self.material.setCurrentIndex(max(self.material.findData(value), 0) if self.material.findData(value) >= 0
+                                      else self.material.count() - 1)
+        self.material.blockSignals(False)
+        self.later()
 
-    def _run(self):
-        try:
-            res = analyze_inertia_fea_dfa(self._target.Shape, density_kg_m3=float(self.cb_mat.currentData()))
-            res["target"] = self._target.Label
-            self._last = res
-            self.output.setPlainText(core.format_inertia_dfa_markdown(res))
-        except Exception as exc:
-            self.output.setPlainText(f"Inertia/DFA analysis error: {exc}")
+    def analyse(self, target):
+        return analyze_inertia_fea_dfa(target.shape, density_kg_m3=self.density.value())
 
-    def _copy(self):
-        if self._last:
-            QtWidgets.QApplication.clipboard().setText(core.format_inertia_dfa_markdown(self._last))
+    def rows(self, r):
+        m = r["inertia"]
+        return [((f"{i + 1}  ({', '.join(f'{x:.3g}' for x in m['principal_axes'][i])})", float(m["principal_moments_kg_mm2"][i]),
+                  float(m["radii_of_gyration_mm"][i]),
+                  f"{self.WORDS[a['status']]} ({a['asymmetry_pct']:.2f} % differs)"), None)
+                for i, a in enumerate(r["dfa_symmetry"]["axes"].values())]
 
+    def summary(self, r):
+        m, fea, dfa = r["inertia"], r["fea_advisor"], r["dfa_symmetry"]
+        out = [f"Mass {m['mass_g']:.3f} g, volume {m['volume_mm3']:.3f} mm\u00b3, area {r['area_mm2']:.3f} mm\u00b2, "
+               f"centre ({', '.join(f'{x:.3f}' for x in m['cog_mm'])}).",
+               f"For analysis: {fea['recommended_element']}, elements of about {fea['target_mesh_size_mm']:g} mm. {fea['reason']}."]
+        if dfa["poka_yoke_hazards"]:
+            out.append("Easy to fit the wrong way round: make it symmetric, or plainly not.")
+        return "\n".join(out)
 
-class InertiaDFACommand:
-    def GetResources(self):
-        return {
-            "MenuText": "Principal Inertia, FEA & DFA",
-            "ToolTip": "Compute exact 3x3 principal inertia tensor, FEA element dimensionality recommendation (1D/2D/3D), and Boothroyd-Dewhurst DFA Poka-Yoke symmetry audit",
-            "Pixmap": "",
-        }
+    def paint(self, target, r):
+        m = r["inertia"]
+        at = App.Vector(*m["cog_mm"])
+        size = target.shape.BoundBox.DiagonalLength * 0.45
+        for way, colour in zip(m["principal_axes"], ((0.85, 0.15, 0.15), (0.15, 0.65, 0.20), (0.15, 0.35, 0.90))):
+            way = App.Vector(*way)
+            self.overlay.lines([[at - way * size, at + way * size]], colour, 3, in_front=True, keep=True)
 
-    def IsActive(self):
-        return App.ActiveDocument is not None
-
-    def Activated(self):
-        doc = App.ActiveDocument
-        target = next((o for o in Gui.Selection.getSelection() if getattr(o, "Shape", None) and o.Shape.Solids), None)
-        if target is None:
-            target = next((o for o in reversed(doc.Objects) if getattr(o, "Shape", None) and o.Shape.Solids), None)
-        if target is None:
-            Gui.getMainWindow().statusBar().showMessage("Principal Inertia & DFA: select a solid body first", 4000)
-            return None
-        dlg = InertiaDFADialog(target, parent=Gui.getMainWindow())
-        dlg.exec()
-        return dlg
+    def report(self):
+        return core.format_inertia_dfa_markdown({**self.result, "target": self.target.label})
 
 
 COMMANDS = {
-    "NXStyle_InertiaDFA": InertiaDFACommand(),
+    "NXStyle_InertiaDFA": Command(
+        InertiaDFADialog, "Principal Inertia, FEA & DFA",
+        "Mass, centre and principal axes of a body, whether it can be fitted the wrong way round, and which elements suit an analysis"),
 }

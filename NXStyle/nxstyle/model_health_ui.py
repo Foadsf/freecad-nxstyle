@@ -10,91 +10,61 @@ import FreeCAD as App
 
 from . import model_health_core as core
 from . import surface_analysis_ui as saui
+from .body_dialog import PLACE, BodyDialog, Command
+from .body_mesh import edge_faces
 from .qt import QtWidgets
-
-
-def _edge_key(edge) -> tuple:
-    """Fast deterministic geometric key for an OCCT edge using midpoint + length."""
-    try:
-        u0, u1 = edge.ParameterRange
-        mid = edge.valueAt(0.5 * (u0 + u1))
-        length = float(edge.Length)
-        return (round(mid.x, 4), round(mid.y, 4), round(mid.z, 4), round(length, 4))
-    except Exception:
-        bb = edge.BoundBox
-        return (round(bb.Center.x, 4), round(bb.Center.y, 4), round(bb.Center.z, 4), round(bb.DiagonalLength, 4))
 
 
 def analyze_shape_topology(shape) -> tuple[core.EulerReport, dict]:
     """Single-pass O(E) ISO 10303-42 Euler-Poincare + G0/G1/G2 edge continuity + micro/sliver check."""
     v_cnt = len(shape.Vertexes)
-    e_cnt = len(shape.Edges)
+    e_cnt = sum(e.Length > 1e-9 for e in shape.Edges)      # not the point a sphere has for an edge at its pole
     f_cnt = len(shape.Faces)
     s_cnt = len(shape.Shells)
     l_cnt = sum(len(f.Wires) for f in shape.Faces)
-
-    # Single-pass O(E) edge-to-face incidence map (avoids O(F^2) pairwise scanning).
-    # Periodic seam edges (cylinders/cones/spheres/tori) bound the same face twice
-    # (Forward + Reversed), so ISO 10303-42 Eq. 9 counts them with multiplicity 2.
-    edge_faces: dict[tuple, list[tuple[object, object]]] = {}
-    for face in shape.Faces:
-        for edge in face.Edges:
-            if edge.Length < 1e-9:
-                continue
-            k = _edge_key(edge)
-            lst = edge_faces.setdefault(k, [])
-            lst.append((face, edge))
-            try:
-                if edge.isSeam(face):
-                    lst.append((face, edge))
-            except Exception:
-                pass
 
     open_edges = 0
     non_manifold_edges = 0
     continuity = {"G2": 0, "G1": 0, "near-G1": 0, "G0": 0}
     near_g1_details = []
-
-    for _k, pairs in edge_faces.items():
-        # Filter seam edges (same face appears twice on cylinder/torus seam)
-        unique_faces = []
-        seen_ids = set()
-        for f, ed in pairs:
-            key_f = (round(f.CenterOfMass.x, 5), round(f.CenterOfMass.y, 5), round(f.CenterOfMass.z, 5), round(f.Area, 5))
-            if key_f not in seen_ids:
-                seen_ids.add(key_f)
-                unique_faces.append((f, ed))
-        deg = len(pairs)
-        if deg == 1:
-            open_edges += 1
-        elif deg > 2:
-            non_manifold_edges += 1
-        elif len(unique_faces) == 2:
-            (f1, ed1), (f2, _ed2) = unique_faces
-            try:
-                u0, u1 = ed1.ParameterRange
-                pt = ed1.valueAt(0.5 * (u0 + u1))
-                uv1 = f1.Surface.parameter(pt)
-                uv2 = f2.Surface.parameter(pt)
-                n1 = saui._outward_normal(shape, f1, uv1[0], uv1[1])
-                n2 = saui._outward_normal(shape, f2, uv2[0], uv2[1])
-                if n1 is not None and n2 is not None:
-                    k1 = k2 = None
-                    try:
-                        c1a, c1b = f1.curvatureAt(uv1[0], uv1[1])
-                        c2a, c2b = f2.curvatureAt(uv2[0], uv2[1])
-                        k1 = max(abs(c1a), abs(c1b))
-                        k2 = max(abs(c2a), abs(c2b))
-                    except Exception:
-                        pass
-                    grade, ang, rel_k = core.classify_edge_continuity(
-                        (n1.x, n1.y, n1.z), (n2.x, n2.y, n2.z), k1=k1, k2=k2
-                    )
-                    continuity[grade] += 1
-                    if grade == "near-G1":
-                        near_g1_details.append({"angle_deg": round(ang, 3), "pt": (round(pt.x, 2), round(pt.y, 2), round(pt.z, 2))})
-            except Exception:
+    broken = []
+    faces, edges = shape.Faces, shape.Edges
+    # which faces share an edge is read from the topology: faces that only touch are not joined
+    for i, own in edge_faces(shape).items():
+        edge = edges[i]
+        if edge.Length < 1e-9:
+            continue
+        if len(own) == 1:
+            if not edge.isSeam(faces[own[0]]):
+                open_edges += 1
+                broken.append(f"Edge{i + 1}")
+            continue
+        if len(own) != 2:
+            non_manifold_edges += len(own) > 2
+            broken += [f"Edge{i + 1}"] if len(own) > 2 else []
+            continue
+        f1, f2 = (faces[k] for k in own)
+        try:
+            u0, u1 = edge.ParameterRange
+            pt = edge.valueAt(0.5 * (u0 + u1))
+            uv1, uv2 = f1.Surface.parameter(pt), f2.Surface.parameter(pt)
+            n1 = saui._outward_normal(shape, f1, *uv1)
+            n2 = saui._outward_normal(shape, f2, *uv2)
+            if n1 is None or n2 is None:
                 continue
+            k1 = k2 = None
+            try:
+                k1 = max(map(abs, f1.curvatureAt(*uv1)))
+                k2 = max(map(abs, f2.curvatureAt(*uv2)))
+            except Exception:
+                pass
+            grade, ang, _rel = core.classify_edge_continuity(tuple(n1), tuple(n2), k1=k1, k2=k2)
+            continuity[grade] += 1
+            if grade == "near-G1":
+                near_g1_details.append({"edge": f"Edge{i + 1}", "angle_deg": round(ang, 3),
+                                        "pt": (round(pt.x, 2), round(pt.y, 2), round(pt.z, 2))})
+        except Exception:
+            continue
 
     vol = float(shape.Volume) if shape.Solids else None
     euler = core.evaluate_euler_poincare(
@@ -108,7 +78,7 @@ def analyze_shape_topology(shape) -> tuple[core.EulerReport, dict]:
         volume=vol,
     )
 
-    edge_lengths = [float(e.Length) for e in shape.Edges]
+    edge_lengths = [length if length > 1e-9 else 0.0 for length in (float(e.Length) for e in shape.Edges)]
     face_metrics = [
         (f"Face{idx}", float(f.Area), float(sum(e.Length for e in f.Edges)))
         for idx, f in enumerate(shape.Faces, start=1)
@@ -138,11 +108,23 @@ def analyze_shape_topology(shape) -> tuple[core.EulerReport, dict]:
     return euler, {
         "continuity": continuity,
         "near_g1_details": near_g1_details,
+        "broken_edges": broken,
         "micro_edges": geom_issues["micro_edges"],
         "sliver_faces": geom_issues["sliver_faces"],
         "micro_threshold_mm": geom_issues["micro_threshold_mm"],
         "nurbs_issues": nurbs_issues,
     }
+
+
+def kernel_faults(shape) -> str:
+    """What the kernel's own checker says is wrong with the shape, or ""."""
+    if shape.isValid():
+        return ""
+    try:
+        shape.check(False)
+    except Exception as e:
+        return "; ".join(line.strip() for line in str(e).splitlines() if line.strip())[:300]
+    return "no reason given"
 
 
 def profile_document_rebuild(doc) -> list[dict]:
@@ -162,6 +144,7 @@ def profile_document_rebuild(doc) -> list[dict]:
             pass
         dt_ms = (time.perf_counter() - t0) * 1000.0
         timings.append({"name": obj.Name, "label": obj.Label, "type": obj.TypeId, "ms": round(dt_ms, 3)})
+    doc.recompute()
     total = sum(t["ms"] for t in timings) or 1.0
     for t in timings:
         t["share_pct"] = round(100.0 * t["ms"] / total, 1)
@@ -185,10 +168,13 @@ def simplify_for_fea(doc, max_dressup_radius: float = 2.0, suppress: bool = True
         if val is not None and val <= float(max_dressup_radius) + 1e-9:
             if hasattr(obj, "Suppressed"):
                 if bool(obj.Suppressed) != bool(suppress):
+                    if not changed:
+                        doc.openTransaction("Suppress Small Blends" if suppress else "Restore Small Blends")
                     obj.Suppressed = bool(suppress)
                     changed.append(obj.Name)
     if changed:
         doc.recompute()
+        doc.commitTransaction()
     return changed
 
 
@@ -243,10 +229,15 @@ def run_model_health(doc, target_obj=None, run_profiler: bool = False) -> dict:
                     shape_obj = obj
                     break
 
+    shape = getattr(shape_obj, "shape", None) or getattr(shape_obj, "Shape", None)
+    label = getattr(shape_obj, "label", None) or getattr(shape_obj, "Label", None) or doc.Label
     euler = None
-    topo_extra = {"continuity": {}, "near_g1_details": [], "micro_edges": [], "sliver_faces": []}
-    if shape_obj is not None and getattr(shape_obj, "Shape", None) and not shape_obj.Shape.isNull():
-        euler, topo_extra = analyze_shape_topology(shape_obj.Shape)
+    topo_extra = {"continuity": {}, "near_g1_details": [], "micro_edges": [], "sliver_faces": [],
+                  "broken_edges": [], "nurbs_issues": []}
+    faults = ""
+    if shape is not None and not shape.isNull():
+        euler, topo_extra = analyze_shape_topology(shape)
+        faults = kernel_faults(shape)
 
     score, grade, findings = core.score_model_health(
         euler=euler,
@@ -258,14 +249,20 @@ def run_model_health(doc, target_obj=None, run_profiler: bool = False) -> dict:
         fragile_born_links=fragile_born_links,
     )
 
+    if faults:
+        score, grade = min(score, 40), "D (Critical Issues)"
+        findings.insert(0, f"ERROR: the kernel finds the geometry invalid: {faults}")
     timings = profile_document_rebuild(doc) if run_profiler else []
     return {
-        "target": shape_obj.Label if shape_obj is not None else doc.Label,
+        "target": label,
         "score": score,
         "grade": grade,
         "euler": euler.as_dict() if euler is not None else None,
         "continuity": topo_extra["continuity"],
         "near_g1_details": topo_extra["near_g1_details"],
+        "kernel_faults": faults,
+        "broken_edges": topo_extra["broken_edges"],
+        "nurbs_issues": topo_extra["nurbs_issues"],
         "micro_edges": topo_extra["micro_edges"],
         "sliver_faces": topo_extra["sliver_faces"],
         "unconstrained_sketches": unconstrained_sketches,
@@ -276,105 +273,94 @@ def run_model_health(doc, target_obj=None, run_profiler: bool = False) -> dict:
     }
 
 
-class ModelHealthDialog(QtWidgets.QDialog):
-    """Interactive Model Health & Performance Doctor dialog."""
+class ModelHealthDialog(BodyDialog):
+    """What is wrong with the part and what it costs to rebuild. A row about a feature selects it in the tree; one
+    about an edge or a face outlines it in the model."""
 
-    def __init__(self, doc, target_obj=None, parent=None):
-        super().__init__(parent)
-        self.setObjectName("NXModelHealthDialog")
-        self.setWindowTitle("Model Health & Performance Doctor (ISO 10303-42 / BORN / Profiler)")
-        self.resize(620, 480)
-        self._doc = doc
-        self._target = target_obj
-        self._last_report: dict | None = None
+    NAME, TITLE = "NXModelHealthDialog", "Model Health"
+    HEAD = ("Kind", "Finding", "Where")
+    TIMES = ("Feature", "Time (ms)", "Share (%)")
 
-        lay = QtWidgets.QVBoxLayout(self)
-        top = QtWidgets.QHBoxLayout()
-        self.chk_profile = QtWidgets.QCheckBox("Profile per-feature rebuild time (ms)")
-        self.chk_profile.setChecked(True)
-        top.addWidget(self.chk_profile)
-        btn_run = QtWidgets.QPushButton("Run Audit")
-        btn_run.clicked.connect(self._run)
-        top.addWidget(btn_run)
-        lay.addLayout(top)
+    def settings(self, form):
+        self.show_as = QtWidgets.QComboBox(self)
+        self.show_as.addItem("Findings", "findings")
+        self.show_as.addItem("Rebuild time of every feature", "times")
+        self.show_as.currentIndexChanged.connect(self.later)
+        form.addRow("Show", self.show_as)
+        row = QtWidgets.QHBoxLayout()
+        self.largest = QtWidgets.QDoubleSpinBox(self)
+        self.largest.setRange(0.01, 100.0)
+        self.largest.setValue(2.0)
+        self.largest.setSuffix(" mm")
+        row.addWidget(self.largest)
+        self.button(row, "Suppress", lambda: self._simplify(True))
+        self.button(row, "Restore", lambda: self._simplify(False))
+        row.addStretch(1)
+        form.addRow("Blends and chamfers up to", row)
 
-        self.report_box = QtWidgets.QPlainTextEdit()
-        self.report_box.setReadOnly(True)
-        lay.addWidget(self.report_box, 1)
+    def analyse(self, target):
+        doc = App.getDocument(target.document)
+        times = self.show_as.currentData() == "times"
+        self.table.setHorizontalHeaderLabels(list(self.TIMES if times else self.HEAD))
+        r = run_model_health(doc, target_obj=target, run_profiler=times)
+        self.target = target.again() or target             # timing it rebuilt it
+        return r
 
-        fea_row = QtWidgets.QHBoxLayout()
-        fea_row.addWidget(QtWidgets.QLabel("FEA Simplification max fillet/chamfer (mm):"))
-        self.sp_fea = QtWidgets.QDoubleSpinBox()
-        self.sp_fea.setRange(0.1, 50.0)
-        self.sp_fea.setValue(2.0)
-        fea_row.addWidget(self.sp_fea)
-        btn_sup = QtWidgets.QPushButton("Suppress Small Dress-ups")
-        btn_sup.clicked.connect(lambda: self._fea_toggle(True))
-        fea_row.addWidget(btn_sup)
-        btn_res = QtWidgets.QPushButton("Restore Dress-ups")
-        btn_res.clicked.connect(lambda: self._fea_toggle(False))
-        fea_row.addWidget(btn_res)
-        lay.addLayout(fea_row)
+    def rows(self, r):
+        if r["rebuild_timings"]:
+            return [((t["label"], float(t["ms"]), float(t["share_pct"])), "object:" + t["name"]) for t in r["rebuild_timings"]]
+        out = []
+        if r["kernel_faults"]:
+            out.append((("Error", "the kernel finds the geometry invalid", r["kernel_faults"]), None))
+        out += [(("Error", "the feature failed", n), "object:" + n) for n in r["invalid_objects"]]
+        out += [(("Error", "edge not shared by exactly two faces", e), e) for e in r["broken_edges"]]
+        out += [(("Error", x["issue"], x["face"]), x["face"]) for x in r["nurbs_issues"]]
+        out += [(("Warning", f"nearly tangent: {x['angle_deg']:g}\N{DEGREE SIGN} short of it, which breaks blends and shells",
+                  x["edge"]), x["edge"]) for x in r["near_g1_details"]]
+        out += [(("Warning", f"tiny edge, {x['length_mm']:.4g} mm", f"Edge{x['edge_index']}"), f"Edge{x['edge_index']}")
+                for x in r["micro_edges"]]
+        out += [(("Warning", "sliver face", x["face"]), x["face"]) for x in r["sliver_faces"]]
+        for s in r["unconstrained_sketches"]:
+            what = [f"{s['dof']} degrees of freedom left"] if s["dof"] else []
+            what += [f"{s[k]} {k} constraints" for k in ("redundant", "conflicting") if s[k]]
+            out.append((("Warning", ", ".join(what), s["label"]), "object:" + s["name"]))
+        out += [(("Note", x["reason"], x["label"]), "object:" + x["name"]) for x in r["fragile_born_links"]]
+        return out
 
-        btns = QtWidgets.QHBoxLayout()
-        btn_copy = QtWidgets.QPushButton("Copy Markdown")
-        btn_copy.clicked.connect(self._copy_md)
-        btns.addWidget(btn_copy)
-        btn_close = QtWidgets.QPushButton("Close")
-        btn_close.clicked.connect(self.accept)
-        btns.addWidget(btn_close)
-        lay.addLayout(btns)
-        self._run()
+    def summary(self, r):
+        e, c = r["euler"], r["continuity"]
+        out = [f"{r['score']} of 100, {r['grade']}."]
+        if e:
+            out.append(f"{'A closed solid' if e['manifold_solid_ok'] else 'Not a proper solid'}: {e['faces']} faces, {e['edges']} edges, "
+                       f"{e['vertices']} vertices, genus {e['genus']:g}. {c.get('G2', 0)} edges are curvature-continuous, "
+                       f"{c.get('G1', 0)} tangent, {c.get('G0', 0)} sharp.")
+        return " ".join(out)
 
-    def _run(self):
-        self._last_report = run_model_health(
-            self._doc, target_obj=self._target, run_profiler=self.chk_profile.isChecked()
-        )
-        self.report_box.setPlainText(core.format_health_markdown(self._last_report))
-
-    def _fea_toggle(self, suppress: bool):
-        changed = simplify_for_fea(self._doc, self.sp_fea.value(), suppress=suppress)
-        action = "Suppressed" if suppress else "Restored"
-        App.Console.PrintMessage(f"Model Health FEA simplify: {action} {len(changed)} dress-up feature(s)\n")
-        self._run()
-
-    def _copy_md(self):
-        if self._last_report is not None:
-            QtWidgets.QApplication.clipboard().setText(core.format_health_markdown(self._last_report))
-
-
-def open_model_health_dialog():
-    doc = App.ActiveDocument
-    if doc is None:
-        return None
-    target = None
-    try:
+    def _row_chosen(self):
+        rows = self.table.selectionModel().selectedRows()
+        places = [self.table.item(i.row(), 0).data(PLACE) for i in rows]
+        names = [p[7:] for p in places if p and p.startswith("object:")]
+        if not names:
+            super()._row_chosen()
+            return
         import FreeCADGui as Gui
-        sel = Gui.Selection.getSelection()
-        if sel:
-            target = sel[0]
-    except Exception:
-        pass
-    dlg = ModelHealthDialog(doc, target_obj=target)
-    dlg.exec()
-    return dlg
+        if self.overlay is not None:
+            self.overlay.clear("mark")
+        Gui.Selection.clearSelection()
+        for n in names:
+            Gui.Selection.addSelection(self.document, n)
 
+    def _simplify(self, suppress):
+        changed = simplify_for_fea(App.getDocument(self.document), self.largest.value(), suppress=suppress)
+        self.run()
+        self.message.setText(f"{len(changed) or 'No'} blends and chamfers {'suppressed' if suppress else 'restored'}.")
 
-class ModelHealthCommand:
-    def GetResources(self):
-        return {
-            "MenuText": "Model Health Doctor",
-            "ToolTip": "Run ISO 10303-42 Euler-Poincare manifold, G0/G1/G2 continuity, micro-edge/sliver, BORN, and per-feature rebuild-time audit",
-            "Pixmap": "",
-        }
-
-    def IsActive(self):
-        return App.ActiveDocument is not None
-
-    def Activated(self):
-        return open_model_health_dialog()
+    def report(self):
+        return core.format_health_markdown(self.result)
 
 
 COMMANDS = {
-    "NXStyle_ModelHealth": ModelHealthCommand(),
+    "NXStyle_ModelHealth": Command(
+        ModelHealthDialog, "Model Health Doctor",
+        "Check a body for invalid geometry, open edges, near-tangent seams, slivers, loose sketches and fragile references, and time the rebuild of every feature"),
 }

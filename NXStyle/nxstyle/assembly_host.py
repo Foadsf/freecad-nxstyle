@@ -230,7 +230,8 @@ def joint_residual(doc, asm, joint):
             return min(angle, 180.0 - angle), "deg"
         if jtype == "Perpendicular":
             return abs(angle - 90.0), "deg"
-        return abs(angle - float(joint.Angle)), "deg"
+        # between the planes: which way a face looks is not part of the joint
+        return min(abs(angle - float(joint.Angle)), abs(180.0 - angle - float(joint.Angle))), "deg"
     # JCS-based joints
     try:
         jcs = [_jcs_global(comps[0], joint.Placement1),
@@ -381,7 +382,35 @@ def component_row(doc, asm, comp, dof=None):
 
 
 # ------------------------------------------------------------------ writing
+class within:
+    """While a dialog's own undo step is open, what is called here joins it instead of making one of its own. A step
+    that fails is taken back by hand: what it made goes, and the parts go back to where they stood."""
+    active = False
+
+    def __enter__(self):
+        within.active = True
+
+    def __exit__(self, *_):
+        within.active = False
+
+
+def _join(doc, work):
+    before = {o.Name for o in doc.Objects}
+    stood = [(o, App.Placement(o.Placement)) for asm in assemblies(doc) for o in components(asm) if hasattr(o, "Placement")]
+    try:
+        return True, work() or []
+    except Exception as e:
+        for obj in reversed([o for o in doc.Objects if o.Name not in before]):
+            doc.removeObject(obj.Name)
+        for obj, placement in stood:
+            obj.Placement = placement
+        doc.recompute()
+        return False, [str(e)]
+
+
 def _transact(doc, name, work):
+    if within.active:
+        return _join(doc, work)
     doc.openTransaction(name)
     try:
         result = work()
@@ -403,6 +432,12 @@ def _solve(doc, asm):
     doc.recompute()
 
 
+def _dress(joint, provider):
+    """FreeCAD's own look of a joint: its icon, its marks in the view, and its dialog on a double-click."""
+    if App.GuiUp and getattr(joint, "ViewObject", None) is not None:
+        getattr(_joint_object_module(), provider)(joint.ViewObject)
+
+
 def create_joint(doc, asm, host_type, ref1, ref2, label=None, distance=None,
                  angle=None, settled=None):
     """Create a host joint between two references ([comp, [sub, sub]]).
@@ -415,6 +450,7 @@ def create_joint(doc, asm, host_type, ref1, ref2, label=None, distance=None,
     def work():
         joint = group.newObject("App::FeaturePython", "Joint")
         JointObject.Joint(joint, JointObject.JointTypes.index(host_type))
+        _dress(joint, "ViewProviderJoint")
         if label:
             joint.Label = label
         joint.Proxy.setJointConnectors(joint, [ref1, ref2])
@@ -440,6 +476,7 @@ def fix_component(doc, asm, comp):
     def work():
         joint = group.newObject("App::FeaturePython", "GroundedJoint")
         JointObject.GroundedJoint(joint, comp)
+        _dress(joint, "ViewProviderGroundedJoint")
         joint.Label = f"Fix {comp.Label}"
         return [joint.Name]
 
@@ -537,15 +574,87 @@ def _ref(comp, sub):
     return [comp, [sub, sub]]
 
 
-def apply_touch_align(doc, asm, comp1, sub1, comp2, sub2):
+def is_fixed(asm, comp):
+    return any(is_grounded_joint(j) and j.ObjectToGround == comp for j in joints(asm))
+
+
+def turn_onto(asm, comp1, sub1, comp2, sub2, way):
+    """Turn the part that is free to, so that the faces look at each other ("touch") or the same way ("align"): the
+    solver keeps whichever of the two is nearer."""
+    n1, n2 = (App.Vector(*face_descriptor(c, s)["normal"]) for c, s in ((comp1, sub1), (comp2, sub2)))
+    mover, own, other = (comp2, n2, n1) if is_fixed(asm, comp1) else (comp1, n1, n2)
+    if is_fixed(asm, mover):
+        return
+    want = other * (-1 if way == "touch" else 1)
+    if own.getAngle(want) < 1e-6:
+        return
+    centre = mover.Shape.BoundBox.Center
+    if own.getAngle(want) > math.pi - 1e-6:                # half a turn: about an axis of the face, not any axis
+        across = own.cross(App.Vector(0, 0, 1) if abs(own.z) < 0.9 else App.Vector(1, 0, 0))
+        turn = App.Rotation(across, 180)
+    else:
+        turn = App.Rotation(own, want)
+    mover.Placement = App.Placement(App.Vector(), turn, centre).multiply(mover.Placement)
+
+
+def apply_touch_align(doc, asm, comp1, sub1, comp2, sub2, way=None, distance=0.0):
+    """Bring two flat faces into one plane, or a distance apart. way: "touch" (facing each other) or "align" (facing
+    the same way); None: whichever is nearer now."""
     plan = core.infer_touch_align(face_descriptor(comp1, sub1),
                                   face_descriptor(comp2, sub2))
     if not plan["ok"]:
         return None, [plan["reason"]]
+    if way is not None:
+        turn_onto(asm, comp1, sub1, comp2, sub2, way)
+    mode = {"touch": "Touch", "align": "Align", None: plan["mode"]}[way]
     joint, problems = create_joint(
         doc, asm, "Distance", _ref(comp1, sub1), _ref(comp2, sub2),
-        label=f"{plan['mode']} {comp1.Label} - {comp2.Label}", distance=0.0)
-    return joint, problems or [plan["note"]]
+        label=f"{f'Distance {distance:g} mm' if distance else mode} {comp1.Label} - {comp2.Label}", distance=distance)
+    return joint, problems or ([] if distance else [f"{mode}: the faces are in one plane; sliding along it and turning in it are left"])
+
+
+def apply_relation(doc, asm, kind, comp1, sub1, comp2, sub2, angle=None):
+    """Parallel, Perpendicular, Angle, or Concentric (the edge of a hole and the edge of a shaft) between two picks."""
+    host_type = {"Parallel": "Parallel", "Perpendicular": "Perpendicular", "Angle": "Angle", "Concentric": "Revolute"}[kind]
+    stood = [(c, App.Placement(c.Placement)) for c in components(asm) if is_fixed(asm, c)]
+
+    def settled(joint):
+        if not all(c.Placement.isSame(at, 1e-6) for c, at in stood):
+            raise ValueError(f"{kind} would move a fixed component; no constraint was made")
+        off = joint_residual(doc, asm, joint)[0]
+        if off is not None and off > 1e-3:
+            raise ValueError(f"{comp1.Label} and {comp2.Label} did not come to {kind.lower()}; the other constraints prevent it")
+    refs = _ref(comp1, sub1), _ref(comp2, sub2)
+    problems = []
+    # with the free part named first, FreeCAD's solver may move the fixed one to it (measured, 1.1.4)
+    for pair in (refs, refs[::-1]):
+        joint, problems = create_joint(doc, asm, host_type, *pair, label=f"{kind} {comp1.Label} - {comp2.Label}",
+                                       angle=angle, settled=settled)
+        if joint is not None:
+            return joint, []
+    return None, problems
+
+
+def bond(doc, asm, comp1, comp2):
+    """Weld two components together where they stand."""
+    JointObject = _joint_object_module()
+    group = joint_group(asm) or asm.newObject("Assembly::JointGroup", "Joints")
+    stood = App.Placement(comp1.Placement), App.Placement(comp2.Placement)
+
+    def work():
+        joint = group.newObject("App::FeaturePython", "Joint")
+        JointObject.Joint(joint, JointObject.JointTypes.index("Fixed"))
+        _dress(joint, "ViewProviderJoint")
+        joint.Label = f"Bond {comp1.Label} - {comp2.Label}"
+        joint.Offset2 = stood[1].inverse().multiply(stood[0])
+        joint.Proxy.setJointConnectors(joint, [_ref(comp1, ""), _ref(comp2, "")])
+        if not all(c.Placement.isSame(p, 1e-6) for c, p in zip((comp1, comp2), stood)):
+            raise ValueError(f"{comp1.Label} or {comp2.Label} would move; no constraint was made")
+        _solve(doc, asm)
+        return [joint.Name]
+
+    ok, result = _transact(doc, "Bond", work)
+    return (doc.getObject(result[0]) if ok else None), ([] if ok else result)
 
 
 def apply_fit(doc, asm, comp1, sub1, comp2, sub2, seat1=None, seat2=None):

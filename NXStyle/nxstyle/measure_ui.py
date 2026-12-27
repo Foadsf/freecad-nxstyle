@@ -7,6 +7,7 @@ the units. It is modeless in NX and here: pick, measure, pick again.
 """
 
 from . import measure_core as core
+from . import qt
 from .customize_ui import polish
 from .qt import QtWidgets
 
@@ -98,4 +99,4 @@ class MeasureDialog(QtWidgets.QDialog):
         return "\n".join(self.results.item(i).text() for i in range(self.results.count()))
 
     def _copy(self):
-        QtWidgets.QApplication.clipboard().setText(self.result_text())
+        qt.copy_text(self.result_text())

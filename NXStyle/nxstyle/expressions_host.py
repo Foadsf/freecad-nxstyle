@@ -259,8 +259,12 @@ def preview_values(doc, sheet, staged):
     return trial(doc, sheet, staged)[1]
 
 
-def apply_rows(doc, sheet, staged, transaction="Expressions"):
+def apply_rows(doc, sheet, staged, transaction="Expressions", also=None, instead=None):
     """Commit a staged set as one undo step. Returns (ok, problems).
+
+    also: called after the values are written, for what changes with them in the same
+    step. instead: called when everything is in place, after which all of it is undone:
+    for writing out a variant without turning the part into it.
 
     On any host refusal the transaction is aborted and the document is as it was;
     problems carries the host's words.
@@ -274,8 +278,12 @@ def apply_rows(doc, sheet, staged, transaction="Expressions"):
     doc.openTransaction(transaction)
     try:
         _apply_plan(sheet, current, staged)
+        if also is not None:
+            also()
         doc.recompute()
         errors = _staged_errors(sheet, staged) + _new_failures(doc, sheet, failed)
+        if instead is not None and not errors:
+            instead()
     except Exception as e:
         doc.abortTransaction()
         doc.recompute()
@@ -284,6 +292,10 @@ def apply_rows(doc, sheet, staged, transaction="Expressions"):
         doc.abortTransaction()
         doc.recompute()
         return False, [f"{name}: {why}" for name, why in errors]
+    if instead is not None:
+        doc.abortTransaction()
+        doc.recompute()
+        return True, []
     doc.commitTransaction()
     doc.recompute()
     return True, []

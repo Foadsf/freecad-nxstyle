@@ -135,4 +135,6 @@ def link_picks(link):
 
 
 def not_offered_note(not_offered):
+    if not not_offered:
+        return ""
     return "Not offered: " + "; ".join(f"{name} ({why})" for name, why in not_offered)

@@ -133,7 +133,7 @@ def format_dfm_markdown(report: dict) -> str:
         f"- **Minimum Wall Thickness**: `{wt['measured_min_mm']} mm` (limit `{wt['min_wall_threshold_mm']} mm`, "
         f"`{len(wt['thin_faces'])}` thin face(s))",
         f"- **Holes audited**: `{len(report['holes'])}` | **Internal corner blends**: `{len(report['corners'])}` | "
-        f"**Sharp internal 90-deg edges**: `{report['sharp_internal_edges']}`",
+        f"**Internal corners no cutter reaches**: `{report['sharp_internal_edges']}`",
         "",
         "## Actionable DFM Findings",
     ]

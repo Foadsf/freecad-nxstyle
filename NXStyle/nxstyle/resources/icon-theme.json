@@ -274,7 +274,8 @@
     "Std_DrawStylePoints"
   ],
   "touch-align": [
-    "NXStyle_TouchAlign"
+    "NXStyle_TouchAlign",
+    "NXStyle_AssemblyConstraints"
   ],
   "fit": [
     "NXStyle_Fit"
@@ -302,13 +303,15 @@
     "NXStyle_PatternComponent"
   ],
   "distance-constraint": [
-    "Assembly_CreateJointDistance"
+    "Assembly_CreateJointDistance",
+    "NXStyle_ConstraintDistance"
   ],
   "fix": [
     "Assembly_ToggleGrounded"
   ],
   "bond": [
-    "Assembly_CreateJointFixed"
+    "Assembly_CreateJointFixed",
+    "NXStyle_Bond"
   ],
   "projected-view": [
     "NXStyle_ProjectedView"
@@ -396,6 +399,9 @@
   ],
   "layers": [
     "NXStyle_LayerSettings"
+  ],
+  "move-to-layer": [
+    "NXStyle_MoveToLayer"
   ],
   "recognize-features": [
     "NXStyle_RecognizeFeatures"

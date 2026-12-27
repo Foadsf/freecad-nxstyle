@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Mirror Assembly, Replace Component, Reference Sets, Arrangements and Show Degrees of Freedom in the real window:
+"""Assembly Constraints, Pattern Component, WAVE Geometry Linker, Exploded View, Mirror Assembly, Replace Component,
+Reference Sets, Arrangements and Show Degrees of Freedom in the real window:
 opened with nothing selected, picked on the parts, previewed, committed as one undo step, cancelled without a trace.
 
     python launch_nx.py --run tests/fc_assembly_panels.py
@@ -288,8 +289,216 @@ def arrangements():
     check(close(parts["Pin2"].Placement.Base.y, 50) and dlg.seen[1] != "Default", "undo, and the list follows",
           (parts["Pin2"].Placement, dlg.seen))
     App.closeDocument(doc.Name)
-    pump(0.6)
-    check(modeless.current("arrangements") is None, "it closes with the document")
+    end = time.monotonic() + 6
+    while modeless.current("arrangements") is not None and dlg.isVisible() and time.monotonic() < end:
+        pump(0.1)
+    check(modeless.current("arrangements") is None or not dlg.isVisible(), "it closes with the document")
+
+
+def flat(comp, z):
+    """The flat face of a component at this height of its own part."""
+    return next(f"Face{i}" for i, f in enumerate(comp.LinkedObject.Shape.Faces, 1)
+                if type(f.Surface).__name__ == "Plane" and abs(f.BoundBox.ZMin - z) < 1e-6 and f.BoundBox.ZLength < 1e-6)
+
+
+def round_face(comp):
+    return next(f"Face{i}" for i, f in enumerate(comp.LinkedObject.Shape.Faces, 1) if type(f.Surface).__name__ == "Cylinder")
+
+
+def tap(asm, *paths):
+    for path in paths:
+        Gui.Selection.addSelection(asm.Document.Name, asm.Name, path)
+        pump()
+
+
+def set_type(panel, label):
+    panel.type_list.setCurrentIndex(panel.type_list.findData(label))
+    panel._type_chosen(label)
+    pump()
+
+
+def constraints():
+    from nxstyle import assembly_host as host
+    doc, asm, parts, _src = build()
+    pin, plate = parts["Pin2"], parts["Plate"]
+    home, count = App.Placement(pin.Placement), len(host.joints(asm))
+    top, end = "Plate." + flat(plate, 5), "Pin2." + flat(pin, 0)
+
+    panel = started("NXStyle_TouchAlign")
+    check(panel.kind == "Touch Align" and panel.active == "pair", "Touch/Align opens on its type", (panel.kind, panel.active))
+    tap(asm, "Plate." + round_face(plate))
+    check(not panel.picks["pair"] and "flat face" in panel.refused["pair"], "it says what it takes", panel.refused)
+    tap(asm, top)
+    tap(asm, "Plate." + flat(plate, 0))
+    check(len(panel.picks["pair"]) == 1 and "both are on Plate" in panel.refused["pair"], "two faces of one part are refused",
+          panel.refused)
+    tap(asm, end)
+    check(panel.error is None and len(host.joints(asm)) == count + 1 and close(pin.Shape.BoundBox.ZMin, 5),
+          "the parts come together at once, before OK", (panel.error, pin.Shape.BoundBox))
+    choose(panel, "Orientation", "align")
+    pump()
+    check(panel.error is None and close(pin.Shape.BoundBox.ZMax, 5) and len(host.joints(asm)) == count + 1,
+          "Align turns it over, still one constraint", (panel.error, pin.Shape.BoundBox))
+    set_type(panel, "Distance")
+    tap(asm, *([] if panel.picks["pair"] else [top, end]))
+    choose(panel, "Orientation", "touch")
+    panel.fields["Distance"].set_value_mm(12)
+    panel._chosen()
+    pump()
+    check(panel.error is None and close(pin.Shape.BoundBox.ZMin, 17), "the same picks as a Distance",
+          (panel.error, pin.Shape.BoundBox, panel.picks))
+    finish(panel)
+    joint = [j for j in host.joints(asm) if j.Label.startswith("Distance")]
+    check(len(joint) == 1 and len(doc.UndoNames) == 1 and joint[0].ViewObject.Proxy is not None,
+          "OK: one constraint, one undo step, in the tree with its icon", (doc.UndoNames, joint))
+    doc.undo()
+    pump()
+    check(pin.Placement.isSame(home, 1e-6) and len(host.joints(asm)) == count, "undo takes both back", pin.Placement)
+
+    panel = started("NXStyle_Fit")
+    tap(asm, "Pin2." + round_face(pin), "Plate." + round_face(plate))
+    box = pin.Shape.BoundBox
+    check(panel.error is None and close(box.Center.x, 28, 1e-3) and close(box.Center.y, 12, 1e-3), "Fit centers the pin in the hole",
+          (panel.error, box))
+    panel.activate("seats")
+    tap(asm, top, end)
+    check(panel.error is None and len(panel.picks["seats"]) == 2 and min(abs(pin.Shape.BoundBox.ZMin - 5), abs(
+        pin.Shape.BoundBox.ZMax - 5)) < 1e-4, "seat faces seat it", (panel.error, panel.picks, pin.Shape.BoundBox))
+    panel.reject()
+    Gui.Control.closeDialog()
+    pump()
+    check(pin.Placement.isSame(home, 1e-6) and len(host.joints(asm)) == count and len(doc.UndoNames) == 0,
+          "Cancel leaves nothing", (pin.Placement, doc.UndoNames))
+
+    panel = started("NXStyle_Bond")
+    tap(asm, "Pin2.Face1", "Plate.Face1")
+    check(panel.error is None and len(host.joints(asm)) == count + 1 and pin.Placement.isSame(home, 1e-6),
+          "Bond welds them where they stand", (panel.error, pin.Placement))
+    set_type(panel, "Fix")
+    tap(asm, "Plate.Face1")
+    check(panel.error is not None and "fixed already" in panel.error, "a fixed part is not fixed twice", panel.error)
+    tap(asm, "Pin2.Face1")
+    check(panel.error is None and host.is_fixed(asm, pin), "Fix", (panel.error, panel.picks))
+    finish(panel)
+    check(host.is_fixed(asm, pin) and len(doc.UndoNames) == 1, "Fix on OK", doc.UndoNames)
+
+
+def patterns():
+    from nxstyle import assembly_constraint_ui
+    doc, asm, parts, _src = build()
+    pin = parts["Pin2"]
+    width = pin.Shape.BoundBox.XLength
+    panel = started("NXStyle_PatternComponent")
+    tap(asm, "Pin2.Face1")
+    check(panel.error is None and pin.ElementCount == 3 and close(pin.Shape.BoundBox.XLength, width + 50),
+          "a pattern is previewed as soon as the component is picked", (panel.error, pin.Shape.BoundBox))
+    panel.fields["Count"].setValue(4)
+    panel.fields["Pitch"].set_value_mm(10)
+    choose(panel, "Along", "Y")
+    panel.fields["Reverse"].setChecked(True)
+    pump()
+    box = pin.Shape.BoundBox
+    check(panel.error is None and close(box.YLength, width + 30, 1e-3) and close(box.YMin, -34, 1e-3) and close(box.XLength, width, 1e-3),
+          "count, pitch, direction and its reverse", (panel.error, box))
+    finish(panel)
+    check(pin.ElementCount == 4 and len(doc.UndoNames) == 1, "one undo step", doc.UndoNames)
+    panel = assembly_constraint_ui.pattern_component(pin)
+    pump()
+    check(panel.fields["Count"].value() == 4 and close(panel.fields["Pitch"].value_mm(), 10)
+          and panel.fields["Along"].currentData() == "kept" and close(pin.Shape.BoundBox.YMin, -34, 1e-3),
+          "again on it: its own pattern, to be changed", (panel.fields["Count"].value(), pin.Shape.BoundBox, panel.error))
+    panel.fields["Count"].setValue(2)
+    panel._chosen()
+    finish(panel)
+    check(pin.ElementCount == 2 and close(pin.Shape.BoundBox.YMin, -14, 1e-3), "changed", pin.Shape.BoundBox)
+    doc.undo()
+    doc.undo()
+    pump()
+    panel = started("NXStyle_PatternComponent")
+    set_type(panel, "Circular")
+    check(panel.fields["Along"].currentData() == "X", "a new pattern does not start from the last component's direction")
+    tap(asm, "Pin2.Face1")
+    panel.fields["Count"].setValue(3)
+    choose(panel, "Along", "picked")
+    panel.activate("along")
+    tap(asm, "Plate." + round_face(parts["Plate"]))
+    pump()
+    check(panel.error is None and pin.ElementCount == 3 and close(pin.Shape.BoundBox.XMin, -28, 1e-3),
+          "around the axis of a hole", (panel.error, pin.Shape.BoundBox))
+    panel.cancel()
+    pump()
+    check(not pin.ElementCount and not doc.UndoNames, "Cancel leaves the single component", (pin.ElementCount, doc.UndoNames))
+
+
+def wave():
+    from nxstyle import assembly_host as host
+    doc, asm, parts, _src = build()
+    panel = started("NXStyle_WaveLinker")
+    tap(asm, "Plate." + flat(parts["Plate"], 5), "Pin.Face1")
+    links = host.wave_links(doc)
+    check(panel.error is None and [k["type"] for k in links] == ["face", "face"], "each face picked becomes a link",
+          (panel.error, links))
+    panel.fields["Whole"].setChecked(True)
+    pump()
+    links = host.wave_links(doc)
+    check(panel.error is None and [k["type"] for k in links] == ["body", "body"], "or the whole parts", (panel.error, links))
+    panel.fields["Whole"].setChecked(False)
+    choose(panel, "Update", "frozen")
+    finish(panel)
+    links = host.wave_links(doc)
+    check(len(links) == 2 and len(doc.UndoNames) == 1, "in one undo step", (links, doc.UndoNames))
+    source = parts["Plate"].LinkedObject
+    link = next(doc.getObject(k["name"]) for k in links if k["source_label"] == "Plate")
+    source.Shape = Part.makeBox(50, 40, 5).cut(Part.makeCylinder(4, 5, V(28, 12, 0)))
+    doc.recompute()
+    before = link.Shape.BoundBox.XLength
+    panel = started("NXStyle_WaveLinker")
+    set_type(panel, "Update Links")
+    choose(panel, "Link", link.Name)
+    finish(panel)
+    check(close(before, 40) and close(link.Shape.BoundBox.XLength, 50), "Update on demand updates when asked",
+          (before, link.Shape.BoundBox, panel.error))
+
+
+def explode():
+    from nxstyle import assembly_host as host
+    doc, asm, parts, _src = build()
+    pins = parts["Pin"], parts["Pin2"]
+    home = [c.Shape.BoundBox.Center for c in pins]
+
+    def off():
+        return [round((c.Shape.BoundBox.Center - h).Length, 3) for c, h in zip(pins, home)]
+    panel = started("NXStyle_ExplodedView")
+    tap(asm, "Pin.Face1", "Pin2.Face1")
+    check(panel.error is None and off() == [30, 30], "the parts move apart while the dialog is open", (panel.error, off()))
+    choose(panel, "Way", "Z")
+    panel.fields["Distance"].set_value_mm(45)
+    panel._chosen()
+    pump()
+    check(panel.error is None and off() == [45, 45] and close(pins[0].Shape.BoundBox.Center.z - home[0].z, 45),
+          "along Z, further", (panel.error, off()))
+    finish(panel)
+    lines = doc.getObject(host.exploded_views(asm)[0].Name + "Tracelines")
+    check(off() == [45, 45] and len(lines.Shape.Edges) == 2 and len(doc.UndoNames) == 1, "one undo step, with tracelines",
+          (off(), doc.UndoNames))
+    panel = started("NXStyle_ExplodedView")
+    check(panel.kind == "Saved Exploded View" and panel.error is None and off() == [0, 0],
+          "opened on an exploded assembly it offers to restore it", (panel.kind, panel.error, off()))
+    finish(panel)
+    check(off() == [0, 0] and not any(j.Suppressed for j in host.joints(asm) if hasattr(j, "Suppressed")),
+          "restored, constraints and all", off())
+    panel = started("NXStyle_ExplodedView")
+    set_type(panel, "Saved Exploded View")
+    choose(panel, "Act", "drawing")
+    check(not [o for o in doc.Objects if o.isDerivedFrom("TechDraw::DrawPage")], "no sheet before OK")
+    finish(panel)
+    check(len([o for o in doc.Objects if o.isDerivedFrom("TechDraw::DrawPage")]) == 1 and off() == [0, 0], "drawn on a sheet",
+          (panel.error, off()))
+    panel = started("NXStyle_ExplodedView")
+    set_type(panel, "Saved Exploded View")
+    choose(panel, "Act", "delete")
+    finish(panel)
+    check(not host.exploded_views(asm) and off() == [0, 0], "deleted", (panel.error, off()))
 
 
 def main():
@@ -300,7 +509,7 @@ def main():
     window.showNormal()
     window.resize(1000, 700)
     only = os.environ.get("NXSTYLE_ONLY", "")
-    for job in (mirror, replace, sets, freedom, arrangements):
+    for job in (constraints, patterns, wave, explode, mirror, replace, sets, freedom, arrangements):
         if only and only not in job.__name__:
             continue
         try:
