@@ -89,7 +89,7 @@ These NX Extrude options are not offered, and the command box lists them:
 * changing the Boolean while editing an extrude. Delete it and extrude again;
 * a section of curves from several sketches, or of edges of a solid.
 
-Hole still opens FreeCAD's own dialog directly. It does not have the command box yet.
+Hole does not use the command box: it has its own NX-style dialog (xref:differences.adoc[]).
 
 === Unite and subtract between bodies
 
