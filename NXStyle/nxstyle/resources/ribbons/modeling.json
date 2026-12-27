@@ -38,6 +38,7 @@
           {"cmd": "NXStyle_Tube", "label": "Tube"},
           {"cmd": "NXStyle_Emboss", "label": "Emboss"},
           {"cmd": "NXStyle_DivideFace", "label": "Divide Face"},
+          {"cmd": "NXStyle_VariableBlend", "label": "Variable-Radius Blend"},
           {"cmd": "PartDesign_Groove", "label": "Groove"},
           {"cmd": "PartDesign_SubtractivePipe", "label": "Sweep (Subtract)"},
           {"cmd": "Part_SliceApart", "label": "Trim / Split Body"},
@@ -164,6 +165,7 @@
       {"name": "Surface Operations", "items": [
         {"cmd": "Part_Offset", "label": "Offset Surface", "size": "large"},
         {"cmd": "Surface_ExtendFace", "label": "Extend Sheet"},
+        {"cmd": "NXStyle_LawExtension", "label": "Law Extension"},
         {"cmd": "Part_Thickness", "label": "Thicken"},
         {"cmd": "Part_SliceApart", "label": "Split Body"},
         {"cmd": "NXStyle_Sew", "label": "Sew", "size": "large"},
@@ -185,7 +187,9 @@
       {"name": "Check", "items": [
         {"cmd": "Part_CheckGeometry", "label": "Examine Geometry", "size": "large"},
         {"cmd": "NXStyle_FaceAnalysis", "label": "Face Analysis (Draft / Curvature / Zebra)", "size": "large"},
-        {"cmd": "NXStyle_ModelHealth", "label": "Model Health Doctor", "size": "large"}
+        {"cmd": "NXStyle_ModelHealth", "label": "Model Health Doctor", "size": "large"},
+        {"cmd": "NXStyle_ModelCompare", "label": "Model Compare (3D Diff)", "size": "large"},
+        {"cmd": "NXStyle_DFMCheck", "label": "CNC / Molding DFM Check", "size": "large"}
       ]},
       {"name": "Molded Part Validation", "items": [
         {"cmd": "DFM_SetupAnalysis", "label": "Moldability Validation", "size": "large", "optional": true},

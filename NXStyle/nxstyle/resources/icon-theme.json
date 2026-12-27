@@ -432,5 +432,17 @@
   ],
   "show-dof": [
     "NXStyle_ShowAssemblyDOF"
+  ],
+  "model-compare": [
+    "NXStyle_ModelCompare"
+  ],
+  "dfm-check": [
+    "NXStyle_DFMCheck"
+  ],
+  "variable-blend": [
+    "NXStyle_VariableBlend"
+  ],
+  "law-extension": [
+    "NXStyle_LawExtension"
   ]
 }
