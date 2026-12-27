@@ -73,3 +73,42 @@ def status(previous, current):
         if k not in current:
             out[k] = "Gone"
     return out
+
+
+def sweep_and_prune_pairs(boxes, margin=0.0):
+    """O(N log N + k) AABB broad-phase collision candidate finder.
+
+    ``boxes`` is a sequence of ``(key, xmin, xmax, ymin, ymax, zmin, zmax)``.
+    Sorts along the highest-spread axis and sweeps active intervals so far-apart
+    components in large assemblies are pruned before expensive OCCT B-rep queries.
+    Returns candidate pairs ``[(key_a, key_b), ...]``.
+    """
+    n = len(boxes)
+    if n < 2:
+        return []
+    m = max(0.0, float(margin))
+    # Choose sweep axis with maximum centroid spread to minimize active interval overlap
+    spreads = []
+    for lo_i, hi_i in ((1, 2), (3, 4), (5, 6)):
+        cs = [0.5 * (b[lo_i] + b[hi_i]) for b in boxes]
+        spreads.append(max(cs) - min(cs))
+    axis = spreads.index(max(spreads))
+    a_lo, a_hi = (1, 2) if axis == 0 else (3, 4) if axis == 1 else (5, 6)
+    o1_lo, o1_hi = (3, 4) if axis == 0 else (1, 2)
+    o2_lo, o2_hi = (5, 6) if axis != 2 else (3, 4)
+
+    ordered = sorted(boxes, key=lambda b: b[a_lo])
+    candidates = []
+    for i in range(n):
+        bi = ordered[i]
+        limit = bi[a_hi] + m
+        bi_o1_lo, bi_o1_hi = bi[o1_lo] - m, bi[o1_hi] + m
+        bi_o2_lo, bi_o2_hi = bi[o2_lo] - m, bi[o2_hi] + m
+        ki = bi[0]
+        for j in range(i + 1, n):
+            bj = ordered[j]
+            if bj[a_lo] > limit:
+                break
+            if bj[o1_hi] >= bi_o1_lo and bj[o1_lo] <= bi_o1_hi and bj[o2_hi] >= bi_o2_lo and bj[o2_lo] <= bi_o2_hi:
+                candidates.append((ki, bj[0]))
+    return candidates

@@ -36,6 +36,8 @@
           {"cmd": "NXStyle_Sphere", "label": "Sphere"},
           {"cmd": "NXStyle_Thread", "label": "Thread"},
           {"cmd": "NXStyle_Tube", "label": "Tube"},
+          {"cmd": "NXStyle_Emboss", "label": "Emboss"},
+          {"cmd": "NXStyle_DivideFace", "label": "Divide Face"},
           {"cmd": "PartDesign_Groove", "label": "Groove"},
           {"cmd": "PartDesign_SubtractivePipe", "label": "Sweep (Subtract)"},
           {"cmd": "Part_SliceApart", "label": "Trim / Split Body"},
@@ -94,6 +96,9 @@
         {"cmd": "NXStyle_Arrangements", "label": "Arrangements"},
         {"cmd": "NXStyle_ReuseLibrary", "label": "Reuse Library"},
         {"cmd": "NXStyle_PatternComponent", "label": "Pattern Component"},
+        {"cmd": "NXStyle_MirrorAssembly", "label": "Mirror Assembly"},
+        {"cmd": "NXStyle_ReplaceComponent", "label": "Replace Component"},
+        {"cmd": "NXStyle_ShowAssemblyDOF", "label": "Show Degrees of Freedom"},
         {"cmd": "NXStyle_WaveLinker", "label": "WAVE Geometry Linker"}
       ]},
       {"name": "Assembly Constraints", "items": [

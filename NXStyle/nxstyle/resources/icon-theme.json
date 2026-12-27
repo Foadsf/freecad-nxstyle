@@ -417,5 +417,20 @@
   ],
   "edit-rollback": [
     "NXStyle_EditWithRollback"
+  ],
+  "divide-face": [
+    "NXStyle_DivideFace"
+  ],
+  "emboss": [
+    "NXStyle_Emboss"
+  ],
+  "mirror-assembly": [
+    "NXStyle_MirrorAssembly"
+  ],
+  "replace-component": [
+    "NXStyle_ReplaceComponent"
+  ],
+  "show-dof": [
+    "NXStyle_ShowAssemblyDOF"
   ]
 }
