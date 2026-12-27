@@ -138,15 +138,30 @@ def _extract_freecad_app(dmg_path: Path, dest_app: Path, work: Path, dmg_tool: P
     if dest_app.exists():
         shutil.rmtree(dest_app)
 
-    # 1. Try 7z (pure userspace, preserves HFS+ symlinks & executable bits without needing kernel module)
+    # 1. Prefer kernel read-only HFS+ mount on Linux (100% symlink & permission fidelity).
+    #    Use sudo cp -a + chown so macOS UID 501 / mode 0600 files are readable by the runner.
+    mnt = work / "mnt"
+    mnt.mkdir(parents=True, exist_ok=True)
+    m = subprocess.run(["sudo", "mount", "-o", "loop,ro", "-t", "hfsplus", str(raw_hfs), str(mnt)],
+                       capture_output=True, text=True)
+    if m.returncode == 0:
+        try:
+            _run(["sudo", "cp", "-a", str(mnt / "FreeCAD.app"), str(dest_app)])
+            _run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", str(dest_app)])
+            _run(["find", str(dest_app), "!", "-type", "l", "-exec", "chmod", "u+r", "{}", "+"])
+            print("  extracted FreeCAD.app via loop hfsplus mount", flush=True)
+            return
+        finally:
+            subprocess.run(["sudo", "umount", str(mnt)], check=False)
+
+    # 2. Fallback: 7z (pure userspace HFS+ extraction for unprivileged environments)
     sevenz = shutil.which("7z") or shutil.which("7zz")
     if sevenz:
         ext_dir = work / "ext7z"
         if ext_dir.exists():
             shutil.rmtree(ext_dir)
         ext_dir.mkdir(parents=True)
-        r = subprocess.run([sevenz, "x", "-y", "-snl", str(raw_hfs), f"-o{ext_dir}"], capture_output=True, text=True)
-        # 7z may unpack FreeCAD.app at top level or inside a volume-name folder
+        r = subprocess.run([sevenz, "x", "-y", str(raw_hfs), f"-o{ext_dir}"], capture_output=True, text=True)
         candidates = list(ext_dir.glob("FreeCAD.app")) + list(ext_dir.glob("*/FreeCAD.app"))
         if r.returncode == 0 and candidates:
             shutil.move(str(candidates[0]), str(dest_app))
@@ -154,20 +169,6 @@ def _extract_freecad_app(dmg_path: Path, dest_app: Path, work: Path, dmg_tool: P
             print(f"  extracted FreeCAD.app via {Path(sevenz).name}", flush=True)
             return
         shutil.rmtree(ext_dir, ignore_errors=True)
-        print(f"  7z extraction fallback notice (rc={r.returncode}): trying mount/hfsplus", flush=True)
-
-    # 2. Try kernel read-only HFS+ mount (Linux with sudo)
-    mnt = work / "mnt"
-    mnt.mkdir(parents=True, exist_ok=True)
-    m = subprocess.run(["sudo", "mount", "-o", "loop,ro", "-t", "hfsplus", str(raw_hfs), str(mnt)],
-                       capture_output=True, text=True)
-    if m.returncode == 0:
-        try:
-            _run(["cp", "-a", str(mnt / "FreeCAD.app"), str(dest_app)])
-            print("  extracted FreeCAD.app via loop hfsplus mount", flush=True)
-            return
-        finally:
-            subprocess.run(["sudo", "umount", str(mnt)], check=False)
 
     # 3. Fallback: libdmg-hfsplus extractall
     _run([hfs_tool, raw_hfs, "extractall", "/FreeCAD.app", dest_app], stdout=subprocess.DEVNULL)
