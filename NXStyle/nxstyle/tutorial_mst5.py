@@ -230,15 +230,7 @@ class DraftingSteps:
         b, _ = self.dz_vertex(view, p2)
         if not a or not b:
             return None, f"{how_a}; {how_b}"
-        before = {d.Name for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(view, [a, b])
-        btn, where = self.click_ribbon(kind)
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
-        App.ActiveDocument.recompute()
-        new = [d for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        d = new[-1] if new else None
+        d, where = self.drawing_dimension(page, view, kind, [a, b])
         if d is not None:
             d.X, d.Y = offset
         return d, f"{a} ({how_a}), {b} ({how_b}) + ribbon '{where} > {kind}'"
@@ -1047,15 +1039,7 @@ class MstBoltDrawingTutorials(DraftingSteps):
         circles = [(i, e) for i, e in self.view_edges(v) if hasattr(e.Curve, "Radius")
                    and abs(e.Curve.Radius - top_r) < 1e-3]
         page = self._bb_page
-        before = {d.Name for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(v, [f"Edge{circles[0][0]}"] if circles else [])
-        b, where = self.click_ribbon("Radial")
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
-        App.ActiveDocument.recompute()
-        new = [d for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        d = new[-1] if new else None
+        d, where = self.drawing_dimension(page, v, "Radial", [f"Edge{circles[0][0]}"] if circles else [])
         if d is not None:
             d.X, d.Y = 30.0, -25.0
             d.FormatSpec = "%.3f"

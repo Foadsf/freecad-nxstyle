@@ -132,3 +132,37 @@ def shown(views, work):
     """Whether a PMI displayed in views (names; empty = all views) shows while work (a name or None) is
     the work view."""
     return work is None or not views or work in views
+
+
+# ------------------------------------------------------------------ click placement and dragging
+def project_to_plane(point, plane_point, direction, up):
+    """point projected onto the view plane through plane_point (the plane a PMI label lies in)."""
+    right, u, back = frame(direction, up)
+    rel = tuple(point[i] - plane_point[i] for i in range(3))
+    return tuple(plane_point[i] + right[i] * _dot(rel, right) + u[i] * _dot(rel, u) for i in range(3))
+
+
+def ray_to_plane(point, ray, plane_point, direction, up):
+    """Where the camera ray through point, running along ray, meets the view plane through plane_point, or
+    None when the plane is seen (nearly) edge-on, within 3 degrees."""
+    back = frame(direction, up)[2]
+    along = _dot(_unit(ray), back)
+    if abs(along) < 0.05:
+        return None
+    t = _dot(tuple(plane_point[i] - point[i] for i in range(3)), back) / along
+    unit = _unit(ray)
+    return tuple(point[i] + t * unit[i] for i in range(3))
+
+
+def offset_for_click(anchor, clicked, direction, up):
+    """Label offset (from anchor) that puts the label at the clicked point, in the view plane
+    through the anchor: NX places PMI where the user clicks, in the plane of its model view."""
+    at = project_to_plane(clicked, anchor, direction, up)
+    return tuple(at[i] - anchor[i] for i in range(3))
+
+
+def drag_offset(start_offset, start_click, current_click, direction, up):
+    """Label offset while dragging: the start offset moved by the cursor's travel in the view plane."""
+    right, u, _ = frame(direction, up)
+    rel = tuple(current_click[i] - start_click[i] for i in range(3))
+    return tuple(start_offset[i] + right[i] * _dot(rel, right) + u[i] * _dot(rel, u) for i in range(3))

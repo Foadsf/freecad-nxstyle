@@ -18,9 +18,15 @@ HERE="$(dirname "$(readlink -f "${0}")")"
 FREECAD_APPRUN="$HERE/AppRun.freecad"
 NX="$HERE/usr/share/nxstyle"
 
-if [ -n "$1" ] && [ -e "$HERE/usr/bin/$1" ]; then
-    exec "$FREECAD_APPRUN" "$@"
-fi
+# FreeCAD's own tools, by exact name only: a document that happens to be called "freecad" or a
+# path like ../bin/evil is opened as a document, never executed as a tool
+case "${1:-}" in
+    freecad|freecadcmd|FreeCAD|FreeCADCmd|python|python3|pip|pip3)
+        if [ -e "$HERE/usr/bin/$1" ]; then
+            exec "$FREECAD_APPRUN" "$@"
+        fi
+        ;;
+esac
 
 probe() {
     timeout 30 "$FREECAD_APPRUN" python -E -s "$HERE/usr/libexec/nxstyle/glprobe.py" 2>/dev/null | tail -n 1
@@ -48,15 +54,24 @@ case "${NXSTYLE_SOFTWARE_GL:-auto}" in
         ;;
     *)
         if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ]; then
+            export NXSTYLE_GL=unknown
             echo "OpenGL: not probed (no display)" >&2
         elif why="$(probe)"; then
             export NXSTYLE_GL=hardware
             echo "OpenGL: system driver ($why)" >&2
         else
+            # the software environment is exported for the confirming probe; when even that
+            # fails it is taken back, so FreeCAD is not left on a renderer that gave no context
+            saved_libgl="${LIBGL_ALWAYS_SOFTWARE-}" saved_gallium="${GALLIUM_DRIVER-}"
+            saved_vendor="${__GLX_VENDOR_LIBRARY_NAME-}" saved_gl="${NXSTYLE_GL-}"
             software_gl
             if soft="$(probe)"; then
                 echo "OpenGL: Mesa software renderer ($soft), the system driver gave none of OpenGL 2+: $why" >&2
             else
+                if [ -n "$saved_libgl" ]; then export LIBGL_ALWAYS_SOFTWARE="$saved_libgl"; else unset LIBGL_ALWAYS_SOFTWARE; fi
+                if [ -n "$saved_gallium" ]; then export GALLIUM_DRIVER="$saved_gallium"; else unset GALLIUM_DRIVER; fi
+                if [ -n "$saved_vendor" ]; then export __GLX_VENDOR_LIBRARY_NAME="$saved_vendor"; else unset __GLX_VENDOR_LIBRARY_NAME; fi
+                export NXSTYLE_GL="${saved_gl:-unknown}"
                 echo "OpenGL: none works, FreeCAD's 3D view will fail. System driver: $why; Mesa software: $soft." \
                      "Install Mesa (Debian/Ubuntu: libgl1-mesa-dri libglx-mesa0; Fedora: mesa-dri-drivers" \
                      "mesa-libGL)." >&2

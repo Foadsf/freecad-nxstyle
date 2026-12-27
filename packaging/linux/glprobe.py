@@ -24,15 +24,20 @@ try:
         sys.exit(1)
     fmt = ctx.format()
     version = (fmt.majorVersion(), fmt.minorVersion())
+    # an OpenGL ES context is not the desktop OpenGL FreeCAD needs, whatever its version
+    desktop = fmt.renderableType() == QtGui.QSurfaceFormat.OpenGL
     renderer = ""
     try:
         f = ctx.functions()
-        renderer = f"{f.glGetString(0x1F00)} {f.glGetString(0x1F01)}, "    # GL_VENDOR, GL_RENDERER
+        def text(value):
+            return value.decode(errors="replace") if isinstance(value, (bytes, bytearray)) else str(value)
+        renderer = f"{text(f.glGetString(0x1F00))} {text(f.glGetString(0x1F01))}, "  # GL_VENDOR, GL_RENDERER
     except Exception:
         pass
-    print(f"{renderer}OpenGL {version[0]}.{version[1]}")
+    kind = "OpenGL" if desktop else "OpenGL ES"
+    print(f"{renderer}{kind} {version[0]}.{version[1]}")
     ctx.doneCurrent()
-    sys.exit(0 if version >= (2, 0) else 1)
+    sys.exit(0 if desktop and version >= (2, 0) else 1)
 except SystemExit:
     raise
 except Exception as e:                      # no display, no xcb plugin, a driver that fails: all mean no

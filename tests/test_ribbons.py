@@ -3,12 +3,16 @@
 
 import json
 import re
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RIBBONS = ROOT / "NXStyle" / "nxstyle" / "resources" / "ribbons"
 LCINTERLOCKING = ROOT / "vendor" / "LCInterlocking"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_guard import require_vendor  # noqa: E402
 
 
 def load(name):
@@ -52,6 +56,24 @@ class RibbonTests(unittest.TestCase):
                         self.assertTrue((RIBBONS / a["ribbon"]).is_file())
 
 
+class MoreGalleryTests(unittest.TestCase):
+    def test_primitives_and_thread_in_feature_more_gallery(self):
+        # tranche 9 placement audit: NX puts these in the Feature More gallery,
+        # not as top-level buttons
+        spec = load("modeling.json")
+        home = next(t for t in spec["tabs"] if t.get("name") == "Home")
+        feature = next(g for g in home["groups"] if g["name"] == "Feature")
+        top = [i.get("cmd") for i in feature["items"]]
+        for cmd in ("NXStyle_Block", "NXStyle_Cylinder", "NXStyle_Cone",
+                    "NXStyle_Sphere", "NXStyle_Thread"):
+            self.assertNotIn(cmd, top)
+        more = next(i for i in feature["items"] if i.get("dropdown") == "More")
+        labels = [i["label"] for i in more["items"]]
+        for label in ("Block", "Cylinder", "Cone", "Sphere", "Thread", "Groove",
+                      "Trim / Split Body", "Scale Body"):
+            self.assertIn(label, labels)
+
+
 class LaserCutRibbonTests(unittest.TestCase):
     """Laser Cut: NX-style names on LCInterlocking's own commands."""
 
@@ -80,8 +102,7 @@ class LaserCutRibbonTests(unittest.TestCase):
 
     def test_commands_exist_in_the_bundled_add_on(self):
         """The upstream names the ribbon refers to are the ones the add-on registers (Gui.addCommand)."""
-        if not (LCINTERLOCKING / "InitGui.py").is_file():
-            self.skipTest("vendor/LCInterlocking not checked out (git submodule update --init)")
+        require_vendor(self, LCINTERLOCKING / "InitGui.py", "LCInterlocking")
         src = "".join(f.read_text(encoding="utf-8", errors="replace") for f in LCINTERLOCKING.rglob("*.py"))
         registered = set(re.findall(r"addCommand\(\s*['\"](\w+)['\"]", src))
         ours = {i["cmd"] for i in self.items if isinstance(i["cmd"], str) and not i["cmd"].startswith(

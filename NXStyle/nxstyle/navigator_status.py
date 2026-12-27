@@ -92,6 +92,7 @@ class NavigatorStatus(QtWidgets.QFrame):
             self.labels[key] = lab
         self.last = None
         self.decorated = {}          # (doc, name) -> 'suppressed' | 'error'
+        self._orig_tips = {}         # (doc, name) -> the tooltip FreeCAD had there
         self.ticks = 0
 
     def minimumSizeHint(self):
@@ -142,46 +143,69 @@ class NavigatorStatus(QtWidgets.QFrame):
         return st
 
     def decorate(self, st):
-        """Strike suppressed features through and colour failed ones in FreeCAD's tree."""
+        """Strike suppressed features through and colour failed ones in FreeCAD's tree.
+
+        Every document's items are walked: the document is identified by its
+        internal name (column 2) where the tree carries it, else by a label that
+        only one open document has — two documents sharing a label are never
+        confused. Marks from a previous state/document are cleared and the
+        tooltip FreeCAD had is restored, not blanked."""
         tree = model_tree()
-        if tree is None or not st["doc"]:
+        if tree is None:
             return
-        doc = App.getDocument(st["doc"])
-        want = {(doc.Name, n): "suppressed" for n, _ in st["suppressed"]}
-        tips = {}
-        for n, _, msg in st["errors"]:
-            want[(doc.Name, n)] = "error"
-            tips[n] = msg
-        top = None
-        for i in range(tree.topLevelItemCount()):
-            it = tree.topLevelItem(i)
-            if it.text(0) in (doc.Label, doc.Name):
-                top = it
-                break
-        if top is None:
-            return
-        stack = [top.child(i) for i in range(top.childCount())]
+        docs = {}
+        try:
+            for name in App.listDocuments():
+                docs[name] = App.getDocument(name)
+        except Exception:
+            pass
+        labels = {}
+        for name, d in docs.items():
+            labels.setdefault(d.Label, []).append(name)
+        want, tips = {}, {}
+        if st.get("doc") and st["doc"] in docs:
+            doc = docs[st["doc"]]
+            want = {(doc.Name, n): "suppressed" for n, _ in st["suppressed"]}
+            for n, _, msg in st["errors"]:
+                want[(doc.Name, n)] = "error"
+                tips[n] = msg
         done = set()
-        while stack:
-            it = stack.pop()
-            stack += [it.child(i) for i in range(it.childCount())]
-            name = it.text(2) if tree.columnCount() > 2 else ""
-            key = (doc.Name, name)
-            kind = want.get(key)
-            f = it.font(0)
-            if kind:
-                f.setStrikeOut(kind == "suppressed")
-                it.setFont(0, f)
-                it.setForeground(0, QtGui.QBrush(QtGui.QColor(GREY if kind == "suppressed" else RED)))
-                it.setToolTip(0, "Suppressed (Suppress again to switch it back on)" if kind == "suppressed"
-                              else f"Error: {tips.get(name) or 'the feature failed to update'}")
-                done.add(key)
-            elif key in self.decorated:
-                f.setStrikeOut(False)
-                it.setFont(0, f)
-                it.setData(0, Qt.ForegroundRole, None)
-                it.setToolTip(0, "")
+        for i in range(tree.topLevelItemCount()):
+            top = tree.topLevelItem(i)
+            internal = top.text(2) if tree.columnCount() > 2 else ""
+            if internal in docs:
+                doc_name = internal
+            elif len(labels.get(top.text(0), [])) == 1:
+                doc_name = labels[top.text(0)][0]
+            elif top.text(0) in docs:
+                doc_name = top.text(0)
+            else:
+                continue          # ambiguous label: decorating either could mark the wrong part
+            stack = [top.child(j) for j in range(top.childCount())]
+            while stack:
+                it = stack.pop()
+                stack += [it.child(j) for j in range(it.childCount())]
+                name = it.text(2) if tree.columnCount() > 2 else ""
+                key = (doc_name, name)
+                kind = want.get(key)
+                f = it.font(0)
+                if kind:
+                    if key not in self.decorated:
+                        self._orig_tips[key] = it.toolTip(0)
+                    f.setStrikeOut(kind == "suppressed")
+                    it.setFont(0, f)
+                    it.setForeground(0, QtGui.QBrush(QtGui.QColor(GREY if kind == "suppressed" else RED)))
+                    it.setToolTip(0, "Suppressed (Suppress again to switch it back on)"
+                                  if kind == "suppressed"
+                                  else f"Error: {tips.get(name) or 'the feature failed to update'}")
+                    done.add(key)
+                elif key in self.decorated:
+                    f.setStrikeOut(False)
+                    it.setFont(0, f)
+                    it.setData(0, Qt.ForegroundRole, None)
+                    it.setToolTip(0, self._orig_tips.pop(key, ""))
         self.decorated = {k: want[k] for k in done}
+        self._orig_tips = {k: v for k, v in self._orig_tips.items() if k in self.decorated}
 
     def item_looks(self, name):
         """{'strike', 'color', 'tip'} of the tree items for an object (for tests)."""

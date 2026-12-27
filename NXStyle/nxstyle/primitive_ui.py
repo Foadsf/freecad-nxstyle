@@ -18,8 +18,8 @@ or the target body) and snaps by the Point type. Typed lengths keep their decima
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import config, precise_input, primitive_core as core, selection_filter as sf
-from .qt import QtCore, QtWidgets
+from . import config, precise_input, primitive_core as core, selection_core, selection_filter as sf
+from .qt import QtCore, QtWidgets, dialog_button, esc_cancels
 from .quantity_core import decimals_needed
 
 HISTORY = []                     # one dict per ended command (read by the self-test and the tutorial replay)
@@ -51,6 +51,50 @@ def log(text):
     import time
     TRACE.append(f"{time.strftime('%H:%M:%S')} {text}")
     del TRACE[:-80]
+
+
+def _open_transaction(panel):
+    App.setActiveTransaction(panel.name, True)
+    panel.transaction = App.getActiveTransaction()
+
+
+def _own_transaction(panel):
+    """The active transaction is the panel's own (by name; FreeCAD exposes no
+    stronger identity). A foreign transaction is never aborted or committed."""
+    try:
+        active = App.getActiveTransaction()
+    except Exception:
+        return False
+    return active is not None and getattr(panel, "transaction", None) is not None \
+        and active == panel.transaction
+
+
+def _close_transaction(panel, abort):
+    if _own_transaction(panel):
+        App.closeActiveTransaction(abort)
+        panel.transaction = None
+        return True
+    return False
+
+
+def _foreign_transaction(panel):
+    try:
+        return App.getActiveTransaction() is not None and not _own_transaction(panel)
+    except Exception:
+        return False
+
+
+def _own_dialog_open(panel):
+    """The panel's form is still in the Tasks dock (its dialog, not a foreign one)."""
+    w = getattr(panel, "form", None)
+    while w is not None:
+        try:
+            if w.objectName() == "Tasks":
+                return True
+            w = w.parentWidget()
+        except RuntimeError:
+            return False
+    return False
 
 
 def _int(e):
@@ -120,46 +164,15 @@ def center_of(shape, picked):
     return None
 
 
-def snap(kind, shape, picked):
-    """The point a pick gives for the NX Point type, or CommandError with the reason."""
-    import Part
-    st = shape.ShapeType
-    if kind == "Existing Point":
-        if st == "Vertex":
-            return shape.Point
-        raise core.CommandError("Existing Point takes a point: pick a vertex")
-    if kind == "End Point":
-        if st == "Vertex":
-            return shape.Point
-        if st == "Edge":
-            return min((v.Point for v in shape.Vertexes), key=lambda p: (p - picked).Length)
-        raise core.CommandError("End Point takes an edge or a vertex")
-    if kind == "Arc/Ellipse/Sphere Center":
-        c = center_of(shape, picked)
-        if c is None:
-            raise core.CommandError("Arc/Ellipse/Sphere Center takes an arc, a circle, an ellipse, a sphere, "
-                                    "or a flat face bounded by a circle")
-        return c
-    if kind == "Point on Curve/Edge":
-        if st != "Edge":
-            raise core.CommandError("Point on Curve/Edge takes an edge")
-        return shape.distToShape(Part.Vertex(picked))[1][0][0]
-    if kind == "Point on Face":
-        if st != "Face":
-            raise core.CommandError("Point on Face takes a face")
-        return shape.distToShape(Part.Vertex(picked))[1][0][0]
-    # Inferred Point (and each pick of Between Two Points): what the pick most likely means
-    if st == "Vertex":
-        return shape.Point
-    c = center_of(shape, picked) if st == "Edge" or type(getattr(shape, "Surface", None)).__name__ == "Sphere" \
-        else None
-    if c is not None:
-        return c
-    if st == "Edge" and shape.Vertexes:
-        return min((v.Point for v in shape.Vertexes), key=lambda p: (p - picked).Length)
-    if st == "Face":
-        return shape.distToShape(Part.Vertex(picked))[1][0][0]
-    raise core.CommandError("pick a point, an edge or a face")
+def snap(kind, shape, picked, context=None):
+    """The point a pick gives for the NX Point type, or CommandError with the reason.
+    The geometry is selection_intent.snap_point (shared with the Top Border Bar's Snap
+    Point intent); context is the picked element's own shape, for Intersection Point."""
+    from . import selection_intent
+    try:
+        return selection_intent.snap_point(kind, shape, picked, context)
+    except selection_intent.SnapError as e:
+        raise core.CommandError(str(e))
 
 
 # ------------------------------------------------------------------ widgets
@@ -199,7 +212,18 @@ class PointStep(Step):
         self.type.setObjectName(f"{key}PointType")
         self.type.setAccessibleName("Point type")
         self.type.addItems(core.POINT_TYPES)
+        self.type.setToolTip("Point type (the Top Border Bar's Snap Point intent; changing "
+                             "either changes both). Not offered: "
+                             + "; ".join(selection_core.SNAP_NOT_OFFERED))
+        label = selection_core.SNAP_LABELS.get(sf.manager().snap_point)
+        if label in core.POINT_TYPES:
+            self.type.setCurrentIndex(core.POINT_TYPES.index(label))
         self.type.activated.connect(lambda _i: self._type_changed())
+        self._snap_listener = lambda key: self._sync_snap(key)
+        sf.manager().snap_listeners.append(self._snap_listener)
+        self.destroyed.connect(
+            lambda *_: sf.manager().snap_listeners.remove(self._snap_listener)
+            if self._snap_listener in sf.manager().snap_listeners else None)
         form = QtWidgets.QFormLayout()
         form.addRow("Type", self.type)
         self.fields = []
@@ -214,9 +238,22 @@ class PointStep(Step):
         self.message = ""
         self.refresh()
 
+    def _sync_snap(self, key):
+        label = selection_core.SNAP_LABELS.get(key)
+        if label in core.POINT_TYPES and self.type.currentText() != label:
+            self.type.blockSignals(True)
+            self.type.setCurrentIndex(core.POINT_TYPES.index(label))
+            self.type.blockSignals(False)
+            self.pending = []
+            self.refresh()
+
     def _type_changed(self):
         self.pending = []
         self.message = ""
+        key = selection_core.SNAP_KEYS.get(self.type.currentText())
+        if key is not None:
+            command = getattr(self.panel, "NAME", None) or getattr(self.panel, "name", None)
+            sf.manager().set_snap_point(key, command=command)
         self.panel.activate(self.key)
         self.refresh()
 
@@ -228,11 +265,12 @@ class PointStep(Step):
         for w, v in zip(self.fields, (p[0], p[1], p[2])):
             set_mm(w, float(v))
 
-    def take(self, shape, picked):
+    def take(self, shape, picked, context=None):
         """A pick for this step: the snapped point goes into XC, YC, ZC. Returns (ok, reason)."""
         kind = self.type.currentText()
         try:
-            p = snap("Inferred Point" if kind == "Between Two Points" else kind, shape, picked)
+            p = snap("Inferred Point" if kind == "Between Two Points" else kind, shape, picked,
+                     context)
         except core.CommandError as e:
             self.message = str(e)
             self.refresh(error=True)
@@ -319,6 +357,7 @@ class PrimitivePanel:
         self.work_body = self._work_body()
         self.token = None
         self.timer = None
+        self.transaction = None
         self.candidates = []
         self.selection = []
         self.undo_names = list(self.doc.UndoNames) if self.doc is not None else []
@@ -567,10 +606,11 @@ class PrimitivePanel:
             self.steps["body"].refresh()
         elif ok:
             try:
+                from . import selection_intent
                 top = App.getDocument(doc).getObject(obj)
                 shape = top.getSubObject(sf.core.plain(sub))
                 picked = App.Vector(*pnt) if pnt else App.Vector()
-                ok, why = self.steps[self.active].take(shape, picked)
+                ok, why = self.steps[self.active].take(shape, picked, selection_intent.context_of(top, sf.core.plain(sub)))
             except Exception as e:
                 ok, why = False, str(e)
             if ok and self.active == "origin" and "point2" in self.steps and not self.steps["point2"].isHidden() \
@@ -668,10 +708,11 @@ class PrimitivePanel:
         the previous backend is left, and a new one is opened."""
         if self.built is not None:
             self._restore_visibility()
-            if App.getActiveTransaction():
-                App.closeActiveTransaction(True)
+            if _foreign_transaction(self):
+                raise core.CommandError("another transaction is active; the preview was left to it")
+            _close_transaction(self, True)
             self.doc.recompute()
-            App.setActiveTransaction(self.name, True)
+            _open_transaction(self)
         self.feature_name = self.body_name = self.boolean_name = None
         self.made_body = False
         self.built = (self.mode, self.target if self.mode != "none" else None)
@@ -780,26 +821,40 @@ class PrimitivePanel:
         if _alive(self.status):
             self.status.setText(text)
             self.status.setStyleSheet(STYLE[kind])
-        ok = _dialog_button(QtWidgets.QDialogButtonBox.Ok)
+        ok = _dialog_button(QtWidgets.QDialogButtonBox.Ok, self.form)
         if ok is not None:
             ok.setEnabled(self.error is None)
             ok.setToolTip(self.error or "")
-        apply = _dialog_button(QtWidgets.QDialogButtonBox.Apply)
+        apply = _dialog_button(QtWidgets.QDialogButtonBox.Apply, self.form)
         if apply is not None:
             apply.setEnabled(self.error is None)
+
+    def cue_text(self):
+        if not self.open:
+            return ""
+        step = self.steps.get(self.active)
+        label = step.button.text() if step is not None else "Specify Point"
+        snap = selection_core.SNAP_LABELS.get(sf.manager().snap_point, "")
+        if self.error:
+            return f"{self.command}: {self.error}"
+        if self.active == "body":
+            return f"{self.command}: select target body"
+        return f"{self.command}: {label.lower()} ({snap})"
 
     # ------------------------------------------------------------ life cycle
     def begin(self):
         self.open = True
+        sf.manager().activate_command(self.command)
+        sf.manager().push_cue(self.cue_text)
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
-        self.token = sf.manager().push(self.layer)
+        self.token = sf.manager().push(self.layer, own_dialog=True)
         Gui.Selection.addObserver(self)
         self.selection = [(x.DocumentName, x.ObjectName, sub) for x in Gui.Selection.getSelectionEx("", 0)
                           for sub in (x.SubElementNames or ("",))]
         Gui.Selection.clearSelection()
         self.undo_names = list(self.doc.UndoNames)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         if self.edit:
             f = self.feature()
             base = getattr(f, "BaseFeature", None)
@@ -837,7 +892,9 @@ class PrimitivePanel:
             log(f"{self.command}: OK refused: {self.error}")
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._end("committed")
         return True
 
@@ -849,8 +906,9 @@ class PrimitivePanel:
     def cancel(self):
         """Esc: as the Cancel button."""
         if self.open:
+            own = _own_dialog_open(self)
             self.reject()
-            if Gui.Control.activeDialog():
+            if own and Gui.Control.activeDialog():
                 Gui.Control.closeDialog()
 
     def apply(self):
@@ -859,7 +917,9 @@ class PrimitivePanel:
         if self.error is not None or not self.open:
             self._show()
             return False
-        self._commit()
+        if not self._commit():
+            self._show()
+            return False
         self._record("committed")
         self.visibility = {}
         self.feature_name = self.body_name = self.boolean_name = None
@@ -871,12 +931,14 @@ class PrimitivePanel:
         if self.target not in [b.Name for b in self.candidates]:
             self.target = self._default_target()
         self.steps["body"].fill(self.candidates, self.target)
-        App.setActiveTransaction(self.name, True)
+        _open_transaction(self)
         self._poll(force=True)
         return True
 
     def _commit(self):
-        App.closeActiveTransaction(False)
+        if not _close_transaction(self, False):
+            self.error = "another transaction is active; nothing was committed"
+            return False
         f = self.feature()
         if f is not None:
             self.committed.append(f)
@@ -884,6 +946,7 @@ class PrimitivePanel:
         _remembered[self.command] = {"type": v["type"], "dims": dict(v["dims"]),
                                      "vector": self.vector.currentText() if self.vector is not None else None,
                                      "reverse": self.reverse.isChecked() if self.reverse is not None else False}
+        return True
 
     def _end(self, outcome, note="", abort=False):
         if not self.open:
@@ -891,13 +954,17 @@ class PrimitivePanel:
         if abort:
             try:
                 self._restore_visibility()
-                if App.getActiveTransaction():
-                    App.closeActiveTransaction(True)
+                if _foreign_transaction(self):
+                    note = (note + "; " if note else "") + "another transaction is active; left alone"
+                else:
+                    _close_transaction(self, True)
                 if self.doc.Name in App.listDocuments():
                     self.doc.recompute()
             except Exception as e:
                 note = (note + "; " if note else "") + f"abort failed: {e}"
         self.open = False
+        sf.manager().pop_cue(self.cue_text)
+        sf.manager().deactivate_command(self.command)
         if self.timer is not None:
             self.timer.stop()
         if getattr(self, "esc", None) is not None:
@@ -935,8 +1002,10 @@ class PrimitivePanel:
 
 
 class _EscFilter(QtCore.QObject):
-    """Esc anywhere in the main window cancels, as NX's Esc does. A shortcut on Esc would take the key before the
-    task panel sees it, so the shortcut override is claimed as well (as controller._CancelFilter does)."""
+    """Esc in the panel or the 3D view cancels, as NX's Esc does; Esc in a text field
+    elsewhere (the Command Finder, a quantity field outside the panel) is that field's.
+    A shortcut on Esc would take the key before the task panel sees it, so the shortcut
+    override is claimed as well (as controller._CancelFilter does)."""
 
     def __init__(self, panel):
         super().__init__()
@@ -953,6 +1022,8 @@ class _EscFilter(QtCore.QObject):
             return False                       # Esc closes the open list first
         if QtWidgets.QApplication.activeModalWidget() is not None:
             return False
+        if not esc_cancels(obj, roots=(getattr(self.panel, "form", None),)):
+            return False
         if t == QtCore.QEvent.ShortcutOverride:
             ev.accept()
         else:
@@ -960,13 +1031,9 @@ class _EscFilter(QtCore.QObject):
         return True
 
 
-def _dialog_button(which):
-    dock = Gui.getMainWindow().findChild(QtWidgets.QDockWidget, "Tasks")
-    for box in dock.findChildren(QtWidgets.QDialogButtonBox) if dock is not None else []:
-        b = box.button(which)
-        if b is not None:
-            return b
-    return None
+def _dialog_button(which, form=None):
+    """The button of the dialog that holds form (qt.dialog_button), not another dialog's."""
+    return dialog_button(which, form)
 
 
 def _update_commands():
@@ -998,8 +1065,10 @@ def start(command, feature=None):
         import traceback
         App.Console.PrintError(f"NXStyle: {command} could not start: {e}\n{traceback.format_exc()}")
         panel.error = f"{command} could not start: {type(e).__name__}: {e}"
+        own = _own_dialog_open(panel)
         panel._end("failed", panel.error, abort=True)
-        Gui.Control.closeDialog()
+        if own:
+            Gui.Control.closeDialog()
         return None
     return panel
 

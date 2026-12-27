@@ -101,9 +101,15 @@ def analyse(layout, hole1, pin1, hole2, pin2, dh, dp, slot_length=None, dT=0.0, 
         c = 0.5 * (hole1[0] + hole2[0] - pin1[1] - pin2[1]) - gap_worst - growth
         c_best = 0.5 * (hole1[1] + hole2[1] - pin1[0] - pin2[0]) - gap_best
         e_max = 0.5 * (hole1[1] - pin1[0] + hole2[1] - pin2[0])
-        # the angle is largest for the shortest, most equal spacings the tolerances allow
+        # the angle is largest for the shortest, most equal spacings the tolerances allow: the
+        # shortest common spacing when the ranges overlap, else the adjacent (closest) endpoints
         lo = max(dh[0], dp[0])
-        d_h, d_p = (lo, lo) if lo <= min(dh[1], dp[1]) else (dh[0], dp[0])
+        if lo <= min(dh[1], dp[1]):
+            d_h, d_p = lo, lo
+        elif dp[1] < dh[0]:
+            d_h, d_p = dh[0], dp[1]
+        else:
+            d_h, d_p = dh[1], dp[0]
         rot = rotation_two_holes(d_h, d_p, e_max)
         simple = (max(hole1[1] - pin1[0], hole2[1] - pin2[0])) / dp[0]
         trans = 0.5 * min(hole1[1] - pin1[0], hole2[1] - pin2[0])

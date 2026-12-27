@@ -9,6 +9,7 @@ default is written to ``nxstyle.defaults.json`` next to it for reference.
 import copy
 import json
 import os
+import re
 
 import FreeCAD as App
 
@@ -28,7 +29,8 @@ DEFAULTS = {
     "hide_native_toolbars": True,      # FreeCAD's own toolbars stay hidden (Tools > FreeCAD Menus and Toolbars shows them)
     "floating_task_panel": False,      # True = feature dialogs float over the graphics window like NX
     "stylesheet": "auto",                # FreeCAD's light stylesheet for this version; or a file name
-    "theme": "nx",                     # "nx" = NXStyle's light theme over that stylesheet; "none" = FreeCAD's look
+    "theme": "nx",                     # "nx" = NXStyle's theme over that stylesheet; "none" = FreeCAD's look
+    "theme_mode": "light",             # "light", "dark" or "system" (follow the OS); the Customise dialog's Theme tab overrides this
     "icon_theme": "nx",                # "nx" = original NX-inspired Modeling/Sketch icons; "freecad" = native icons
     "background": "studio",               # studio, white, light, light_gray_gradient, dark_gray_gradient or dark (View > Background)
     "colors": {                        # preselection, selection, body and edge colours of the graphics window
@@ -60,6 +62,26 @@ DEFAULTS = {
     # sketch curves and points take typed coordinates, as NX's XC/YC input boxes: "position" = FreeCAD's on-view
     # parameters 'Position and dimensions'; "dimensions" (FreeCAD's default), "none", or "freecad" (leave alone)
     "sketch_input": "position",
+    # NX inference settings: which relations NXStyle may infer while drawing
+    # (Sketch tab > Inference Settings writes these). Host-tool inference
+    # NXStyle does not control is named in that dialog.
+    "sketch_inference": {
+        "coincident": True, "point_on_curve": True, "tangent": True,
+        "horizontal_vertical": True, "parallel": True, "perpendicular": True,
+        "equal": True, "symmetric": True,
+    },
+    # NX Drafting Preferences / customer defaults (Drafting tab > Drafting Preferences
+    # writes these; a sheet can override them for itself). standard: ISO/ASME/JIS/DIN;
+    # projection follows the standard unless set; arrow_style: filled/open/tick/dot/none.
+    "drafting": {
+        "standard": "ISO",
+        "projection": "First angle",
+        "decimals": 2,
+        "tolerance_type": "none",
+        "text_height": 3.5,
+        "arrow_style": "filled",
+        "arrow_size": 3.5,
+    },
     "nx_shortcuts": True,              # bind the NX keys (see Keyboard shortcuts); false keeps FreeCAD's
     # preferences the launcher copies from your normal FreeCAD at every start, which it only reads: "navigation"
     # (style, orbit style, zoom; the NX-Style settings navigation, zoom_at_cursor and invert_wheel_zoom you set
@@ -80,6 +102,7 @@ DEFAULTS = {
     "motion": "jmodelica",             # the Motion application: "jmodelica" (compiled by it), or "none"
     "jmodelica_home": "",              # a JModelica of your own (its folder); "" = the installed one is found
     "nxt": False,                      # the FreeCAD-Nxt add-on (model panel, Property Inspector), trial: off by default
+    "part_navigator": True,            # NXStyle's own Part Navigator; false = FreeCAD's tree renamed (with --nxt, Nxt's panel is the Part Navigator either way)
     "manufacturing": "carbon",         # manufacturing ERP/MES/quality: "carbon" (a Carbon server), or "none"
     "carbon": {                        # The Carbon connection; PLM › Manufacturing Connection sets it, never the API key.
         "url": "",                     # url: https://app.carbon.ms (Carbon Cloud) or your own server.
@@ -165,12 +188,57 @@ def user_file():
     return path
 
 
-def _merge(base, over):
+COLOUR = re.compile(r"#[0-9A-Fa-f]{6}\Z")
+# settings whose documented forms differ from their default's type (see DEFAULTS):
+# import_preferences is a list, true, or a comma list; normal_profile a folder or
+# {"config": ..., "data": ...}
+POLYMORPHIC = {"import_preferences": (list, bool, str), "normal_profile": (str, dict)}
+
+
+def _type_ok(default, value, key):
+    if key in POLYMORPHIC:
+        return isinstance(value, POLYMORPHIC[key]) and not (
+            key == "import_preferences" and isinstance(value, list)
+            and not all(isinstance(x, str) for x in value))
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if isinstance(default, list):
+        return isinstance(value, list)
+    return isinstance(value, type(default))
+
+
+def _merge(base, over, path=""):
+    """Merge user settings over the defaults, validating against the defaults' types.
+
+    A value of the wrong JSON type (a hand-edited "colors": "red", "carbon": null, a
+    short hex colour) is ignored with a warning naming the setting, so one bad value
+    falls back to its default instead of disabling a whole shell setup step.
+    Unknown keys are kept (a newer setting read by an older NXStyle)."""
+    if not isinstance(over, dict):
+        return base
     for k, v in over.items():
-        if isinstance(v, dict) and isinstance(base.get(k), dict):
-            _merge(base[k], v)
-        else:
+        where = f"{path}.{k}" if path else k
+        if k not in base:
             base[k] = v
+        elif isinstance(base[k], dict):
+            if isinstance(v, dict):
+                _merge(base[k], v, where)
+            else:
+                App.Console.PrintWarning(
+                    f"NXStyle: ignoring setting {where}={v!r}: expected an object, "
+                    f"using the default {base[k]!r}\n")
+        elif path == "colors" and not (isinstance(v, str) and COLOUR.match(v)):
+            App.Console.PrintWarning(
+                f"NXStyle: ignoring setting {where}={v!r}: expected a #RRGGBB colour, "
+                f"using the default {base[k]!r}\n")
+        elif _type_ok(base[k], v, k if not path else ""):
+            base[k] = v
+        else:
+            App.Console.PrintWarning(
+                f"NXStyle: ignoring setting {where}={v!r}: expected "
+                f"{type(base[k]).__name__}, using the default {base[k]!r}\n")
     return base
 
 

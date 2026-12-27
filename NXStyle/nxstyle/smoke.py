@@ -13,7 +13,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import commands, navigation, prefs, shortcuts
+from . import commands, harness_result, navigation, prefs, shortcuts
 from .qt import QAction, QtCore, QtWidgets, Qt, mouse_event
 
 
@@ -43,11 +43,16 @@ class Smoke:
         self.checks = []
         self.info = {}
         self.steps = list(self.plan())
-        only = [s for s in os.environ.get("NXSTYLE_SMOKE_ONLY", "").split(",") if s]
+        only = [s.strip() for s in os.environ.get("NXSTYLE_SMOKE_ONLY", "").split(",") if s.strip()]
         if only:                         # a developer's quick run: Strata's wait, then only the named steps
+            available = {name for name in dir(self) if name.startswith("s_") and callable(getattr(self, name))}
+            unknown = harness_result.smoke_only_problems(only, available)
+            # a typo must not pass a subset as the run: the subset still runs, the check fails it
+            self.check("NXSTYLE_SMOKE_ONLY names are smoke steps", not unknown,
+                       f"unknown: {unknown}" if unknown else only)
             self.steps = [(fn, d) for fn, d in self.steps if fn.__name__ == "s_wait_strata" or fn.__name__ in only]
             self.steps += [(getattr(self, s), 300) for s in only if s not in [fn.__name__ for fn, _ in self.steps]
-                           and hasattr(self, s)]
+                           and s in available]
         self.planned = [fn.__name__ for fn, _ in self.steps]
         self.ran = []
 
@@ -231,6 +236,11 @@ class Smoke:
         yield self.s_validity, 300
         yield self.s_inspection, 300
         yield self.s_expressions, 800
+        yield self.s_sketch_parity, 300
+        yield self.s_assembly_ui, 300
+        yield self.s_drafting_dim, 300
+        yield self.s_pmi_panels, 300
+        yield self.s_customize_clip, 300
         yield self.s_keys_displaced, 100         # after the workbenches the steps above load
         yield self.s_nxt, 300                   # last: drives Nxt's commands on a document of its own
         yield self.s_final, 100
@@ -333,8 +343,12 @@ class Smoke:
         self.check("FreeCAD toolbars hidden", not visible, visible)
         self.check("menu bar hidden", not Gui.getMainWindow().menuBar().isVisible())
         missing = shortcuts.report(sh.shortcut_rows)
-        self.check("every NXtips shortcut has a FreeCAD target", sh.shortcut_rows and not missing,
-                   f"{len(sh.shortcut_rows)} rows; missing: {[r['nx'] for r in missing]}")
+        # exact counts, not "some rows": deleting a binding from shortcuts.TABLE must fail here
+        # (65 NXtips bindings, README's "all 65", + Play Journal's Alt+F8 + the 10 keyboard-access keys = 76 rows)
+        nxtips = [r for r in sh.shortcut_rows if r["context"] != "global"]
+        self.check("every NXtips shortcut has a FreeCAD target",
+                   len(sh.shortcut_rows) == 76 and len(nxtips) == 66 and not missing,
+                   f"{len(sh.shortcut_rows)} rows ({len(nxtips)} NXtips); missing: {[r['nx'] for r in missing]}")
         self.info["shortcut_rows"] = sh.shortcut_rows
         from .ribbon import command_actions
         no_icon = [a["id"] for a in sh.apps
@@ -809,7 +823,7 @@ class Smoke:
         from .finder import ROLE_CMD, ROLE_TITLE
         cf = self.shell.finder
         title = next((cf.model.item(r).data(ROLE_TITLE) for r in range(cf.model.rowCount())
-                      if cf.model.item(r).data(ROLE_CMD) == "Std_ViewFitAll"), "Fit all")
+                      if cf.model.item(r).data(ROLE_CMD) == "Std_ViewTrimetric"), "Trimetric")
         self._finder_runs = []
         self._finder_on_run = cf.on_run
         cf.on_run = self._finder_runs.append
@@ -847,7 +861,7 @@ class Smoke:
         self.info["last_command"] = commands.last_command["name"]
         Gui.runCommand("NXStyle_RepeatCommand")
         doc.recompute()
-        self.check("Repeat Command (Quick Access Toolbar; F4 is Touch Mode, as in NXtips)", len(doc.Objects) == n0 + 2 and commands.last_command["name"] == "Part_Cylinder",
+        self.check("Repeat Command (F4, as in the NX textbooks)", len(doc.Objects) == n0 + 2 and commands.last_command["name"] == "Part_Cylinder",
                    f"objects {n0} -> {len(doc.Objects)}, last={commands.last_command['name']}")
 
     def s_sketch_enter(self):
@@ -891,7 +905,7 @@ class Smoke:
                    rows and not greyed, greyed)
         tested, bad = self.press_keys("sketch")
         self.check(f"sketch key presses reach their commands through Qt's shortcut dispatch ({tested} keys; "
-                   "dispatch only)", tested and not bad, bad)
+                   "dispatch only)", tested == 14 and not bad, bad)   # the 14 sketch-context bindings
 
     def s_profile(self):
         """Profile (Z) with real key and mouse events: a click on the first point closes the outline, and one
@@ -2381,6 +2395,13 @@ class Smoke:
 
     def s_expressions(self):
         Gui.runCommand("NXStyle_Expressions")
+        from . import expressions_ui
+        panel = expressions_ui.current()
+        self.check("Expressions dialog (Ctrl+E) opens over the sheet",
+                   panel is not None and panel.open,
+                   type(panel).__name__ if panel else None)
+        if panel is not None:
+            panel.cancel()
 
     def s_final(self):
         self.info["Strata PanelVisible at the end"] = App.ParamGet(
@@ -2402,7 +2423,7 @@ class Smoke:
         self.check("Strata's own toolbar stays hidden (no fight with NXStyle)", shown == 0,
                    f"seen visible in {shown} of 30 samples over 3 s")
         doc = App.ActiveDocument
-        self.check("Expressions sheet (Ctrl+E)", doc is not None and doc.getObject("Expressions") is not None)
+        self.check("Expressions sheet behind the dialog (Ctrl+E)", doc is not None and doc.getObject("Expressions") is not None)
         self.check("back to Modeling", self.shell.ribbon.tab_names() == expected_tabs(),
                    self.shell.ribbon.tab_names())
         self.shell.ribbon.select("Application")
@@ -2468,7 +2489,9 @@ class Smoke:
         if app.activeWindow() is None and hasattr(app, "setActiveWindow"):
             # a hidden desktop has no foreground window; window shortcuts need one
             app.setActiveWindow(mw)
-        self.info[f"active window ({context})"] = type(app.activeWindow()).__name__ if app.activeWindow() else None
+        w = app.activeWindow()      # a dialog here swallows the keys: say which one
+        self.info[f"active window ({context})"] = f"{type(w).__name__} {w.objectName()!r} {w.windowTitle()!r}" \
+            if w else None
         target.setFocus()
         results = []
         probe = ShortcutProbe()
@@ -2530,7 +2553,8 @@ class Smoke:
         Gui.Selection.addSelection(doc.Name, "Box")
         tested, bad = self.press_keys("doc")
         self.check(f"real key presses reach their commands through Qt's shortcut dispatch ({tested} keys; "
-                   "dispatch only: the probe stops the command from running)", tested and not bad, bad)
+                   "dispatch only: the probe stops the command from running)",
+                   tested == 53 and not bad, bad)   # 52 doc-context bindings + FreeCAD's Space
         self.s_keys_in_text_field()
         # independent of Qt's dispatch: no other action holds an NX key or a chord starting with it
         inst = shortcuts.instance()
@@ -2590,7 +2614,7 @@ class Smoke:
         big = 44 in sizes
         Gui.runCommand("NXStyle_TouchMode")
         sizes_after = page_sizes()
-        self.check("Touch Mode (F4) enlarges ribbon icons and back", big and 44 not in sizes_after,
+        self.check("Touch Mode (Command Finder) enlarges ribbon icons and back", big and 44 not in sizes_after,
                    f"on {sorted(sizes)}, off {sorted(sizes_after)}")
         Gui.runCommand("NXStyle_Refresh")
         lazy = [e for e in shortcuts.TABLE if e.workbench]
@@ -2932,6 +2956,31 @@ class Smoke:
             if before is not None and before.Name in App.listDocuments():
                 App.setActiveDocument(before.Name)
                 Gui.getDocument(before.Name)
+
+    def s_sketch_parity(self):
+        """Dynamic dimensions and Tab, Rapid Dimension, Relations Browser, Pattern Curve (smoke_sketch_parity.py)."""
+        from . import smoke_sketch_parity
+        smoke_sketch_parity.run(self)
+
+    def s_assembly_ui(self):
+        """The Assembly navigators and dialogs (smoke_assembly.py)."""
+        from . import smoke_assembly
+        smoke_assembly.run(self)
+
+    def s_drafting_dim(self):
+        """Drafting dimensions, Section View and Parts List on a sheet (smoke_drafting_dim.py)."""
+        from . import smoke_drafting_dim
+        smoke_drafting_dim.run(self)
+
+    def s_pmi_panels(self):
+        """The PMI tab's other buttons (smoke_pmi_panels.py)."""
+        from . import smoke_pmi_panels
+        smoke_pmi_panels.run(self)
+
+    def s_customize_clip(self):
+        """Customize and Clip Section (smoke_customize.py)."""
+        from . import smoke_customize
+        smoke_customize.run(self)
 
     def s_selection(self):
         """Selection scope and look-alike occurrences, QuickPick, select-through, gate layers, collectors in

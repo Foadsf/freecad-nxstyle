@@ -2,7 +2,7 @@
 
 The NX bindings follow [Foadsf/NXtips](https://github.com/Foadsf/NXtips), plus Ctrl+T (Move Object) from the NX textbooks. Every key below was pressed through Qt's real shortcut system by the self-test (`launch_nx.py --smoke-test`) on FreeCAD 1.0.2 and 1.1.4 and reached its FreeCAD command, with no other action holding the key. Sketch keys were tested in sketch edit mode.
 
-One difference from the NX textbooks: NXtips binds **F4 to Touch Mode**, while two textbooks give F4 as Repeat Command. This project follows NXtips; Repeat Command stays on the Quick Access Toolbar.
+One difference from NXtips: NXtips binds **F4 to Touch Mode**, while two NX textbooks give F4 as Repeat Command. This project follows the textbooks — F4 repeats the last modelling command; Touch Mode stays available in the Command Finder.
 
 | NX command | Key | FreeCAD command | Where | Note |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ One difference from the NX textbooks: NXtips binds **F4 to Touch Mode**, while t
 | Quick Trim | <kbd>T</kbd> | `Sketcher_Trimming` | sketch |  |
 | Quick Extend | <kbd>E</kbd> | `Sketcher_Extend` | sketch |  |
 | Fillet | <kbd>F</kbd> | `Sketcher_CreateFillet` | sketch |  |
-| Rapid Dimension | <kbd>D</kbd> | `Sketcher_Dimension` | sketch |  |
+| Rapid Dimension | <kbd>D</kbd> | `NXStyle_RapidDimension` | sketch | NX dimension dialog; scales a fresh profile to its first dimension |
 | Geometric Constraints | <kbd>C</kbd> | `NXStyle_GeometricConstraints` | sketch | NX's gallery as a menu; each choice runs FreeCAD's tool on the selection |
 | Finish Sketch | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | `Sketcher_LeaveSketch` | sketch |  |
 | Hide | <kbd>Ctrl</kbd>+<kbd>B</kbd> | `NXStyle_Hide` (`Std_HideSelection` outside a sketch) | anywhere | in a sketch: the selected dimensions and constraints (FreeCAD's virtual space) |
@@ -70,8 +70,8 @@ One difference from the NX textbooks: NXtips binds **F4 to Touch Mode**, while t
 | Customize | <kbd>Ctrl</kbd>+<kbd>1</kbd> | `Std_DlgCustomize` | anywhere |  |
 | User Interface Preferences | <kbd>Ctrl</kbd>+<kbd>2</kbd> | `Std_DlgPreferences` | anywhere |  |
 | Layer Settings | <kbd>Ctrl</kbd>+<kbd>L</kbd> | `Draft_LayerManager` | anywhere | FreeCAD's Draft layer manager |
-| Expressions | <kbd>Ctrl</kbd>+<kbd>E</kbd> | `NXStyle_Expressions` | anywhere | a spreadsheet named Expressions |
-| Touch Mode | <kbd>F4</kbd> | `NXStyle_TouchMode` | anywhere | larger ribbon and bar icons |
+| Expressions | <kbd>Ctrl</kbd>+<kbd>E</kbd> | `NXStyle_Expressions` | anywhere | the Expressions dialog over the spreadsheet named Expressions |
+| Repeat Command | <kbd>F4</kbd> | `NXStyle_RepeatCommand` | anywhere | runs the last modelling command again; Touch Mode (larger icons) has no key |
 
 ## Keyboard access (NX-Style's own keys, not NX defaults)
 

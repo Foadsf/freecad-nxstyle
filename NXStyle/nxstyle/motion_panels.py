@@ -64,7 +64,8 @@ class SimulationView(_View):
 
 ICONS = {"Link": "link", "Driver": "driver", "JointProperties": "friction", "Spring": "spring", "Force": "force",
          "Torque": "torque", "Robot": "robot_tool", "RobotMove": "robot_move", "LengthTolerance": "length_tolerance",
-         "JointTolerance": "joint_tolerance", "Accuracy": "accuracy", "DesignVariable": "variable", "DesignGoal": "goal"}
+         "JointTolerance": "joint_tolerance", "Accuracy": "accuracy", "DesignVariable": "variable", "DesignGoal": "goal",
+         "DCMotor": "dc_motor", "Stepper": "stepper", "Servo": "servo", "Sensor": "sensor"}
 
 
 class ElementView(_View):

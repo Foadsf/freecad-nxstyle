@@ -12,7 +12,7 @@ Qt ignores a key that two enabled actions share, and a single key such as
 key used here is first taken away from every other action in the window.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import FreeCAD as App
 import FreeCADGui as Gui
@@ -80,7 +80,8 @@ TABLE = [
           note="redraws the view; recompute stays on FreeCAD's Ctrl+R"),
     Entry("Toggle WCS Display", "W", "Std_AxisCross", nx_id="UG_WCS_DISPLAY",
           note="FreeCAD's axis cross at the origin; FreeCAD has no movable WCS"),
-    Entry("Edit Section", "Ctrl+H", ["Part_SectionCut", "Std_ToggleClipPlane"], nx_id="UG_VIEW_SECTIONING"),
+    Entry("Edit Section", "Ctrl+H", ["NXStyle_ClipSection", "Part_SectionCut"], nx_id="UG_VIEW_SECTIONING",
+          note="the Clip Section dialog: plane, offset, cap and section curves"),
     Entry("Toggle Full Screen", "Alt+Return", "Std_MainFullscreen", nx_id="UG_VIEW_FULL_SCREEN_MODE"),
     # ---- Modeling
     Entry("Extrude", "X", ["NXStyle_Extrude", "PartDesign_Pad"], nx_id="UG_MODELING_EXTRUDED_FEATURE",
@@ -100,7 +101,7 @@ TABLE = [
     Entry("Quick Trim", "T", "Sketcher_Trimming", "sketch"),
     Entry("Quick Extend", "E", "Sketcher_Extend", "sketch"),
     Entry("Fillet", "F", "Sketcher_CreateFillet", "sketch"),
-    Entry("Rapid Dimension", "D", ["Sketcher_Dimension", "Sketcher_ConstrainDistance"], "sketch"),
+    Entry("Rapid Dimension", "D", ["NXStyle_RapidDimension", "Sketcher_Dimension"], "sketch"),
     Entry("Geometric Constraints", "C", ["NXStyle_GeometricConstraints", "Sketcher_ConstrainCoincidentUnified"],
           "sketch", note="NX's gallery as a menu; each choice runs FreeCAD's tool on the selection"),
     Entry("Finish Sketch", "Ctrl+Q", "Sketcher_LeaveSketch", "sketch", nx_id="UG_DIRECT_SKETCH_FINISH"),
@@ -128,12 +129,14 @@ TABLE = [
     Entry("Layout", "Ctrl+Shift+Y", "NXStyle_App_draft", note="FreeCAD's Draft 2D workbench"),
     Entry("Shape Studio", "Ctrl+Alt+S", "NXStyle_App_shape_studio", note="FreeCAD's Surface workbench"),
     # ---- Other
-    Entry("Customize", "Ctrl+1", "Std_DlgCustomize"),
+    Entry("Customize", "Ctrl+1", "NXStyle_Customize",
+          note="Quick Access, ribbon, keyboard, roles and theme; FreeCAD's own Customize stays on Tools"),
     Entry("User Interface Preferences", "Ctrl+2", "Std_DlgPreferences"),
     Entry("Layer Settings", "Ctrl+L", "Draft_LayerManager", workbench="DraftWorkbench",
           note="FreeCAD's Draft layer manager"),
-    Entry("Expressions", "Ctrl+E", "NXStyle_Expressions", note="a spreadsheet named Expressions"),
-    Entry("Touch Mode", "F4", "NXStyle_TouchMode", note="larger ribbon and bar icons"),
+    Entry("Expressions", "Ctrl+E", "NXStyle_Expressions", note="the Expressions dialog over the spreadsheet named Expressions"),
+    Entry("Repeat Command", "F4", "NXStyle_RepeatCommand",
+          note="runs the last modelling command again; Touch Mode (larger icons) has no key"),
     # ---- Keyboard access (NXStyle extensions, not claimed NX defaults). Keys no FreeCAD command holds: F10 is
     # Std_MacroStepOver and Ctrl+Space BIM's Arch_ToggleSubs, so the Finder is Alt+Q (Office's command search)
     # and the ribbon Alt+0, beside the other areas' Alt+1 to Alt+5. The smoke lists what any of these displaces.
@@ -245,14 +248,19 @@ def _cmd_actions():
 class Shortcuts:
     """Applies TABLE; alias keys and fallbacks live on extra QActions in the main window."""
 
-    def __init__(self, shell):
+    def __init__(self, shell, overrides=None, previous=None):
+        self.previous = dict(previous or {})     # {key: command} the instance before this one set
         self.shell = shell
+        self.overrides = dict(overrides or {})
         self.mw = Gui.getMainWindow()
         self.aliases = {}       # key -> QAction
         self.targets = {}       # key -> QAction that should fire
         self.commands = {}      # key -> command whose own action is the target (not an alias)
         self.rows = []          # report rows
-        self.entries = list(TABLE)
+        # the user's rebinding (Customise > Keyboard) replaces the NX default key;
+        # an empty override unbinds the entry
+        self.entries = [replace(e, keys=self.overrides[e.nx]) if e.nx in self.overrides else e
+                        for e in TABLE]
         self.displaced = {}     # key -> {(FreeCAD command or action, its sequence)} that held it before us
         self.gate = KeyGate(self)
         self.watched = {}
@@ -286,7 +294,9 @@ class Shortcuts:
         wanted = []             # (key, entry, command or "")
         for e in self.entries:
             e.resolved = resolve(e, known)
-            wanted.append((norm(e.keys), e))
+            if e.keys:
+                wanted.append((norm(e.keys), e))
+        self._forget_unbound(known)
         for key, e in wanted:
             act = self._target_action(key, e, primaries)
             if act is not None:
@@ -315,6 +325,22 @@ class Shortcuts:
         QtWidgets.QApplication.instance().installEventFilter(self.gate)
         self.rows = [self._row(k, e) for k, e in wanted]
         return self.rows
+
+    def _forget_unbound(self, known):
+        """FreeCAD stores a key set on a command and gives it back at the next start, so an unbound entry's
+        key is taken out of its preferences: only a key NX-Style set, never one set in FreeCAD itself."""
+        unbound = [e for e in TABLE if self.overrides.get(e.nx) == ""]
+        if not unbound:
+            return
+        stored = App.ParamGet("User parameter:BaseApp/Preferences/Shortcut")
+        for default in unbound:
+            name = resolve(default, known)
+            if not name or name not in known:
+                continue
+            ours = {norm(default.keys)} if default.keys else set()
+            ours |= {key for key, command in self.previous.items() if command == name}
+            if norm(stored.GetString(name, "")) in ours:
+                Gui.Command.get(name).resetShortcut()
 
     def shortcuts_for(self, command):
         """Live keys, including aliases and relocated FreeCAD keys; never infer from defaults."""
@@ -466,12 +492,19 @@ class Shortcuts:
 _instance = None
 
 
-def apply(shell):
+def apply(shell, overrides=None):
     global _instance
+    previous = _instance.commands if _instance is not None else {}
     if _instance is not None:
         QtWidgets.QApplication.instance().removeEventFilter(_instance.gate)
         _instance.disconnect_guards()
-    _instance = Shortcuts(shell)
+        # a rebinding must not leave the old key live on an alias or command action
+        for act in list(_instance.aliases.values()) + list(_instance.targets.values()):
+            try:
+                act.setShortcut(QtGui.QKeySequence())
+            except RuntimeError:
+                pass
+    _instance = Shortcuts(shell, overrides, previous)
     return _instance.apply()
 
 

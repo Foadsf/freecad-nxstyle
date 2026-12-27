@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import json
 import os
 import re
@@ -37,20 +38,30 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODULE_DIR = HERE / "NXStyle"
 APP_ID = "FreeCAD-NXStyle"
-VERSION_RE = re.compile(r"FreeCAD\s+(\d+)\.(\d+)(?:\.(\d+))?")
+VERSION_RE = re.compile(r"FreeCAD\s+(\d+)\.(\d+)(?:\.(\d+))?(?:\s*-?RC(\d+))?", re.I)
+PROTECTED_ENV = {"FREECAD_USER_HOME", "FREECAD_USER_DATA", "FREECAD_USER_TEMP", "NXSTYLE_PROFILE"}
+PROFILE_MARKER = ".nxstyle-profile"
 
 
 # --------------------------------------------------------------------------
 # FreeCAD discovery
 # --------------------------------------------------------------------------
 class Install:
-    def __init__(self, exe: Path, version: tuple[int, int, int] | None):
+    def __init__(self, exe: Path, version: tuple[int, int, int] | None, rc: int | None = None):
         self.exe = exe
         self.version = version
+        self.rc = rc          # release-candidate number, None for a release (or unknown)
 
     @property
     def version_str(self) -> str:
-        return ".".join(map(str, self.version)) if self.version else "unknown"
+        if not self.version:
+            return "unknown"
+        return ".".join(map(str, self.version)) + (f"RC{self.rc}" if self.rc else "")
+
+    @property
+    def sort_key(self):
+        # a release candidate sorts before its release, after any older version
+        return (self.version or (0, 0, 0), self.rc if self.rc is not None else 1 << 30)
 
     def __repr__(self) -> str:  # pragma: no cover - debug aid
         return f"Install({self.exe}, {self.version_str})"
@@ -97,30 +108,55 @@ def version_from_output(text: str) -> tuple[int, int, int] | None:
     return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
 
 
+def _rc_from_output(text: str) -> int | None:
+    m = VERSION_RE.search(text)
+    return int(m.group(4)) if m and m.group(4) else None
+
+
 def version_from_path(gui_exe: Path) -> tuple[int, int, int] | None:
     """A version embedded in the file name ("FreeCAD_1.1.4-Linux-x86_64.AppImage",
     "FreeCAD_26.3.0-RC2-Linux-x86_64.AppImage") or the install folder's name ("FreeCAD 1.0", "FreeCAD 26.3")."""
-    m = (re.search(r"[Ff]ree[Cc][Aa][Dd][ _-]?(\d+)\.(\d+)(?:\.(\d+))?", gui_exe.name)
-         or re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", str(gui_exe.parent.parent.name)))
+    # anchored to a FreeCAD-ish name: an unrelated folder ("~/projects/2.5/bin/freecad") is no version
+    pat = r"[Ff]ree[Cc][Aa][Dd][ _-]?(\d+)\.(\d+)(?:\.(\d+))?(?:[ _-]?RC(\d+))?"
+    m = re.search(pat, gui_exe.name, re.I)
+    if not m:
+        for parent in list(gui_exe.parents)[:4]:
+            m = re.search(pat, parent.name, re.I)
+            if m:
+                break
     return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else None
 
 
+def _rc_from_path(gui_exe: Path) -> int | None:
+    pat = r"[Ff]ree[Cc][Aa][Dd][ _-]?\d+\.\d+(?:\.\d+)?(?:[ _-]?RC(\d+))?"
+    for name in [gui_exe.name] + [p.name for p in list(gui_exe.parents)[:4]]:
+        m = re.search(pat, name, re.I)
+        if m:
+            return int(m.group(1)) if m.group(1) else None
+    return None
+
+
 def probe_version(gui_exe: Path) -> tuple[int, int, int] | None:
+    return _probe_version_rc(gui_exe)[0]
+
+
+def _probe_version_rc(gui_exe: Path) -> tuple[tuple[int, int, int] | None, int | None]:
     cmd = _version_command(gui_exe)
-    found = None
     if cmd:
         try:
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=_clean_env())
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=15, env=_clean_env())
             found = version_from_output(out.stdout + out.stderr)
+            if found:
+                return found, _rc_from_output(out.stdout + out.stderr)
         except (OSError, subprocess.SubprocessError):
-            found = None
-    return found or version_from_path(gui_exe)
+            pass
+    return version_from_path(gui_exe), _rc_from_path(gui_exe)
 
 
 def _clean_env() -> dict:
     env = dict(os.environ)
-    for key in ("FREECAD_USER_HOME", "FREECAD_USER_DATA", "FREECAD_USER_TEMP"):
-        env.pop(key, None)
+    for key in [k for k in env if k.upper() in PROTECTED_ENV]:
+        del env[key]
     return env
 
 
@@ -150,7 +186,7 @@ def _windows_registry_dirs() -> list[Path]:
                             continue
                         loc = winreg.QueryValueEx(sub, "InstallLocation")[0]
                         if loc:
-                            dirs.append(Path(loc))
+                            dirs.append(Path(os.path.expandvars(str(loc).strip().strip('"'))))
                 except OSError:
                     continue
     return dirs
@@ -169,7 +205,10 @@ def candidate_executables() -> list[Path]:
 
     env_exe = os.environ.get("FREECAD_EXE")
     if env_exe:
-        add(Path(env_exe))
+        if Path(env_exe).is_file():
+            add(Path(env_exe))
+        else:
+            print(f"warning: FREECAD_EXE={env_exe} is not a file; ignoring it", file=sys.stderr)
 
     for name in _exe_names():
         hit = shutil.which(name)
@@ -205,48 +244,144 @@ def candidate_executables() -> list[Path]:
         for p in ("/usr/bin/freecad", "/usr/local/bin/freecad", "/usr/bin/FreeCAD",
                   "/snap/bin/freecad"):
             add(Path(p))
+        for img in Path.home().glob("FreeCAD*.AppImage"):
+            add(img)
         for img in Path.home().glob("*/FreeCAD*.AppImage"):
             add(img)
     return found
 
 
-def discover() -> list[Install]:
-    installs = [Install(exe, probe_version(exe)) for exe in candidate_executables()]
-    installs.sort(key=lambda i: i.version or (0, 0, 0), reverse=True)
+def discover(probe: bool = True) -> list[Install]:
+    """The FreeCAD installs found, newest first. probe=False runs nothing (for --list/--dry-run):
+    versions then come from file/folder names only and may be unknown."""
+    exes = candidate_executables()
+    if probe and len(exes) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(8, len(exes))) as pool:
+            versions = list(pool.map(_probe_version_rc, exes))
+    elif probe:
+        versions = [_probe_version_rc(e) for e in exes]
+    else:
+        versions = [(version_from_path(e), _rc_from_path(e)) for e in exes]
+    installs = [Install(exe, ver, rc) for exe, (ver, rc) in zip(exes, versions)]
+    installs.sort(key=lambda i: i.sort_key, reverse=True)
     return installs
 
 
 # --------------------------------------------------------------------------
 # Private profile
 # --------------------------------------------------------------------------
+def _abs_env(name: str, default: Path) -> Path:
+    """An environment folder, or default when it is unset or relative (the XDG spec says a relative
+    XDG_* value must be ignored; a relative APPDATA/LOCALAPPDATA would resolve against the cwd)."""
+    value = os.environ.get(name, "")
+    return Path(value).expanduser() if value and Path(value).expanduser().is_absolute() else default
+
+
 def default_profile_root() -> Path:
     if os.name == "nt":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / APP_ID
+        return _abs_env("LOCALAPPDATA", Path.home() / "AppData/Local") / APP_ID
     if sys.platform == "darwin":
         return Path.home() / "Library/Application Support" / APP_ID
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / APP_ID.lower()
+    return _abs_env("XDG_DATA_HOME", Path.home() / ".local/share") / APP_ID.lower()
 
 
 def vanilla_dirs() -> list[Path]:
     """Directories a normal FreeCAD uses; the NX profile must stay out of them."""
     dirs = []
     if os.name == "nt":
-        dirs.append(Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "FreeCAD")
+        dirs.append(_abs_env("APPDATA", Path.home() / "AppData/Roaming") / "FreeCAD")
+        dirs.append(_abs_env("LOCALAPPDATA", Path.home() / "AppData/Local") / "FreeCAD")
     elif sys.platform == "darwin":
         dirs.append(Path.home() / "Library/Application Support/FreeCAD")
         dirs.append(Path.home() / "Library/Preferences/FreeCAD")
     else:
+        # the same bases normal_profile() uses, plus the legacy folders
         dirs += [Path.home() / ".FreeCAD", Path.home() / ".config/FreeCAD",
-                 Path.home() / ".local/share/FreeCAD"]
-    return [d.resolve() for d in dirs]
+                 Path.home() / ".local/share/FreeCAD",
+                 _abs_env("XDG_CONFIG_HOME", Path.home() / ".config") / "FreeCAD",
+                 _abs_env("XDG_DATA_HOME", Path.home() / ".local/share") / "FreeCAD"]
+    out = []
+    for d in dirs:
+        r = d.resolve()
+        if r not in out:
+            out.append(r)
+    return out
 
 
 def _is_within(child: Path, parent: Path) -> bool:
+    # Windows and (usually) macOS filesystems are case-insensitive: compare case-folded there, so a
+    # differently-cased spelling of the vanilla folder cannot slip past the refusal
+    fold = os.name == "nt" or sys.platform == "darwin"
+    c = child.resolve().parts
+    p = Path(parent).resolve().parts
+    if fold:
+        c = tuple(x.casefold() for x in c)
+        p = tuple(x.casefold() for x in p)
+    return len(c) >= len(p) and c[:len(p)] == p
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Write via a temp file in the same folder + os.replace, so a crash or a concurrent reader
+    never sees a truncated file. A symlinked target is refused, never written through."""
+    if path.is_symlink():
+        raise SystemExit(f"Refusing to write through the symlink {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
     try:
-        child.resolve().relative_to(parent)
-        return True
-    except ValueError:
-        return False
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+@contextlib.contextmanager
+def _profile_lock(profile: Path, blocking: bool = True):
+    """An advisory lock file in the profile, held around seed/import/reset so concurrent starts
+    do not write user.cfg over each other. Yields False when blocking=False and it is held."""
+    profile.mkdir(parents=True, exist_ok=True)
+    handle = open(profile / ".nxstyle.lock", "a+b")
+    locked = False
+    try:
+        if os.name == "nt":
+            import msvcrt
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK if not blocking else msvcrt.LK_LOCK, 1)
+                    locked = True
+                    break
+                except OSError:
+                    if not blocking:
+                        break
+                    time.sleep(0.1)
+        else:
+            import fcntl
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked = True
+            except OSError:
+                locked = False
+        yield locked
+    finally:
+        if locked:
+            with contextlib.suppress(Exception):
+                if os.name == "nt":
+                    import msvcrt
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle, fcntl.LOCK_UN)
+        handle.close()
+
+
+def _looks_like_profile(profile: Path) -> bool:
+    return ((profile / PROFILE_MARKER).is_file() or (profile / "config" / "user.cfg").is_file()
+            or (profile / "config" / "nxstyle.json").is_file() or (profile / "nxstyle.json").is_file())
 
 
 def prepare_profile(profile: Path, reset: bool = False) -> dict[str, Path]:
@@ -254,7 +389,23 @@ def prepare_profile(profile: Path, reset: bool = False) -> dict[str, Path]:
     for vd in vanilla_dirs():
         if _is_within(profile, vd) or _is_within(vd, profile):
             raise SystemExit(f"Refusing to use {profile}: it overlaps the normal FreeCAD folder {vd}")
+    home, here = Path.home().resolve(), HERE.resolve()
+    if profile.parent == profile or profile in (home, here):
+        raise SystemExit(f"Refusing to use {profile} as the NX profile: it is not a profile folder")
     if reset and profile.exists():
+        # --reset-profile deletes recursively: only a folder that is empty or recognisably an NX
+        # profile may go, never an arbitrary directory a typo named, and never an ancestor of
+        # the home folder or of this checkout
+        if not profile.is_dir():
+            raise SystemExit(f"Refusing to reset {profile}: it is not a folder")
+        if _is_within(home, profile) or _is_within(here, profile):
+            raise SystemExit(f"Refusing to reset {profile}: it contains the home folder or NX-Style itself")
+        if any(profile.iterdir()) and not _looks_like_profile(profile):
+            raise SystemExit(f"Refusing to reset {profile}: it does not look like an NX-Style profile "
+                             f"(no {PROFILE_MARKER} or config/user.cfg), so nothing was deleted")
+        with _profile_lock(profile, blocking=False) as locked:
+            if not locked:
+                raise SystemExit(f"Refusing to reset {profile}: another NX-Style start is using it")
         shutil.rmtree(profile)
     paths = {
         "home": profile / "config",   # user.cfg / system.cfg
@@ -262,9 +413,27 @@ def prepare_profile(profile: Path, reset: bool = False) -> dict[str, Path]:
         "temp": profile / "temp",
     }
     # FreeCAD ignores these variables unless the directories already exist.
-    for p in paths.values():
-        p.mkdir(parents=True, exist_ok=True)
-    (paths["data"] / "Mod").mkdir(exist_ok=True)
+    try:
+        for p in paths.values():
+            p.mkdir(parents=True, exist_ok=True)
+        (paths["data"] / "Mod").mkdir(exist_ok=True)
+    except OSError as e:
+        raise SystemExit(f"Cannot create the NX profile folders in {profile}: {e}") from None
+    # a profile sub-folder that is a symlink/junction out of the profile (into the normal
+    # FreeCAD profile, say) would break the isolation the overlap check above promises
+    for name, p in list(paths.items()) + [("Mod", paths["data"] / "Mod")]:
+        resolved = p.resolve()
+        if not _is_within(resolved, profile):
+            raise SystemExit(f"Refusing to use {profile}: its {name} folder {p} resolves to {resolved}, "
+                             "outside the NX profile")
+        for vd in vanilla_dirs():
+            if _is_within(resolved, vd) or _is_within(vd, resolved):
+                raise SystemExit(f"Refusing to use {profile}: its {name} folder overlaps the normal "
+                                 f"FreeCAD folder {vd}")
+    marker = profile / PROFILE_MARKER
+    if not marker.is_file() and not marker.is_symlink():
+        with contextlib.suppress(OSError):
+            marker.write_text("NX-Style profile; --reset-profile may delete this folder.\n", encoding="utf-8")
     return paths
 
 
@@ -275,6 +444,8 @@ def seed_user_cfg(paths: dict[str, Path], version: tuple[int, int, int] | None) 
     that stay the user's choice afterwards: no view cube. Never touches an
     existing user.cfg. Returns True if it wrote one."""
     cfg = paths["home"] / "user.cfg"
+    if cfg.is_symlink():
+        raise SystemExit(f"Refusing to use {cfg}: it is a symlink, so FreeCAD would write outside the NX profile")
     if cfg.exists():
         return False
     import xml.etree.ElementTree as ET
@@ -301,7 +472,13 @@ def seed_user_cfg(paths: dict[str, Path], version: tuple[int, int, int] | None) 
     ET.SubElement(view, "FCBool", Name="ShowNaviCube", Value="0")
     for side in ("OverlayLeft", "OverlayRight", "OverlayTop", "OverlayBottom"):
         ET.SubElement(group(top, "BaseApp", "MainWindow", "DockWindows", side), "FCText", Name="Widgets")
-    ET.ElementTree(root).write(cfg, encoding="UTF-8", xml_declaration=True)
+    import io
+    buf = io.BytesIO()
+    ET.ElementTree(root).write(buf, encoding="UTF-8", xml_declaration=True)
+    with _profile_lock(paths["home"].parent):
+        if cfg.exists():            # a concurrent start seeded it while we waited
+            return False
+        _atomic_write(cfg, buf.getvalue())
     return True
 
 
@@ -312,7 +489,13 @@ def build_env(paths: dict[str, Path], extra: dict | None = None) -> dict:
     env["FREECAD_USER_TEMP"] = str(paths["temp"])
     env["NXSTYLE_PROFILE"] = str(paths["home"].parent)
     if extra:
-        env.update({k: str(v) for k, v in extra.items()})
+        for k, v in extra.items():
+            if str(k).upper() in PROTECTED_ENV:
+                continue            # --env must not defeat the private profile
+            # drop a differently-cased duplicate (Windows environment names are case-insensitive)
+            for old in [e for e in env if e.upper() == str(k).upper() and e != k]:
+                del env[old]
+            env[str(k)] = str(v)
     return env
 
 
@@ -349,14 +532,14 @@ def normal_profile(version: tuple[int, int, int] | None) -> dict[str, Path] | No
     None if there is none. FreeCAD 1.1 keeps one per version in a v<major>-<minor> subfolder (v1-1); the newest one
     not newer than this FreeCAD is taken, else the unversioned folder that FreeCAD 1.0 and older use."""
     if os.name == "nt":
-        base = Path(os.environ.get("APPDATA", Path.home() / "AppData/Roaming")) / "FreeCAD"
+        base = _abs_env("APPDATA", Path.home() / "AppData/Roaming") / "FreeCAD"
         bases = {"config": base, "data": base}
     elif sys.platform == "darwin":
         base = Path.home() / "Library/Application Support/FreeCAD"
         bases = {"config": base, "data": base}
     else:
-        bases = {"config": Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "FreeCAD",
-                 "data": Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "FreeCAD"}
+        bases = {"config": _abs_env("XDG_CONFIG_HOME", Path.home() / ".config") / "FreeCAD",
+                 "data": _abs_env("XDG_DATA_HOME", Path.home() / ".local/share") / "FreeCAD"}
 
     def pick(base: Path) -> Path:
         found = []
@@ -411,7 +594,13 @@ def import_groups(choice) -> list[str]:
         return list(DEFAULT_IMPORT)
     if not choice:
         return []
-    names = [s.strip() for s in (choice.split(",") if isinstance(choice, str) else choice) if s and s.strip()]
+    if isinstance(choice, str):
+        items = choice.split(",")
+    elif isinstance(choice, (list, tuple)) and all(isinstance(x, str) for x in choice):
+        items = list(choice)
+    else:
+        raise ValueError(f"import_preferences must be true, a group name, or a list of group names, not {choice!r}")
+    names = [x.strip() for x in items if x.strip()]
     if "all" in names:
         return list(IMPORT_GROUPS)
     unknown = [n for n in names if n not in IMPORT_GROUPS]
@@ -426,7 +615,10 @@ def normal_macro_dir(src_root, normal_data: Path | None) -> Path | None:
     el = next((e for e in group if e.tag == "FCText" and e.get("Name") == "MacroPath"), None) \
         if group is not None else None
     if el is not None and (el.text or "").strip():
-        return Path(el.text.strip()).expanduser()
+        folder = Path(el.text.strip()).expanduser()
+        if not folder.is_absolute() and normal_data:
+            folder = normal_data / folder     # relative to the profile it belongs to, not the cwd
+        return folder
     return normal_data / "Macro" if normal_data else None
 
 
@@ -434,16 +626,24 @@ def copy_macros(source: Path | None, target: Path) -> dict:
     """Copy the macro files of the normal macro folder (only read) into the NX profile's. A file the NX profile
     already has is kept as it is, so a macro edited in NX-Style is never overwritten."""
     copied, kept = [], []
-    if source is not None and source.is_dir():
+    if source is not None and source.is_dir() and not source.is_symlink():
         target.mkdir(parents=True, exist_ok=True)
-        for f in sorted(source.iterdir()):
-            if not (f.is_file() and f.suffix.lower() in MACRO_SUFFIXES):
+        for f in sorted(source.rglob("*")):
+            if f.is_symlink() or not (f.is_file() and f.suffix.lower() in MACRO_SUFFIXES):
+                continue                      # never copy through a symlink, in or out
+            if any(part.is_symlink() for part in f.parents if part != source and source in part.parents):
                 continue
-            if (target / f.name).exists():
-                kept.append(f.name)
+            rel = f.relative_to(source)
+            dest = target / rel
+            if os.path.lexists(dest):         # a dangling symlink counts: writing would leave the profile
+                kept.append(rel.as_posix())
             else:
-                shutil.copy2(f, target / f.name)
-                copied.append(f.name)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if dest.parent.is_symlink() or not _is_within(dest.parent.resolve(), target.resolve()):
+                    kept.append(rel.as_posix())
+                    continue
+                shutil.copy2(f, dest)
+                copied.append(rel.as_posix())
     return {"from": str(source) if source else None, "to": str(target), "copied": copied, "kept": kept}
 
 
@@ -461,10 +661,21 @@ def import_preferences(source_cfg: Path, target_cfg: Path, groups: list[str], no
     import copy
     import xml.etree.ElementTree as ET
 
-    src = ET.parse(source_cfg).getroot()
-    tree = ET.parse(target_cfg) if target_cfg.is_file() else ET.ElementTree(ET.Element("FCParameters"))
+    try:
+        src = ET.parse(source_cfg).getroot()
+    except (ET.ParseError, OSError) as e:
+        raise ValueError(f"{source_cfg} (the normal profile's user.cfg) could not be read ({e})") from None
+    if target_cfg.is_symlink():
+        raise ValueError(f"{target_cfg} (the NX profile's user.cfg) is a symlink; refusing to write through it")
+    try:
+        parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
+        tree = ET.parse(target_cfg, parser=parser) if target_cfg.is_file() \
+            else ET.ElementTree(ET.Element("FCParameters"))
+    except (ET.ParseError, OSError) as e:
+        raise ValueError(f"{target_cfg} (the NX profile's user.cfg) could not be read ({e})") from None
     dst = tree.getroot()
     copied: dict[str, dict] = {}
+    changed = not target_cfg.is_file()
     for group in groups:
         for path, names in IMPORT_GROUPS[group]:
             sgroup = _param_group(src, path)
@@ -473,12 +684,12 @@ def import_preferences(source_cfg: Path, target_cfg: Path, groups: list[str], no
             key = "/".join(path)
             if path == ("BaseApp", "Macro", "Macros"):
                 dgroup = _param_group(dst, path, create=True)
-                have = {_script(g): g.get("Name") for g in dgroup.findall("FCParamGroup")}
+                have = {_macro_identity(g): g.get("Name") for g in dgroup.findall("FCParamGroup")}
                 used = {g.get("Name") for g in dgroup.findall("FCParamGroup")}
                 added, present = [], []
                 for g in sgroup.findall("FCParamGroup"):
-                    if _script(g) in have:
-                        present.append({"command": have[_script(g)], "script": _script(g)})
+                    if _macro_identity(g) in have:
+                        present.append({"command": have[_macro_identity(g)], "script": _script(g)})
                         continue
                     n = 0
                     while f"Std_Macro_{n}" in used:
@@ -487,7 +698,8 @@ def import_preferences(source_cfg: Path, target_cfg: Path, groups: list[str], no
                     new.set("Name", f"Std_Macro_{n}")
                     dgroup.append(new)
                     used.add(new.get("Name"))
-                    have[_script(g)] = new.get("Name")
+                    have[_macro_identity(g)] = new.get("Name")
+                    changed = True
                     added.append({"command": new.get("Name"), "script": _script(g)})
                     present.append(added[-1])
                 # "commands": every macro command of the normal profile, as the NX profile now has it
@@ -498,6 +710,7 @@ def import_preferences(source_cfg: Path, target_cfg: Path, groups: list[str], no
                 if old is not None:
                     parent.remove(old)
                 parent.append(copy.deepcopy(sgroup))
+                changed = True
                 copied[key] = {el.get("Name"): _param_value(el) for el in sgroup if el.tag != "FCParamGroup"}
             else:
                 dgroup = _param_group(dst, path, create=True)
@@ -507,14 +720,19 @@ def import_preferences(source_cfg: Path, target_cfg: Path, groups: list[str], no
                     for old in [o for o in dgroup if o.tag != "FCParamGroup" and o.get("Name") == el.get("Name")]:
                         dgroup.remove(old)
                     dgroup.append(copy.deepcopy(el))
+                    changed = True
                     copied.setdefault(key, {})[el.get("Name")] = _param_value(el)
     if "macros" in groups and macro_target is not None:
         copied["macro files"] = copy_macros(normal_macro_dir(src, normal_data), macro_target)
         mgroup = _param_group(dst, ("BaseApp", "Preferences", "Macro"), create=True)
         if not any(e.get("Name") == "MacroPath" for e in mgroup if e.tag == "FCText"):
             ET.SubElement(mgroup, "FCText", Name="MacroPath").text = str(macro_target)
-    target_cfg.parent.mkdir(parents=True, exist_ok=True)
-    tree.write(target_cfg, encoding="UTF-8", xml_declaration=True)
+            changed = True
+    if changed:                       # unchanged: leave the file (and its comments) exactly as it was
+        import io
+        buf = io.BytesIO()
+        tree.write(buf, encoding="UTF-8", xml_declaration=True)
+        _atomic_write(target_cfg, buf.getvalue())
     view = copied.get("/".join(VIEW_GROUP), {})
     settings = {}
     if "navigation" in groups:
@@ -523,6 +741,15 @@ def import_preferences(source_cfg: Path, target_cfg: Path, groups: list[str], no
             if param in view:
                 settings[setting] = view[param]
     return {"source": str(source_cfg), "groups": groups, "parameters": copied, "settings": settings}
+
+
+def _macro_identity(group) -> tuple:
+    """What makes two macro commands the same: the script, or (for a command with no Script) all
+    its other fields, so distinct script-less commands do not collapse into one."""
+    script = _script(group)
+    if script:
+        return ("script", script)
+    return ("fields", tuple(sorted((e.tag, e.get("Name") or "", e.text or "") for e in group)))
 
 
 def _script(group) -> str:
@@ -538,7 +765,7 @@ def bring_preferences(paths: dict[str, Path], groups: list[str], version: tuple[
     decide again. Returns the start-up line."""
     record_path = paths["home"] / IMPORTED_FILE
     if not groups:
-        if record_path.is_file():
+        if record_path.is_file() and not record_path.is_symlink():
             record_path.unlink()
         return "none imported (--import-preferences, or \"import_preferences\" in nxstyle.json, brings yours)"
     import xml.etree.ElementTree as ET
@@ -546,17 +773,18 @@ def bring_preferences(paths: dict[str, Path], groups: list[str], version: tuple[
     normal = normal_dirs(version, normal_dir)
     source = normal["config"] / "user.cfg" if normal else None
     if source is None or not source.is_file() or _is_within(source, paths["home"].parent.resolve()):
-        if record_path.is_file():
+        if record_path.is_file() and not record_path.is_symlink():
             record_path.unlink()
         return f"normal FreeCAD profile not found ({source or 'no user.cfg'}); nothing imported"
     macro_target, macro_note = nx_macro_dir(paths) if "macros" in groups else (None, "")
     try:
-        record = import_preferences(source, paths["home"] / "user.cfg", groups, normal["data"], macro_target)
-    except (ET.ParseError, OSError) as e:
-        if record_path.is_file():
+        with _profile_lock(paths["home"].parent):
+            record = import_preferences(source, paths["home"] / "user.cfg", groups, normal["data"], macro_target)
+    except (ET.ParseError, OSError, ValueError) as e:
+        if record_path.is_file() and not record_path.is_symlink():
             record_path.unlink()
-        return f"nothing imported: {source} could not be read ({e})"
-    record_path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+        return f"nothing imported: {e}"
+    _atomic_write(record_path, json.dumps(record, indent=2).encode("utf-8"))
     return f"{', '.join(groups)} imported from {source} (only read){macro_note}"
 
 
@@ -565,13 +793,14 @@ def normal_dirs(version: tuple[int, int, int] | None, normal_dir="") -> dict[str
     set (one folder for both, as on Windows and macOS, or {"config": ..., "data": ...} for Linux's two), else
     FreeCAD's usual folders (normal_profile)."""
     if isinstance(normal_dir, dict):
-        config, data = normal_dir.get("config") or normal_dir.get("data"), normal_dir.get("data") or \
-            normal_dir.get("config")
+        config = normal_dir.get("config") if isinstance(normal_dir.get("config"), str) else None
+        data = normal_dir.get("data") if isinstance(normal_dir.get("data"), str) else None
+        config, data = config or data, data or config
         return {"config": Path(config).expanduser(), "data": Path(data).expanduser()} if config else None
-    if normal_dir:
+    if isinstance(normal_dir, str) and normal_dir:
         folder = Path(normal_dir).expanduser()
         return {"config": folder, "data": folder}
-    return normal_profile(version)
+    return normal_profile(version)       # unset, or a wrong type in nxstyle.json: treated as unset
 
 
 def nx_macro_dir(paths: dict[str, Path]) -> tuple[Path | None, str]:
@@ -581,6 +810,8 @@ def nx_macro_dir(paths: dict[str, Path]) -> tuple[Path | None, str]:
     import xml.etree.ElementTree as ET
 
     default = paths["data"] / "Macro"
+    if default.is_symlink() or (default.exists() and not _is_within(default.resolve(), paths["home"].parent.resolve())):
+        return None, f"; macro files not copied: the NX profile's macro folder {default} resolves outside it"
     try:
         root = ET.parse(paths["home"] / "user.cfg").getroot()
     except (OSError, ET.ParseError):
@@ -591,6 +822,8 @@ def nx_macro_dir(paths: dict[str, Path]) -> tuple[Path | None, str]:
     if el is None or not (el.text or "").strip():
         return default, ""
     own = Path(el.text.strip()).expanduser()
+    if not own.is_absolute():
+        own = paths["home"].parent.resolve() / own
     if _is_within(own, paths["home"].parent.resolve()):
         return own, ""
     return None, f"; macro files not copied: the NX profile's macro folder is {own}, outside the NX profile"
@@ -655,7 +888,7 @@ def find_user_addons(profile: Path, version: tuple[int, int, int] | None, enable
             taken |= addon_identity(d)
     own = profile / "data" / "Mod"
     for d in sorted(own.iterdir()) if own.is_dir() else []:
-        if d.is_dir():
+        if d.is_dir() and not (d / "ADDON_DISABLED").exists():
             taken |= addon_identity(d)
     load, skipped = [], []
     for d in sorted(mods.iterdir(), key=lambda p: p.name.lower()):
@@ -763,6 +996,19 @@ def settings_report(profile: Path) -> list[str]:
         for k in unknown:
             near = difflib.get_close_matches(k, list(defaults), n=1)
             lines.append(f"unknown setting {k!r} is ignored" + (f" (did you mean {near[0]!r}?)" if near else ""))
+        for key, kinds, what in (("carbon", dict, "an object"), ("normal_profile", (str, dict), "a folder or an object"),
+                                 ("import_preferences", (bool, str, list), "true, a group name or a list"),
+                                 ("user_addons", bool, "true or false")):
+            if key in data and not isinstance(data[key], kinds):
+                lines.append(f"setting {key!r} must be {what}, not {type(data[key]).__name__}: it is ignored")
+        if isinstance(data.get("carbon"), dict):
+            for key in ("url", "api_key_file"):
+                if key in data["carbon"] and not isinstance(data["carbon"][key], str):
+                    lines.append(f"setting 'carbon.{key}' must be a string, not "
+                                 f"{type(data['carbon'][key]).__name__}: it is ignored")
+        if isinstance(data.get("import_preferences"), list) and \
+                not all(isinstance(x, str) for x in data["import_preferences"]):
+            lines.append("setting 'import_preferences' must list group names (strings): it is ignored")
         nav = data.get("navigation")
         if isinstance(nav, str) and nav not in ("nx", "native") and not style_class(nav, styles) \
                 and not (nav.startswith("Gui::") and nav.endswith("NavigationStyle")):
@@ -797,7 +1043,7 @@ def find_strata(profile: Path, disabled: bool = False) -> tuple[Path | None, str
     mods = profile / "data" / "Mod"
     if mods.is_dir():
         for mod in sorted(mods.iterdir()):
-            if (mod / "strata" / "__init__.py").is_file():
+            if (mod / "strata" / "__init__.py").is_file() and not (mod / "ADDON_DISABLED").exists():
                 return None, f"installed in the NX profile ({mod})"
     if (STRATA_DIR / "InitGui.py").is_file():
         return STRATA_DIR, f"bundled ({STRATA_DIR})"
@@ -820,7 +1066,7 @@ def find_katydid(profile: Path, disabled: bool = False) -> tuple[Path | None, st
     mods = profile / "data" / "Mod"
     if mods.is_dir():
         for mod in sorted(mods.iterdir()):
-            if (mod / "katydid" / "__init__.py").is_file():
+            if (mod / "katydid" / "__init__.py").is_file() and not (mod / "ADDON_DISABLED").exists():
                 return None, f"installed in the NX profile ({mod})"
     if (KATYDID_DIR / "InitGui.py").is_file():
         return KATYDID_DIR, f"bundled ({KATYDID_DIR})"
@@ -844,7 +1090,7 @@ def find_sheetmetal(profile: Path, disabled: bool = False) -> tuple[Path | None,
     mods = profile / "data" / "Mod"
     if mods.is_dir():
         for mod in sorted(mods.iterdir()):
-            if (mod / "SheetMetalCmd.py").is_file():
+            if (mod / "SheetMetalCmd.py").is_file() and not (mod / "ADDON_DISABLED").exists():
                 return None, f"installed in the NX profile ({mod})"
     if (SHEETMETAL_DIR / "InitGui.py").is_file():
         return SHEETMETAL_DIR, f"bundled ({SHEETMETAL_DIR})"
@@ -869,7 +1115,7 @@ def find_lcinterlocking(profile: Path, disabled: bool = False) -> tuple[Path | N
     mods = profile / "data" / "Mod"
     if mods.is_dir():
         for mod in sorted(mods.iterdir()):
-            if (mod / "lasercut" / "join.py").is_file():
+            if (mod / "lasercut" / "join.py").is_file() and not (mod / "ADDON_DISABLED").exists():
                 return None, f"installed in the NX profile ({mod})"
     if (LCINTERLOCKING_DIR / "InitGui.py").is_file():
         return LCINTERLOCKING_DIR, f"bundled ({LCINTERLOCKING_DIR})"
@@ -890,7 +1136,7 @@ def find_nxt(profile: Path, install: Install, enabled: bool = False) -> tuple[Pa
     mods = profile / "data" / "Mod"
     if mods.is_dir():
         for mod in sorted(mods.iterdir()):
-            if (mod / "freecad" / "nxt" / "init_gui.py").is_file():
+            if (mod / "freecad" / "nxt" / "init_gui.py").is_file() and not (mod / "ADDON_DISABLED").exists():
                 return None, f"installed in the NX profile ({mod})"
     if not enabled and read_settings(profile).get("nxt") is not True:
         return None, "off (--nxt or \"nxt\": true in nxstyle.json turns it on)"
@@ -915,18 +1161,34 @@ def find_carbon(profile: Path, disabled: bool = False) -> str:
     cfg = read_settings(profile)
     if cfg.get("manufacturing", "carbon") != "carbon":
         return f"off (nxstyle.json: manufacturing = {cfg.get('manufacturing')!r})"
-    c = cfg.get("carbon") or {}
-    url = c.get("url") or os.environ.get("CARBON_URL", "")
+    c = cfg.get("carbon") if isinstance(cfg.get("carbon"), dict) else {}
+    url = c.get("url") if isinstance(c.get("url"), str) and c.get("url") else os.environ.get("CARBON_URL", "")
     if not url:
         return "not set up (PLM > Manufacturing Connection)"
-    key_file = Path(c.get("api_key_file") or profile / "config" / "carbon.key")
+    key_setting = c.get("api_key_file") if isinstance(c.get("api_key_file"), str) and c.get("api_key_file") else None
+    key_file = Path(key_setting).expanduser() if key_setting else profile / "config" / "carbon.key"
+    if not key_file.is_absolute():
+        key_file = profile / "config" / key_file
     if os.environ.get(CARBON_KEY_ENV, "").strip():
         where = CARBON_KEY_ENV
     elif key_file.is_file():
         where = str(key_file)
     else:
         where = "missing (PLM > Manufacturing Connection)"
-    return f"{url}, API key {where}"
+    return f"{_redacted_url(url)}, API key {where}"
+
+
+def _redacted_url(url: str) -> str:
+    """A URL safe to print: no userinfo, query or fragment (they may carry credentials)."""
+    from urllib.parse import urlsplit, urlunsplit
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        if parts.port:
+            host = f"{host}:{parts.port}"
+        return urlunsplit((parts.scheme, host, parts.path, "", "")) if parts.scheme else url.split("?")[0].split("#")[0]
+    except ValueError:
+        return url.split("@")[-1].split("?")[0].split("#")[0]
 
 
 # --------------------------------------------------------------------------
@@ -966,15 +1228,30 @@ def find_jmodelica(profile: Path, disabled: bool = False) -> str:
     return jmodelica_module().status(str(cfg.get("jmodelica_home") or ""))
 
 
-def freecad_python(install: Install) -> tuple[Path | None, str]:
-    """FreeCAD's own python.exe and its tag ('py311'), from the pythonXY.dll beside the binary; (None, '')
-    where FreeCAD has no separate interpreter (AppImage, macOS bundle)."""
+def freecad_python(install: Install, probe: bool = False) -> tuple[Path | None, str]:
+    """FreeCAD's own python.exe and its tag ('py311'); (None, '') where FreeCAD has no separate
+    interpreter (AppImage, macOS bundle). The tag comes from the pythonXY.dll beside the binary
+    (the newest when several are there); probe=True asks the interpreter itself, which
+    --install-dfm-deps does before downloading wheels for it."""
     bindir = install.exe.parent
-    # python3.dll, the stable-ABI forwarder, sits beside python311.dll
-    dll = next((d for d in sorted(bindir.glob("python3*.dll")) if re.fullmatch(r"python3\d+", d.stem)), None)
     exe = bindir / "python.exe"
-    if dll is None or not exe.is_file():
+    if not exe.is_file():
         return None, ""
+    if probe:
+        try:
+            out = subprocess.run([str(exe), "-c", "import sys; print(f'{sys.version_info[0]}{sys.version_info[1]}')"],
+                                 capture_output=True, text=True, timeout=30, env=_clean_env())
+            tag = out.stdout.strip()
+            if out.returncode == 0 and re.fullmatch(r"3\d+", tag):
+                return exe, "py" + tag
+        except (OSError, subprocess.SubprocessError):
+            pass
+    # python3.dll, the stable-ABI forwarder, sits beside python311.dll; not lexicographic order
+    # (python39 sorts after python311), the highest version number
+    dlls = [d for d in bindir.glob("python3*.dll") if re.fullmatch(r"python3\d+", d.stem)]
+    if not dlls:
+        return None, ""
+    dll = max(dlls, key=lambda d: int(d.stem[len("python"):]))
     return exe, "py" + dll.stem[len("python"):]
 
 
@@ -1003,7 +1280,10 @@ def find_dfm(profile: Path, install: Install, disabled: bool = False) -> tuple[t
     mods = profile / "data" / "Mod"
     if mods.is_dir():
         for mod in sorted(mods.iterdir()):
-            if (mod / "freecad" / "DFM" / "init_gui.py").is_file():   # its OCP is the Addon Manager's job
+            if (mod / "freecad" / "DFM" / "init_gui.py").is_file() and not (mod / "ADDON_DISABLED").exists():
+                if not ocp and not has_ocp(site):
+                    return (), ("off: DFM is installed in the NX profile but needs OCP (cadquery-ocp), which "
+                                "FreeCAD does not ship; run 'python launch_nx.py --install-dfm-deps' once")
                 return ocp, f"installed in the NX profile ({mod})"
     if not ocp and not has_ocp(site):
         return (), ("off: it needs OCP (cadquery-ocp), which FreeCAD does not ship; "
@@ -1014,28 +1294,61 @@ def find_dfm(profile: Path, install: Install, disabled: bool = False) -> tuple[t
 
 
 def install_dfm_deps(install: Install) -> int:
-    """pip-install DFM_DEPS with FreeCAD's own Python into dfm_deps_dir; the one step that downloads."""
-    exe, _tag = freecad_python(install)
-    target = dfm_deps_dir(install)
+    """pip-install DFM_DEPS with FreeCAD's own Python into dfm_deps_dir; the one step that downloads.
+    Installed into a staging folder and swapped in only on success, so a failed or interrupted run
+    leaves the previous set (or none) intact instead of a mixed one that looks ready."""
+    exe, tag = freecad_python(install, probe=True)
+    target = default_profile_root() / "pydeps" / tag if tag else None
     if exe is None or target is None:
         print("This FreeCAD has no separate python.exe; install cadquery-ocp into its Python yourself "
               "(the Addon Manager does it when it installs DFM).", file=sys.stderr)
         return 2
-    target.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = target.with_name(f"{target.name}.staging-{os.getpid()}")
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PIP_")}
+    env["PIP_CONFIG_FILE"] = os.devnull        # no user pip.conf redirecting the pinned wheels
     cmd = [str(exe), "-m", "pip", "install", "--disable-pip-version-check", "--no-deps", "--upgrade",
-           "--target", str(target), *DFM_DEPS]
+           "--index-url", "https://pypi.org/simple", "--target", str(staging), *DFM_DEPS]
     print(" ".join(cmd))
-    code = subprocess.call(cmd)
-    if code == 0:
-        # FreeCAD ships VTK 9.3.1's Python package itself, and FEM uses it: a second copy on the path shadows
-        # it and Pre/Post hangs (measured, smoke run 2026-10-27). OCP needs only the wheel's DLLs, vtk.libs.
-        for name in DFM_VTK_SHADOWS:
-            p = target / name
-            if p.is_dir():
-                shutil.rmtree(p)
-            elif p.exists():
-                p.unlink()
-    return code
+    try:
+        code = subprocess.call(cmd, env=env)
+    except OSError as e:
+        print(f"cannot run pip: {e}", file=sys.stderr)
+        shutil.rmtree(staging, ignore_errors=True)
+        return 2
+    if code != 0:
+        shutil.rmtree(staging, ignore_errors=True)
+        return code
+    # FreeCAD ships VTK 9.3.1's Python package itself, and FEM uses it: a second copy on the path shadows
+    # it and Pre/Post hangs (measured, smoke run 2026-10-27). OCP needs only the wheel's DLLs, vtk.libs.
+    for name in DFM_VTK_SHADOWS:
+        p = staging / name
+        if p.is_dir():
+            shutil.rmtree(p)
+        elif p.exists():
+            p.unlink()
+    if not has_ocp(staging):
+        print("pip reported success but OCP is not in the result; keeping the previous installation",
+              file=sys.stderr)
+        shutil.rmtree(staging, ignore_errors=True)
+        return 2
+    (staging / ".nxstyle-dfm-complete").write_text("\n".join(DFM_DEPS) + "\n", encoding="utf-8")
+    backup = target.with_name(f"{target.name}.old-{os.getpid()}")
+    if backup.exists():
+        shutil.rmtree(backup)
+    if target.exists():
+        os.replace(target, backup)
+    try:
+        os.replace(staging, target)
+    except OSError:
+        if backup.exists() and not target.exists():
+            os.replace(backup, target)
+        raise
+    shutil.rmtree(backup, ignore_errors=True)
+    return 0
 
 
 # --------------------------------------------------------------------------
@@ -1056,6 +1369,14 @@ HARNESS_SCHEMA = "nxstyle-harness/1"
 RESULT_FILES = {"smoke": "smoke.json", "tutorial": "tutorial.json", "run": "run.json"}
 EXIT_INVALID_RESULT = 6            # stale, empty, truncated, unfinished or another run's result
 EXIT_CHILD_FAILED = 7              # FreeCAD exited with an error code
+# The tutorial outcomes (nxstyle/harness_result.py OUTCOMES, kept the same by a unit test): only FAILED
+# fails a run, so any other string -- a typo like "FAIL" -- is an invalid result, never a pass.
+TUTORIAL_OUTCOMES = ("same", "differs", "missing", "limit", "skipped", "FAILED")
+# Every tutorial --tutorials may name (nxstyle/harness_result.py TUTORIAL_KEYS, same test).
+TUTORIAL_KEYS = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R",
+                 "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH",
+                 "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ", "AR", "AS", "AT", "AU", "AV", "AW", "AX",
+                 "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG")
 
 # A run's time limit grows with what it plans to do, so adding self-test steps or tutorials does not push a
 # healthy run over a fixed limit, while a run that hangs still ends. The self-test's 87 steps took 679 s on an
@@ -1114,6 +1435,12 @@ def set_console_errors(*streams) -> None:
             pass
 
 
+def unknown_tutorials(tutorials: str) -> list[str]:
+    """The --tutorials names that are not tutorials (['(none given)'] for an empty list)."""
+    wanted = [t.strip().upper() for t in tutorials.split(",") if t.strip()]
+    return [t for t in wanted if t not in TUTORIAL_KEYS] or ([] if wanted else ["(none given)"])
+
+
 def judge_result(path: Path, harness: str, run_id: str, child_code: int | None,
                  require_all: bool = False) -> int:
     """The exit code of a harness run, from its result file and FreeCAD's exit code. Prints the checks or
@@ -1144,18 +1471,22 @@ def judge_result(path: Path, harness: str, run_id: str, child_code: int | None,
     if result.get("status") != "complete":
         return bad(f"the run did not finish (status {result.get('status')!r})")
     planned, ran = result.get("planned"), result.get("ran")
-    if not isinstance(planned, list) or not planned:
+    if not isinstance(planned, list) or not planned or not all(isinstance(x, str) for x in planned):
         return bad("the result lists no planned steps")
-    if not isinstance(ran, list) or sorted(ran) != sorted(planned):
-        missing = sorted(set(planned) - set(ran or []))
+    if len(set(planned)) != len(planned):
+        return bad("the result lists a planned step twice")
+    if not isinstance(ran, list) or not all(isinstance(x, str) for x in ran) or sorted(ran) != sorted(planned):
+        missing = sorted(set(planned) - set(ran)) if isinstance(ran, list) else planned
         return bad(f"not every planned step ran: {missing[:10]}{' …' if len(missing) > 10 else ''}")
     key = "checks" if harness == "smoke" else "steps"
     rows = result.get(key)
-    if not isinstance(rows, list) or not rows:
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
         return bad(f"the result has no {key}")
     if harness == "smoke":
         counts = {"pass": 0, "fail": 0, "skipped": 0}
         for c in rows:
+            if not isinstance(c, dict):
+                return bad(f"a check is not an object: {c!r}")
             status = c.get("status") or ("pass" if c.get("ok") else "fail")
             status = status if status in counts else "fail"
             counts[status] += 1
@@ -1165,12 +1496,32 @@ def judge_result(path: Path, harness: str, run_id: str, child_code: int | None,
         failed = counts["fail"] or (require_all and counts["skipped"])
     else:
         for s in rows:
+            if not isinstance(s, dict) or not all(isinstance(s.get(k), str) for k in
+                                                  ("tutorial", "nx", "replay", "outcome", "detail")) \
+                    or not isinstance(s.get("n"), int) or isinstance(s.get("n"), bool):
+                return bad(f"a step row is missing its tutorial/n/nx/replay/outcome/detail: {s!r}")
+            if s["outcome"] not in TUTORIAL_OUTCOMES:
+                return bad(f"a step outcome is not one of {', '.join(TUTORIAL_OUTCOMES)}: {s['outcome']!r}")
             print(f"{s['tutorial'].split(':', 1)[0]}{s['n']:>3} {s['outcome']:<8} {s['nx']}  [{s['replay']}]  "
                   f"{s['detail']}")
         dropped = result.get("dropped") or []
+        if not isinstance(dropped, list):
+            return bad("the result's dropped list is malformed")
         if dropped:
             print(f"{len(dropped)} steps not run after a failure in their tutorial: {dropped}")
-        failed = any(s.get("outcome") == "FAILED" for s in rows)
+        failed = any(s["outcome"] == "FAILED" for s in rows)
+        # What the replay recorded outside the step rows still fails the run: a modal dialog no step
+        # expected (auto-rejected, so the step could still record "same") and a typed number misread
+        # after the last step row (mid-run misreads fail the next row in tutorial.py).
+        info = result.get("info") if isinstance(result.get("info"), dict) else {}
+        modals = [m for m in info.get("unexpected modal dialogs") or []
+                  if not str(m).endswith(" -> accepted")]
+        misread = info.get("typed numbers misread after the last step") or []
+        if modals:
+            print(f"unexpected modal dialogs: {modals}", file=sys.stderr)
+        if misread:
+            print(f"typed numbers misread after the last step: {misread}", file=sys.stderr)
+        failed = failed or bool(modals) or bool(misread)
     if child_code:
         return bad(f"FreeCAD exited with code {child_code} after writing its result", EXIT_CHILD_FAILED)
     return 1 if failed else 0
@@ -1198,8 +1549,12 @@ def judge_run(path: Path, run_id: str, child_code: int | None) -> int:
         return bad(f"{path.name} is not a run result of schema {HARNESS_SCHEMA}")
     if result.get("run_id") != run_id:
         return bad(f"{path.name} is from another run ({result.get('run_id')!r}), not this one ({run_id})")
-    if result.get("status") != "complete" or not isinstance(result.get("exit_code"), int):
+    if result.get("status") != "complete" or not isinstance(result.get("exit_code"), int) \
+            or isinstance(result.get("exit_code"), bool):
         return bad(f"the run did not finish (status {result.get('status')!r})")
+    for field in ("output", "traceback"):
+        if result.get(field) is not None and not isinstance(result.get(field), str):
+            return bad(f"the result's {field} is not text")
     if result.get("output"):
         print(result["output"], end="" if result["output"].endswith("\n") else "\n")
     if result.get("traceback"):
@@ -1212,6 +1567,13 @@ def judge_run(path: Path, run_id: str, child_code: int | None) -> int:
 
 
 HARNESS_MUTEX = "Local\\FreeCAD-NXStyle-harness"
+
+
+def _harness_verdict(code: int, peak: int, limit: int, terminated_for_memory: bool) -> int:
+    """The exit code of a finished harness run: STATUS_NO_MEMORY when the run was ended at the ceiling
+    or asked for more than it (the job refuses that and Windows counts it in the peak), never merely
+    because a successful run peaked near the ceiling."""
+    return STATUS_NO_MEMORY if terminated_for_memory or peak > limit else code
 
 
 class HarnessBusy(RuntimeError):
@@ -1288,28 +1650,27 @@ def run_on_hidden_desktop(cmd: list[str], env: dict, timeout_s: int,
         raise HarnessBusy("another NX-style smoke/tutorial run is active; wait for it to finish")
 
     limit = int(max_memory_gb * 1024 ** 3)
-    job = kernel32.CreateJobObjectW(None, None)
-    if not job:
-        kernel32.ReleaseMutex(mutex)
-        kernel32.CloseHandle(mutex)
-        raise OSError(ctypes.get_last_error(), "CreateJobObjectW failed")
-    info = EXTENDED_LIMIT()
-    # JOB_MEMORY | DIE_ON_UNHANDLED_EXCEPTION (no WerFault dialog) | KILL_ON_JOB_CLOSE
-    info.Basic.LimitFlags = 0x0200 | 0x0400 | 0x2000
-    info.JobMemoryLimit = limit
-    if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
-        raise OSError(ctypes.get_last_error(), "SetInformationJobObject failed")
-
-    def peak() -> int:
-        q = EXTENDED_LIMIT()
-        kernel32.QueryInformationJobObject(job, 9, ctypes.byref(q), ctypes.sizeof(q), None)
-        return q.PeakJobMemoryUsed
-
-    name = f"NXStyleSmoke{os.getpid()}"
-    desk = user32.CreateDesktopW(name, None, None, 0, 0x10000000, None) if hidden else None  # GENERIC_ALL
-    if hidden and not desk:
-        raise OSError(ctypes.get_last_error(), "CreateDesktopW failed")
+    job = desk = None
     try:
+        job = kernel32.CreateJobObjectW(None, None)
+        if not job:
+            raise OSError(ctypes.get_last_error(), "CreateJobObjectW failed")
+        info = EXTENDED_LIMIT()
+        # JOB_MEMORY | DIE_ON_UNHANDLED_EXCEPTION (no WerFault dialog) | KILL_ON_JOB_CLOSE
+        info.Basic.LimitFlags = 0x0200 | 0x0400 | 0x2000
+        info.JobMemoryLimit = limit
+        if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            raise OSError(ctypes.get_last_error(), "SetInformationJobObject failed")
+
+        def peak() -> int:
+            q = EXTENDED_LIMIT()
+            kernel32.QueryInformationJobObject(job, 9, ctypes.byref(q), ctypes.sizeof(q), None)
+            return q.PeakJobMemoryUsed
+
+        name = f"NXStyleSmoke{os.getpid()}"
+        desk = user32.CreateDesktopW(name, None, None, 0, 0x10000000, None) if hidden else None  # GENERIC_ALL
+        if hidden and not desk:
+            raise OSError(ctypes.get_last_error(), "CreateDesktopW failed")
         si = STARTUPINFOW()
         si.cb = ctypes.sizeof(si)
         si.lpDesktop = f"WinSta0\\{name}" if hidden else None
@@ -1332,8 +1693,15 @@ def run_on_hidden_desktop(cmd: list[str], env: dict, timeout_s: int,
                 raise OSError(err, "AssignProcessToJobObject failed")
             kernel32.ResumeThread(pi.hThread)
             deadline = time.monotonic() + timeout_s
-            while kernel32.WaitForSingleObject(pi.hProcess, 250) != 0:
+            terminated_for_memory = False
+            while True:
+                waited = kernel32.WaitForSingleObject(pi.hProcess, 250)
+                if waited == 0:                       # WAIT_OBJECT_0: finished
+                    break
+                if waited == 0xFFFFFFFF:              # WAIT_FAILED
+                    raise OSError(ctypes.get_last_error(), "WaitForSingleObject failed")
                 if peak() >= limit - 64 * 1024 ** 2:
+                    terminated_for_memory = True
                     kernel32.TerminateJobObject(job, STATUS_NO_MEMORY)
                     kernel32.WaitForSingleObject(pi.hProcess, 10_000)
                     break
@@ -1342,7 +1710,7 @@ def run_on_hidden_desktop(cmd: list[str], env: dict, timeout_s: int,
                     return None
             code = wintypes.DWORD()
             kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code))
-            return STATUS_NO_MEMORY if peak() >= limit - 64 * 1024 ** 2 else code.value
+            return _harness_verdict(code.value, peak(), limit, terminated_for_memory)
         finally:
             if stats is not None:
                 stats["peak_mb"] = peak() // 1024 ** 2
@@ -1352,7 +1720,8 @@ def run_on_hidden_desktop(cmd: list[str], env: dict, timeout_s: int,
     finally:
         if desk:
             user32.CloseDesktop(desk)
-        kernel32.CloseHandle(job)          # KILL_ON_JOB_CLOSE: nothing of the run survives
+        if job:
+            kernel32.CloseHandle(job)      # KILL_ON_JOB_CLOSE: nothing of the run survives
         kernel32.ReleaseMutex(mutex)
         kernel32.CloseHandle(mutex)
 
@@ -1362,6 +1731,17 @@ def run_on_hidden_desktop(cmd: list[str], env: dict, timeout_s: int,
 # it on every bundle; packaging/check_bundle.py does the checking inside FreeCAD)
 # --------------------------------------------------------------------------
 CHECK_SCRIPT = HERE / "packaging" / "check_bundle.py"
+
+
+def _kill_tree(proc) -> None:
+    """End a process and everything it started (its process group on POSIX), then reap it."""
+    if os.name != "nt" and getattr(proc, "pid", None):
+        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+            os.killpg(os.getpgid(proc.pid), 9)
+    with contextlib.suppress(Exception):
+        proc.kill()
+    with contextlib.suppress(Exception):
+        proc.wait(timeout=10)
 
 
 def headless_check_command(install: Install, modules: tuple[Path, ...]) -> list[str] | None:
@@ -1407,9 +1787,18 @@ def run_journal(install: Install, journal: Path, arguments: list[str], env: dict
 def headless_check(install: Install, args) -> int:
     profile = Path(tempfile.mkdtemp(prefix="nxstyle-check-"))
     try:
-        modules = tuple(m for m, _why in (find_strata(profile, args.no_strata), find_katydid(profile, args.no_katydid),
-                                          find_sheetmetal(profile, args.no_sheetmetal),
-                                          find_lcinterlocking(profile, args.no_lcinterlocking)) if m)
+        found = [find_strata(profile, args.no_strata), find_katydid(profile, args.no_katydid),
+                 find_sheetmetal(profile, args.no_sheetmetal),
+                 find_lcinterlocking(profile, args.no_lcinterlocking)]
+        dfm_modules, _dfm_why = find_dfm(profile, install, disabled=args.no_dfm)
+        nxt_module, _nxt_why = find_nxt(profile, install, enabled=args.nxt)
+        modules = tuple(m for m, _why in found if m) + dfm_modules + ((nxt_module,) if nxt_module else ())
+        check_addons = [name for name, (m, why) in zip(
+            ("Strata", "Katydid", "SheetMetal", "LCInterlocking"), found) if m or "NX profile" in why]
+        if dfm_modules:
+            check_addons.append("DFM")
+        if nxt_module:
+            check_addons.append("Nxt")
         cmd = headless_check_command(install, modules)
         if cmd is None:
             print(f"no freecadcmd found for {install.exe}", file=sys.stderr)
@@ -1419,12 +1808,15 @@ def headless_check(install: Install, args) -> int:
             return 2
         out = profile / "check.json"
         # NXSTYLE_EXPECT_FREECAD / NXSTYLE_EXPECT_VERSION, if set, reach the script with the rest of the environment
-        env = build_env(prepare_profile(profile / "p"), {"NXSTYLE_CHECK_OUT": out})
+        env = build_env(prepare_profile(profile / "p"),
+                        {"NXSTYLE_CHECK_OUT": out, "NXSTYLE_CHECK_ADDONS": ",".join(check_addons)})
         print(f"FreeCAD {install.version_str}: {install.exe}")
         print(" ".join(cmd), flush=True)
+        proc = subprocess.Popen(cmd, env=env, start_new_session=(os.name != "nt"))
         try:
-            code = subprocess.run(cmd, env=env, timeout=600).returncode
+            code = proc.wait(timeout=600)
         except subprocess.TimeoutExpired:
+            _kill_tree(proc)
             print("headless check timed out", file=sys.stderr)
             return 3
         try:
@@ -1432,7 +1824,7 @@ def headless_check(install: Install, args) -> int:
         except (OSError, ValueError) as e:
             print(f"headless check left no result ({e}); freecadcmd exited with {code}", file=sys.stderr)
             return 2
-        ok = code == 0 and result.get("ok") is True
+        ok = code == 0 and isinstance(result, dict) and result.get("ok") is True
         print(f"headless check: {'passed' if ok else 'FAILED'} (freecadcmd exit {code})")
         return 0 if ok else 1
     finally:
@@ -1442,22 +1834,30 @@ def headless_check(install: Install, args) -> int:
 # --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
-def pick_install(path: str | None) -> Install:
+def pick_install(path: str | None, probe: bool = True) -> Install:
     if path:
-        exe = Path(path)
+        exe = Path(path).expanduser()
         if exe.is_dir():
-            for sub in ("bin", ""):
-                for name in _exe_names():
-                    if (exe / sub / name).is_file():
-                        exe = exe / sub / name
-                        break
+            for cand in [exe / "Contents" / "MacOS" / "FreeCAD"] + \
+                    [exe / sub / name for sub in ("bin", "") for name in _exe_names()]:
+                if cand.is_file():
+                    exe = cand
+                    break
         if not exe.is_file():
             raise SystemExit(f"FreeCAD executable not found: {path}")
-        return Install(exe.resolve(), probe_version(exe))
-    installs = discover()
+        exe = exe.resolve()
+        version, rc = _probe_version_rc(exe) if probe else (version_from_path(exe), _rc_from_path(exe))
+        return Install(exe, version, rc)
+    installs = discover(probe=probe)
     if not installs:
         raise SystemExit("No FreeCAD found. Install FreeCAD 1.0 or newer, or pass --freecad PATH.")
     return installs[0]
+
+
+# every tutorial NXStyle/nxstyle/tutorial.py can replay (ALL_TUTORIALS there); the same set as
+# TUTORIAL_KEYS above (kept equal to harness_result.TUTORIAL_KEYS by a unit test), aliased so the
+# --tutorials default and unknown_tutorials() can never disagree
+KNOWN_TUTORIALS = TUTORIAL_KEYS
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1489,7 +1889,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--lock-wait", type=int, default=0, metavar="SECONDS",
                     help="with --smoke-test/--tutorial/--run: when another such run is active, wait up to this long "
                          "for it to finish instead of refusing (exit 5)")
-    ap.add_argument("--tutorials", default="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AG,AH,AJ,AK,AN,AO,AP,AQ,AR,AS,AT,AU,AV,AW,AX,AY,AZ,BA,BB,BD,BE,BF,BG",
+    ap.add_argument("--tutorials", default=",".join(KNOWN_TUTORIALS),
                     help="with --tutorial: which exercises to replay (A Adjuster, B cylinder+cone, "
                          "C Rod-Guide, D Pulley with drawing, E Saddle Bracket, F Dryer Housing, "
                          "G Shaft Support assembly, H GD&T plate drawing, I Gasket (trim, fillet, "
@@ -1504,7 +1904,7 @@ def main(argv: list[str] | None = None) -> int:
                          "AC title block and revision block from the release (runs T and V first), "
                          "AD a laser-cut tray with tabs and slots, AE one Extrude through the command controller: "
                          "None (new body), Unite, Subtract, edit, cancel, undo, reopen, "
-                         "AF Arbor Press Base: a sketch constrained to size, extruded, AG Impeller Lower Casing: a sketch built with Move Curve copies, AH Impeller: tangent arcs by centre and by 3 points, AJ Circular Base: a disc with four slots, AK Holder: a sketch with Quick Trim and Rotate Curve copies, "
+                         "AF Arbor Press Base: a sketch constrained to size, extruded, AG Impeller Lower Casing: a sketch built with Move Curve copies, AH Impeller: tangent arcs by centre and by 3 points, AJ Circular Base: a disc with four slots, AK Holder: a sketch with Quick Trim and Rotate Curve copies, AL design intent through STEP, AM receiving STEP (application protocol, BOM, sketch), "
                          "AN Arbor Press Plate: Block, Datum Plane, Datum Axis and six holes, "
                          "AO Impeller Lower Casing: AG's sketch revolved, extruded and mirrored (runs AG first), "
                          "AP Impeller Shaft: Cylinder, Cone and Cylinder united, each at the centre of the last edge, "
@@ -1585,29 +1985,56 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"--journal: no such file: {args.journal}")
     if args.run is not None and not args.run.is_file():
         ap.error(f"--run: no such script: {args.run}")
+    # A typo must not silently shrink the replay: every named tutorial has to exist
+    # (checked even without --tutorial, so a bad list is never silently ignored).
+    tutorials = [t.strip().upper() for t in args.tutorials.split(",") if t.strip()]
+    unknown = unknown_tutorials(args.tutorials)
+    if unknown or not tutorials:
+        ap.error(f"--tutorials: unknown tutorial(s) {', '.join(unknown)}; "
+                 f"choose from {','.join(KNOWN_TUTORIALS)}")
+    args.tutorials = ",".join(dict.fromkeys(tutorials))
     user_env = {}
     for item in args.env:
         name, sep, value = item.partition("=")
-        if not sep or not name:
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             ap.error(f"--env takes NAME=VALUE, not {item!r}")
+        if name.upper() in PROTECTED_ENV:
+            ap.error(f"--env {name} would defeat the private NX profile; it is set by the launcher")
         user_env[name] = value
     passthrough = args.passthrough[1:] if args.passthrough[:1] == ["--"] else args.passthrough
 
     if args.list:
-        for inst in discover():
+        for inst in discover(probe=False):   # listing starts nothing
             print(f"{inst.version_str:>10}  {inst.exe}")
         return 0
 
     if args.install_jmodelica is not None:                    # needs no FreeCAD
+        if args.dry_run:
+            print(json.dumps({"dry_run": True, "would": "download and install JModelica",
+                              "into": args.install_jmodelica or "the default folder"}, indent=2))
+            return 0
         return jmodelica_module().main(["install", *([args.install_jmodelica] if args.install_jmodelica else [])])
 
-    install = pick_install(args.freecad)
-    if install.version and install.version < (1, 0, 0):
+    # --dry-run starts nothing: no version probe, no download, no check, no folder created
+    install = pick_install(args.freecad, probe=not args.dry_run)
+    if install.version is None:
+        print("warning: this FreeCAD's version could not be determined; NX-Style needs 1.0 or newer",
+              file=sys.stderr)
+    elif install.version < (1, 0, 0) or (install.version == (1, 0, 0) and install.rc):
         print(f"warning: FreeCAD {install.version_str} is older than 1.0 and is not supported", file=sys.stderr)
+    if args.dry_run and (args.install_dfm_deps or args.headless_check):
+        what = "install the DFM dependencies (downloads about 165 MB)" if args.install_dfm_deps \
+            else "run the headless bundle check in freecadcmd"
+        print(json.dumps({"dry_run": True, "would": what, "freecad": str(install.exe),
+                          "version": install.version_str}, indent=2))
+        return 0
     if args.install_dfm_deps:
         return install_dfm_deps(install)
     if args.headless_check:
         return headless_check(install, args)
+    if not MODULE_DIR.is_dir():
+        print(f"NX-Style's module folder {MODULE_DIR} is missing; the bundle is incomplete", file=sys.stderr)
+        return 2
     if args.journal:
         return run_journal(install, args.journal, [*map(str, args.files), *passthrough], user_env, args.profile)
 
@@ -1616,11 +2043,14 @@ def main(argv: list[str] | None = None) -> int:
     if harness:
         extra.setdefault("NXSTYLE_COMPILE_JOBS", "1")      # JModelica's C compilers count towards the memory ceiling
         if harness == "run":                  # the result goes to a folder of its own, removed afterwards
-            out = Path(tempfile.mkdtemp(prefix="nxstyle-run-out-"))
+            out = Path(tempfile.gettempdir()) / "nxstyle-run-out-<temporary>" if args.dry_run \
+                else Path(tempfile.mkdtemp(prefix="nxstyle-run-out-"))
         else:
             out = (args.smoke_test or args.tutorial).resolve()
-            out.mkdir(parents=True, exist_ok=True)
-        profile = args.profile or Path(tempfile.mkdtemp(prefix=f"nxstyle-{harness}-"))
+            if not args.dry_run:
+                out.mkdir(parents=True, exist_ok=True)
+        profile = args.profile or (Path(tempfile.gettempdir()) / f"nxstyle-{harness}-<temporary>"
+                                   if args.dry_run else Path(tempfile.mkdtemp(prefix=f"nxstyle-{harness}-")))
         run_id = uuid.uuid4().hex             # the result must carry it: a file from another run is rejected
         if harness == "run":
             extra.update(NXSTYLE_RUN_SCRIPT=str(args.run.resolve()), NXSTYLE_RUN_OUT=out, NXSTYLE_RUN_ID=run_id)
@@ -1635,33 +2065,57 @@ def main(argv: list[str] | None = None) -> int:
         profile = args.profile or default_profile_root() / f"profile-{ver}"
         reset = args.reset_profile
 
-    settings = read_settings(profile.resolve())
-    settings_why = settings_report(profile.resolve())
+    # With --reset-profile the old profile is deleted first (or, for --dry-run, treated as already
+    # gone): settings and "installed in the NX profile" verdicts must not come from a profile that
+    # is about to disappear
+    prepared = None
+    if reset and not args.dry_run:
+        prepared = prepare_profile(profile, reset=True)
+        reading = profile.resolve()
+    elif reset:
+        reading = profile.resolve().with_name(profile.resolve().name + ".reset-preview-absent")
+        while reading.exists():
+            reading = reading.with_name(reading.name + "-x")
+    else:
+        reading = profile.resolve()
+    settings = read_settings(reading)
+    settings_why = settings_report(reading)
+    if reset:
+        settings_why = [f"the NX profile {profile.resolve()} is reset first; its old settings do not apply"]
     try:
         groups = import_groups(args.import_preferences if args.import_preferences is not None
                                else settings.get("import_preferences"))
     except ValueError as e:
-        ap.error(str(e))
-    strata, strata_why = find_strata(profile.resolve(), disabled=args.no_strata)
+        if args.import_preferences is not None:
+            ap.error(str(e))
+        groups = []          # a malformed setting falls back to defaults, as settings_report says
+        settings_why = settings_why + [f"import_preferences ignored: {e}"]
+    strata, strata_why = find_strata(reading, disabled=args.no_strata)
     extra["NXSTYLE_STRATA_EXPECTED"] = "1" if strata or "NX profile" in strata_why else "0"
-    katydid, katydid_why = find_katydid(profile.resolve(), disabled=args.no_katydid)
-    extra["NXSTYLE_KATYDID_EXPECTED"] = "1" if katydid or "NX profile" in katydid_why else "0"
-    sheetmetal, sheetmetal_why = find_sheetmetal(profile.resolve(), disabled=args.no_sheetmetal)
-    extra["NXSTYLE_SHEETMETAL_EXPECTED"] = "1" if sheetmetal or "NX profile" in sheetmetal_why else "0"
-    lcinterlocking, lcinterlocking_why = find_lcinterlocking(profile.resolve(), disabled=args.no_lcinterlocking)
-    extra["NXSTYLE_LCINTERLOCKING_EXPECTED"] = "1" if lcinterlocking or "NX profile" in lcinterlocking_why else "0"
-    carbon_why = find_carbon(profile.resolve(), disabled=args.no_carbon)
+    katydid, katydid_why = find_katydid(reading, disabled=args.no_katydid)
+    # Expected unless explicitly off: "not found" (submodule missing) is a failure the
+    # self-test/tutorial must report, not a silent skip of its checks/tutorials.
+    extra["NXSTYLE_KATYDID_EXPECTED"] = "0" if katydid_why.startswith("off") else "1"
+    sheetmetal, sheetmetal_why = find_sheetmetal(reading, disabled=args.no_sheetmetal)
+    # Expected unless explicitly off: "not found" (submodule missing) is a failure the
+    # self-test/tutorial must report, not a silent skip of its checks/tutorials.
+    extra["NXSTYLE_SHEETMETAL_EXPECTED"] = "0" if sheetmetal_why.startswith("off") else "1"
+    lcinterlocking, lcinterlocking_why = find_lcinterlocking(reading, disabled=args.no_lcinterlocking)
+    # Expected unless explicitly off: "not found" (submodule missing) is a failure the
+    # self-test/tutorial must report, not a silent skip of its checks/tutorials.
+    extra["NXSTYLE_LCINTERLOCKING_EXPECTED"] = "0" if lcinterlocking_why.startswith("off") else "1"
+    carbon_why = find_carbon(reading, disabled=args.no_carbon)
     if args.no_carbon:
         extra["NXSTYLE_CARBON"] = "0"
-    jmodelica_why = find_jmodelica(profile.resolve(), disabled=args.no_motion)
+    jmodelica_why = find_jmodelica(reading, disabled=args.no_motion)
     if args.no_motion:
         extra["NXSTYLE_MOTION"] = "0"
-    dfm, dfm_why = find_dfm(profile.resolve(), install, disabled=args.no_dfm)
+    dfm, dfm_why = find_dfm(reading, install, disabled=args.no_dfm)
     extra["NXSTYLE_DFM_EXPECTED"] = "1" if dfm_why.startswith(("bundled", "installed")) else "0"
-    nxt, nxt_why = find_nxt(profile.resolve(), install, enabled=args.nxt)
+    nxt, nxt_why = find_nxt(reading, install, enabled=args.nxt)
     if nxt or "NX profile" in nxt_why:
         extra["NXSTYLE_NXT_EXPECTED"] = "1"
-    addons, addons_why = find_user_addons(profile.resolve(), install.version,
+    addons, addons_why = find_user_addons(reading, install.version,
                                           args.user_addons or settings.get("user_addons") is True,
                                           settings.get("normal_profile", ""))
     if addons:
@@ -1680,7 +2134,7 @@ def main(argv: list[str] | None = None) -> int:
                          indent=2))
         return 0
 
-    paths = prepare_profile(profile, reset=reset)
+    paths = prepared if prepared is not None else prepare_profile(profile, reset=reset)
     seed_user_cfg(paths, install.version)
     prefs_why = bring_preferences(paths, groups, install.version, settings.get("normal_profile", ""))
     env = build_env(paths, extra)
@@ -1711,16 +2165,66 @@ def main(argv: list[str] | None = None) -> int:
         kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     elif not args.wait:
         kwargs["start_new_session"] = True
-    proc = subprocess.Popen(cmd, env=env, **kwargs)
+    try:
+        proc = subprocess.Popen(cmd, env=env, **kwargs)
+    except OSError as e:
+        print(f"cannot start FreeCAD ({cmd[0]}): {e}", file=sys.stderr)
+        return 2
     if args.wait:
         return proc.wait()
     time.sleep(0.2)
+    code = proc.poll()
+    if code:
+        print(f"FreeCAD exited immediately with code {code}", file=sys.stderr)
+        return code if 0 < code < 256 else EXIT_CHILD_FAILED
     return 0
+
+
+def _harness_lock():
+    """The one-at-a-time harness lock on POSIX (Windows uses its named mutex): a lock file held
+    for the run. Returns the open handle, or None when another run holds it."""
+    import fcntl
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    path = Path(os.environ.get("NXSTYLE_HARNESS_LOCK")
+                or Path(tempfile.gettempdir()) / f"nxstyle-harness-{uid}.lock")
+    handle = open(path, "a+b")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
 
 
 def run_harness(harness: str, cmd: list[str], env: dict, args: argparse.Namespace, profile: Path, out: Path,
                 run_id: str) -> int:
-    """Run a smoke, tutorial or script run bounded (time, memory, one at a time) and judge its result."""
+    """Run a smoke, tutorial or script run bounded (time, one at a time, and on Windows memory and a
+    hidden desktop) and judge its result."""
+    lock = None
+    if os.name != "nt":
+        give_up = time.monotonic() + args.lock_wait
+        waited = False
+        while lock is None:
+            lock = _harness_lock()
+            if lock is not None:
+                break
+            if time.monotonic() >= give_up:
+                print(f"{harness} run refused: another NX-style smoke/tutorial run is active"
+                      + (f" (waited {args.lock_wait} s)" if args.lock_wait else ""), file=sys.stderr)
+                return 5
+            if not waited:
+                print(f"another run is active; waiting for it (up to {args.lock_wait} s in all)", flush=True)
+                waited = True
+            time.sleep(min(LOCK_POLL_S, max(0.0, give_up - time.monotonic())))
+    try:
+        return _run_harness_locked(harness, cmd, env, args, profile, out, run_id)
+    finally:
+        if lock is not None:
+            lock.close()               # closing releases the flock
+
+
+def _run_harness_locked(harness: str, cmd: list[str], env: dict, args: argparse.Namespace, profile: Path,
+                        out: Path, run_id: str) -> int:
     if os.name == "nt":
         stats = {}
         timeout_s = harness_timeout(harness, args.tutorials, args.timeout)
@@ -1752,13 +2256,18 @@ def run_harness(harness: str, cmd: list[str], env: dict, args: argparse.Namespac
             print(f"{harness} run timed out", file=sys.stderr)
             return 3
     else:
-        proc = subprocess.Popen(cmd, env=env)
+        # its own session, so a timeout or Ctrl-C ends FreeCAD's children too, not just FreeCAD.
+        # There is no memory ceiling here (that is the Windows job object); the README says so.
+        proc = subprocess.Popen(cmd, env=env, start_new_session=True)
         try:
             code = proc.wait(timeout=harness_timeout(harness, args.tutorials, args.timeout))
         except subprocess.TimeoutExpired:
-            proc.kill()
+            _kill_tree(proc)
             print(f"{harness} run timed out", file=sys.stderr)
             return 3
+        except KeyboardInterrupt:
+            _kill_tree(proc)
+            raise
     if not args.profile:
         shutil.rmtree(profile, ignore_errors=True)
     if harness == "run":

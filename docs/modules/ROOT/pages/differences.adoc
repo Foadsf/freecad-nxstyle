@@ -15,11 +15,11 @@ This page lists the differences found by working through the xref:tutorials/inde
 == Sketching
 
 * FreeCAD asks for the sketch plane in the Dialog panel; clicking the plane in the graphics window also works.
-* No dynamic dimensions while you draw, and no "scale the whole sketch to the first dimension?" prompt.
-* Project Curve makes defining geometry; turn it into reference geometry before extruding a region across it.
+* Dynamic dimensions while you draw (Profile, Line, Rectangle, Circle; kbd:[Tab] cycles the fields) and scale-to-first-dimension are NXStyle's, over the host's on-view fields and solver; inference preview glyphs are not offered, and inference settings govern only the relations NXStyle infers, not the host's own auto-constraints inside a clicked Profile segment.
+* Project Curve makes reference geometry by default (defining is an option, with a region-boundary copy for section picking); general region picking across intersecting curves and silhouette projection are not offered, and a projected curve breaks if a modelling change renames its source edge.
 * A sketch fillet does not dimension its radius, and removes the constraints that held its corner.
 * Offset Curve takes side and distance from an MB1 click; type the exact distance afterwards.
-* FreeCAD names a dimension in its properties and takes a formula after `=`; NX numbers dimensions p0, p1 ….
+* FreeCAD names a dimension in its properties and takes a formula after `=`; NX numbers dimensions p0, p1 …. The Expressions dialog (kbd:[Ctrl+E]) lists the driven dimensions with p-names in timeline order, but the numbers are not a persistent identity.
 * xref:sketching.adoc#studio-spline[Studio Spline] Through Points is always cubic (NX takes a degree), and its points after the first are typed as length and angle from the point before, not as XC and YC. The first point takes X and Y, but kbd:[Enter] in either field places it. A typed point within FreeCAD's pick radius of a curve (5 pixels at the current zoom) gets an automatic constraint to it, which moves the point.
 
 == Features
@@ -35,22 +35,25 @@ This page lists the differences found by working through the xref:tutorials/inde
 * xref:modeling.adoc#move-object[Move Object] offers Distance, Angle and Point to Point typed in its dialog; Dynamic is FreeCAD's Transform dragger in its own dialog.
   Copies are not associative (NX's default): a Body's copy is a new Body on a static copy of the solid. There is no Associative option, no Move Object feature, and no vector from a picked face.
   A Body whose features refer to its origin (a Revolve about the Z axis) moves by its Placement, and FreeCAD 1.1's Unite / Subtract into it then ignores the move; the dialog warns.
-* Hole drills at circle centres in a sketch; NX places hole points directly and adds their location dimensions.
+* Hole has an NX-style dialog (form, dimensions, thread, direction, preview; Edit Parameters reopens it) over PartDesign Hole.
+  Edit Parameters keeps a screw-standard cut (or a cut on a tapered hole) set in FreeCAD's own dialog; choosing another Form replaces it.
+  It drills at circle centres in a sketch; NX places hole points directly and adds their location dimensions.
+  Hole Series, Drill Size / Screw Clearance tables, a separate thread depth and a start offset are not offered; the dialog says so.
 * At Angle datum planes turn about the face's own axes; NX lets you pick the hinge axis.
 * Datum CSYS with nothing selected asks whether to continue; a Body already has its own origin.
 * Mirror Feature: select the feature first, then the command.
-* Patterns are separate buttons (Pattern Feature for linear, Circular Pattern, Multi-Transform); NX's negative pitch is spacing with *Reverse*; Direction 2 is a tick box.
+* *Pattern Feature* has a Layout list as in NX (Linear, Circular); *Circular Pattern* opens it with Circular chosen, and *Multi-Transform* is a button of its own. NX's negative pitch is the pitch with *Reverse Direction*.
 * Design changes reopen the feature's dialog (*Edit Parameters*) rather than editing a dimension shown on the model.
-* Parent/child links are properties (Attachment, Base Feature), not a Dependencies panel; with xref:nxt.adoc[FreeCAD-Nxt] on, the Part Navigator has one. Unsuppressing a child does not bring its parent back.
-* Expressions live in a spreadsheet (kbd:[Ctrl+E]); a dimension uses `=Expressions.name`. Names that are unit symbols (`N`, the newton) are refused.
+* The Part Navigator is NX-Style's own: timeline with Name/Type/Status, rollback bar, Dependencies and Details panels, drag-reorder, and MB3 *Edit Parameters*/*Suppress*/*Make Current*/*Rename*/*Delete*. FreeCAD's tree stays as the *FreeCAD Tree* tab. The Assembly and Constraint Navigators are NX-Style's own (quantity, computed DOF, constraint status with reasons); there is no reference set, arrangement or lightweight representation. Unsuppressing a child does not bring its parent back.
+* Expressions have NX's dialog (kbd:[Ctrl+E]: name, formula, value, unit/type; interpart links to saved parts; suppression by expression), over a spreadsheet named `Expressions`; a dimension uses `=Expressions.name`. Names that are unit symbols (`N`, the newton) are refused. P-names label the driven dimensions in timeline order; there is no persistent p-number for every parameter, and no measured, list, part-family or KF expressions.
 * Assign Material applies at once and closes with *Close*; FreeCAD 1.1 gives the body the material's colour.
 
 == Assemblies
 
-* One FreeCAD joint can do the work of two NX constraints (Touch Align plus an axis).
-* No *Show Degrees of Freedom*; drag the part to see what moves.
-* New Explosion moves parts by dragging a 3D handle only.
-* The parts list is a spreadsheet (Bill of Materials), not a table on the drawing.
+* One FreeCAD joint can do the work of two NX constraints (Touch/Align plus an axis). Touch/Align removes the normal separation only; add Parallel for the tilts. Concentric seats the faces; Align Axes plus Touch/Align (Fit) leaves the axial position to you.
+* Degrees of freedom are computed from the constraint graph (the solver exposes none) and shown per component in the Assembly Navigator; constraint status is measured from the placements, because the solver reports success even when it drops a constraint.
+* Exploded View has a distance field and tracelines and is saved in the assembly; on a drawing it is a saved shape, not a live explosion. Arrangements, reference sets and lightweight loading are not offered.
+* The parts list is a spreadsheet shown as a table on the drawing, with balloons numbered from its rows; regenerate it after components are added.
 * NX names a new assembly in the New dialog, FreeCAD at the first save.
 
 == Drawings
@@ -58,10 +61,11 @@ This page lists the differences found by working through the xref:tutorials/inde
 * Sheet size, projection and scale are the sheet's template and properties, not a Sheet dialog. FreeCAD's default sheet is A4.
 * Projected View is a projection group; a second Base View stands in for a view dragged off the base view.
 * A new section view lands on top of its base view and is moved afterwards.
-* Dimensions need vertices: add cosmetic vertices on hole centres first.
-* A basic dimension is the *Theoretical Exact* property; hole limits show as a value ± tolerance.
-* No *Feature Parameters*: reference dimensions measured from the view stand in.
-* View styles, smooth edges and arrowheads are view and dimension properties.
+* Dimensions have NX's dialog (method, tolerance, decimals, prefix/suffix, presentation) and arc picks snap to centres; ordinate, baseline and chain sets are associative, but an ordinate member still draws its dimension line.
+* Limit tolerances store the host bilateral tolerances; there is no stacked max-over-min limit display, and rendered decimals follow the host Units preference.
+* No *Feature Parameters*: reference dimensions measured from the view stand in; Driving is a presentation, not a model-driving dimension.
+* An auxiliary view stays where placed when its parent is dragged; a revolved section is a planar host cut through the axis, so features off that plane are not revolved from their own angular position.
+* Hole callout text is regenerated by *Update Callouts*; only its caption diameter follows hole edits by itself.
 * The sheet updates by itself; NX marks it out of date.
 
 == What cannot be matched
@@ -69,3 +73,14 @@ This page lists the differences found by working through the xref:tutorials/inde
 * NX's icons are Siemens' and are not copied; NX-Style uses FreeCAD's icons and its own line icons.
 * Synchronous modelling goes no further than *Delete Face* (FreeCAD's Defeaturing).
 * Feature dialogs are FreeCAD's task panels, in the Dialog tab (or floating, with `floating_task_panel`).
+
+== Shell, customisation and view
+
+* The *File* button opens a menu, not NX's full-page File tab: the host gives a menu button, so Customize, Roles, Theme and Preferences sit under the File menu instead of a backstage page.
+* Ribbon customisation covers the NX-Style ribbon model (tabs, groups, commands, order) for applications with a ribbon file; an application whose ribbon is built from its workbench's toolbars keeps that ribbon, and the contextual Sketch tab is not customised. There is no drag-a-button-onto-the-ribbon editing.
+* Roles switch application, tabs, navigator and Quick Access; they do not carry customer defaults, modelling tolerances or per-role shortcuts.
+* View styles are the host renderer's: Wireframe with Hidden Edges also draws the triangles of the display mesh, Static Wireframe draws no silhouettes of curved faces, and Studio, Shaded with Deselected Edges, face-analysis/curvature shading and Partially Shaded are not offered (no such shader in the host view).
+* Clip Section is one plane (datum plane or selected face, offset, flip, cap, section curves). Two-plane and box sections are not offered; cap and curves are computed geometry drawn in the view only (nothing is added to the part), refreshed when you Apply, not live as the model changes.
+* Long-tail design features: Groove, Trim / Split Body, Scale Body and Sew are placed (Feature *More* gallery, Surface); Tube, Emboss and Divide Face are not offered — Sweep along Guide is the tube route.
+* F4 repeats the last modelling or host command and reopens its dialog with remembered values (NX-Style dialogs remember theirs; a host dialog remembers what the host does). It does not replay a command's picks.
+* Measure infers from the current selection; it does not leave associative measurement objects or on-model labels, and mass properties need an assigned material for mass (unit density otherwise, named in the report).

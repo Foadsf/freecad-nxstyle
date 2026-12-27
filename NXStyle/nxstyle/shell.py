@@ -4,7 +4,7 @@
 Layout (top to bottom, left to right), following the NX textbooks:
     ribbon row     File button, Quick Access Toolbar, tabs, Command Finder
     ribbon page    groups of large / small buttons
-    top border bar Menu button, Type Filter, Selection Scope, selection tools
+    top border bar Menu button, Type Filter, Selection Scope, Curve/Face Rule, Snap Point, tools
     resource bar   vertical strip on the left: Part Navigator, History, ...
     graphics area  FreeCAD 3D view with NX colours and mouse behaviour
     status bar     cue line on the left
@@ -12,23 +12,24 @@ Layout (top to bottom, left to right), following the NX textbooks:
 
 import html
 import os
+import time
 
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import (commands, config, motion_ui, navigation, navigator_status, nxt, open_core, prefs, ribbon_layout,
-               selection_filter, shortcuts, theme)
+from . import (commands, config, customize_core, icon_theme, motion_ui, navigation, navigator_status, nxt, open_core,
+               prefs, ribbon_layout, selection_filter, shortcuts, theme)
 from .finder import CommandFinder
 from .qt import QtCore, QtGui, QtWidgets, Qt
 from .ribbon import (CommandButton, Ribbon, command_action, command_actions, expand_tabs, known_commands,
                      provide_actions, resolve, spec_commands, spec_groups, sub_actions)
-from .selection_filter import CurveRule, ScopeFilter, TypeFilter
+from .selection_filter import CurveRule, FaceRule, ScopeFilter, SnapPoint, TypeFilter
 
 OUR_TOOLBARS = {"NXRibbonBar", "NXTopBorderBar", "NXResourceBar"}
 GLOBAL_TOOLBARS = {"File", "Edit", "Clipboard", "Workbench", "Macro", "View", "Individual views",
                    "Structure", "Help", "Navigation", "Selection"}
 THEME_MARK = "/* NXStyle theme */"
-LEFT_PANELS = ["Model", "Tasks", "NXHistory", "Selection view", "NxtModelPanel"]   # the last: --nxt
+LEFT_PANELS = ["NXPartNavigator", "NXAssemblyNavigator", "Model", "Tasks", "NXHistory", "Selection view", "NxtModelPanel"]  # last: --nxt
 BOTTOM_PANELS = ["Report view", "Python console"]
 
 
@@ -56,7 +57,7 @@ class OverlayGuard(QtCore.QObject):
     that NXStyle keeps docked on the left."""
 
     TITLES = {"Model", "Tasks", "NXHistory", "Selection view", "Part Navigator", "Dialog", "History",
-              "Selection View"}
+              "Selection View", "FreeCAD Tree", "Assembly Navigator"}
 
     def stale(self, tw):
         return all(tw.tabText(i) in self.TITLES for i in range(tw.count()))
@@ -69,8 +70,8 @@ class OverlayGuard(QtCore.QObject):
 
 # Workbenches FreeCAD activates by itself when an object is edited
 FOLLOWER_WORKBENCHES = {"SketcherWorkbench", "SpreadsheetWorkbench"}
-DOCK_TITLES = {"Model": "Part Navigator", "Report view": "Information", "Python console": "Journal (Python)",
-               "Tasks": "Dialog"}
+DOCK_TITLES = {"Report view": "Information", "Python console": "Journal (Python)",
+               "Tasks": "Dialog"}   # Model's title depends on the navigator (see _arrange_docks)
 QUICK_ACCESS = ["Std_New", "Std_Open", "Std_Save", "Std_Undo", "Std_Redo", "Std_Cut", "Std_Copy",
                 "Std_Paste", "NXStyle_RepeatCommand"]
 BORDER_TOOLS = [("Std_SelBack", "Previous Selection"), ("Std_SelForward", "Next Selection"),
@@ -144,11 +145,21 @@ class Shell(QtCore.QObject):
         self.touch_mode = False
         self.setup_errors = []
         self._nav_state = None
+        self.part_navigator = None
+        self.part_navigator_dock = None
+        self.assembly_navigator = None
+        self.assembly_navigator_dock = None
         self._ticks = 0
         self._overlay_guard = OverlayGuard(self)
         self._last_sketch = None
         self._pending_idle = 0
+        self.shell_store = customize_core.ShellStore(config.profile_dir())
+        if self.shell_store.error:
+            App.Console.PrintWarning(f"NXStyle: {self.shell_store.error}\n")
+        self._customize_dialog = None
+        self._ribbon_spec_tabs = []
         self._known_docs = set(App.listDocuments())
+        self._expected_new = []   # deadlines of documents File > New is making (template those only)
         self._waiting_docs = {}        # new empty documents not yet active: ticks waited
         self._open_checked = set()     # opened documents already checked for missing cached shapes
         self._open_waits = {}          # opened documents whose 3D view is not up yet: ticks waited
@@ -171,7 +182,7 @@ class Shell(QtCore.QObject):
         self.switch_application(default if self._app(default) else self.apps[0]["id"])
         try:
             if self.cfg.get("nx_shortcuts", True):    # off: FreeCAD's own keys, the access keys too
-                self.shortcut_rows = shortcuts.apply(self)
+                self.shortcut_rows = shortcuts.apply(self, self.shell_store.shortcut_overrides)
                 shortcuts.report(self.shortcut_rows)
             from . import keyboard_ui
             self.keyboard = keyboard_ui.install(self)
@@ -180,6 +191,7 @@ class Shell(QtCore.QObject):
             self.setup_errors.append(traceback.format_exc())
         self._track_commands()
         self._reclaim_keys()
+        self._watch_new_routes()
         self.watch = QtCore.QTimer(self)
         self.watch.timeout.connect(self._tick)
         self.watch.start(300)
@@ -194,7 +206,7 @@ class Shell(QtCore.QObject):
         App.Console.PrintLog("NXStyle: ready\n")
 
     def _prefs(self):
-        prefs.apply(self.cfg)
+        prefs.apply(self.cfg, variant=self._theme_variant())
         prefs.apply_navigation_to_open_views(self.cfg)
 
     def _register_commands(self):
@@ -257,6 +269,8 @@ class Shell(QtCore.QObject):
     def _build_ribbon_bar(self):
         self.ribbon = Ribbon()
         self.ribbon.on_run = commands.remember
+        self.ribbon.on_button_context = self._ribbon_button_menu
+        self.ribbon.on_customize = lambda: self.open_customize("Ribbon")
         self.ribbon.store = ribbon_layout.LayoutStore(config.profile_dir())
         if self.ribbon.store.error:
             App.Console.PrintWarning(f"NXStyle: {self.ribbon.store.error}\n")
@@ -274,10 +288,10 @@ class Shell(QtCore.QObject):
         self._file_menu = QtWidgets.QMenu(self.ribbon.file_button)
         self._file_menu.aboutToShow.connect(self._fill_file_menu)
         self.ribbon.file_button.setMenu(self._file_menu)
-        known = known_commands()
-        for name in QUICK_ACCESS:
-            if name in known:
-                self.ribbon.qat.addWidget(self._icon_button(name))
+        self.ribbon.qat.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.ribbon.qat.customContextMenuRequested.connect(
+            lambda pos: self._qat_menu(self.ribbon.qat.mapToGlobal(pos)))
+        self.rebuild_qat()
 
     # A main window less high than this (logical pixels, e.g. 1366x768 at 200 %) minimises the ribbon to
     # its tab row; a tab then drops its page down over the graphics window.
@@ -325,11 +339,24 @@ class Shell(QtCore.QObject):
                 yield act.menu()
 
     def _fill_file_menu(self):
+        # NX's File tab is a full-page backstage; the host gives a menu button, so this is
+        # as close as it allows: the File menu, then Customize/Roles/Theme/Preferences.
+        # The limit is named in docs (differences.adoc), not faked with a fake page.
         m = self._file_menu
         m.clear()
         menus = list(self._menubar_menus())
         if menus:
             m.addActions(menus[0].actions())
+        m.addSeparator()
+        for name in ("NXStyle_Customize", "NXStyle_Roles"):
+            acts = command_actions(name)
+            if acts:
+                m.addAction(acts[0])
+        theme_menu = m.addMenu("Theme")
+        for name in ("NXStyle_ThemeLight", "NXStyle_ThemeDark", "NXStyle_ThemeSystem"):
+            acts = command_actions(name)
+            if acts:
+                theme_menu.addAction(acts[0])
         m.addSeparator()
         for name in ("Std_DlgPreferences", "Std_DlgCustomize"):
             acts = command_actions(name)
@@ -353,6 +380,15 @@ class Shell(QtCore.QObject):
             tabs = [{"name": app["title"], "groups": None}] + expand_tabs(
                 {"tabs": [{"include": "common:View"}, {"include": "common:Tools"},
                           {"include": "common:Application"}]})
+        self._ribbon_spec_tabs = tabs if app.get("ribbon") else []
+        if app.get("ribbon"):
+            custom = self.shell_store.ribbon_customisation(app.get("id", ""))
+            role = self._active_role()
+            if role and role["application"] == app.get("id"):
+                hidden = list(dict.fromkeys((custom.get("hidden_tabs") or [])
+                                            + role["hidden_tabs"]))
+                custom = {**custom, "hidden_tabs": hidden}
+            tabs = customize_core.apply_ribbon_customisation(tabs, custom)
         pages = []
         for t in tabs:
             if t.get("requires") and not any(c in known for c in t["requires"]):
@@ -366,11 +402,16 @@ class Shell(QtCore.QObject):
             pages.append((t["name"], groups))
         # once for the application, the Sketch tab included: the workbench is activated again, so not in sketch edit
         sketch = spec_groups(config.load_json("ribbons", "sketch.json")["tabs"][0])
-        provide_actions([c for _name, groups in pages + [("Sketch", sketch)] for c in spec_commands(groups, known)],
-                        self.reactivate_workbench)
+        # the icon catalogue too: a mapped legacy command no ribbon resolves to (Sketcher_ConstrainCoincident,
+        # superseded by the Unified command) still needs its action for the NX artwork to bind to
+        provide_actions([c for _name, groups in pages + [("Sketch", sketch)] for c in spec_commands(groups, known)]
+                        + list(icon_theme.catalogue()), self.reactivate_workbench)
         for name, groups in pages:
             r.add_tab(name, groups, known=known)
-        if not r.select(app.get("first_tab", "")):
+        role = self._active_role()
+        first = role["first_tab"] if role and role["application"] == app.get("id") \
+            and role["first_tab"] else app.get("first_tab", "")
+        if not r.select(first):
             r.tabs.setCurrentIndex(0)
         self._sketch_tab(navigation.in_sketch_edit(), force=True)
         self.finder.invalidate()
@@ -442,11 +483,192 @@ class Shell(QtCore.QObject):
         self._track_commands()
         self._reclaim_keys()
 
+
+    # ------------------------------------------------- customisation / roles / QAT
+    def _active_role(self):
+        name = self.shell_store.active_role
+        return self.shell_store.role(name) if name else None
+
+    def _effective_qat(self):
+        return self.shell_store.effective_qat
+
+    def rebuild_qat(self):
+        """The Quick Access Toolbar from the store (or the active role's own list)."""
+        qat = self.ribbon.qat
+        for action in list(qat.actions()):
+            qat.removeAction(action)
+            widget = qat.widgetForAction(action)
+            if widget is not None:
+                widget.deleteLater()
+        names = self._effective_qat()
+        known = known_commands()
+        provide_actions([n for n in names if n not in known], self.reactivate_workbench)
+        known = known_commands()
+        for name in names:
+            if name not in known:
+                continue
+            label = self.ribbon.labels.get(name) or self._freecad_label(name)
+            button = self._icon_button(name, label)
+            button.setToolTip(button.toolTip() or label)
+            button.on_context = lambda b, pos, n=name: self._qat_button_menu(n, pos)
+            qat.addWidget(button)
+        self.ribbon._fit_header()
+
+    def _qat_menu(self, pos, command=None):
+        menu = QtWidgets.QMenu(self.ribbon.qat)
+        if command:
+            menu.addAction("Remove from Quick Access Toolbar").triggered.connect(
+                lambda _=False: self._qat_remove(command))
+        menu.addAction("Customize Quick Access Toolbar…").triggered.connect(
+            lambda _=False: self.open_customize("Quick Access"))
+        menu.addAction("Reset Quick Access Toolbar").triggered.connect(
+            lambda _=False: (self.shell_store.reset_effective_qat(), self.rebuild_qat()))
+        from .qt import exec_menu
+        exec_menu(menu, pos)
+
+    def _qat_button_menu(self, command, pos):
+        self._qat_menu(pos, command)
+
+    def _qat_remove(self, command):
+        self.shell_store.set_effective_qat(
+            customize_core.qat_remove(self.shell_store.effective_qat, command))
+        self.rebuild_qat()
+
+    def _ribbon_button_menu(self, button, pos):
+        """MB3 on a ribbon button: Add to Quick Access Toolbar (NX), Customize."""
+        from .qt import exec_menu
+        menu = QtWidgets.QMenu(button)
+        entries = getattr(button, "entries", None)
+        if entries:                       # a More gallery / drop-down: add one of its commands
+            sub = menu.addMenu("Add to Quick Access Toolbar")
+            for name, label in entries:
+                sub.addAction(label).triggered.connect(
+                    lambda _=False, n=name: self._qat_add(n))
+        elif getattr(button, "command", ""):
+            name = button.command
+            if name in self._effective_qat():
+                menu.addAction("Remove from Quick Access Toolbar").triggered.connect(
+                    lambda _=False: self._qat_remove(name))
+            else:
+                menu.addAction("Add to Quick Access Toolbar").triggered.connect(
+                    lambda _=False: self._qat_add(name))
+        menu.addSeparator()
+        menu.addAction("Customize Ribbon…").triggered.connect(
+            lambda _=False: self.open_customize("Ribbon"))
+        menu.addAction("Customize Keyboard…").triggered.connect(
+            lambda _=False: self.open_customize("Keyboard"))
+        exec_menu(menu, pos)
+
+    def _qat_add(self, command):
+        self.shell_store.set_effective_qat(
+            customize_core.qat_add(self.shell_store.effective_qat, command))
+        self.rebuild_qat()
+        self.mw.statusBar().showMessage(f"Added {command} to the Quick Access Toolbar", 2500)
+
+    def current_layout(self):
+        """The current shell layout as a role dict, for Save Current as Role."""
+        app = self.current_app or {}
+        hidden = []
+        role = self._active_role()
+        if role and role["application"] == app.get("id"):
+            hidden = list(role["hidden_tabs"])
+        custom = self.shell_store.ribbon_customisation(app.get("id", ""))
+        hidden = list(dict.fromkeys(hidden + (custom.get("hidden_tabs") or [])))
+        navigator = "part"
+        if self.assembly_navigator_dock is not None and self.assembly_navigator_dock.isVisible() \
+                and not self.assembly_navigator_dock.visibleRegion().isEmpty():
+            navigator = "assembly"
+        return {"application": app.get("id", "modeling"),
+                "first_tab": self.ribbon.tabs.tabText(self.ribbon.tabs.currentIndex()),
+                "hidden_tabs": hidden, "navigator": navigator,
+                "qat": self._effective_qat()}
+
+    def apply_role(self, name, role=None):
+        """Switch the shell to a role: application, front tab, hidden tabs, navigator, QAT."""
+        role = role or self.shell_store.role(name)
+        if role is None:
+            return False
+        self.shell_store.set_active_role(name)
+        app = self._app(role["application"])
+        if app is not None and (self.current_app or {}).get("id") != app["id"]:
+            self.switch_application(app["id"])
+        elif self.current_app is not None:
+            self.build_ribbon(self.current_app)
+        if role["first_tab"]:
+            self.ribbon.select(role["first_tab"])
+        self._show_navigator(role["navigator"])
+        self.rebuild_qat()
+        self.mw.statusBar().showMessage(f"Role: {name}", 2500)
+        return True
+
+    def _show_navigator(self, which):
+        dock = {"part": self.part_navigator_dock
+                or self.mw.findChild(QtWidgets.QDockWidget, "Model"),
+                "assembly": self.assembly_navigator_dock,
+                "history": getattr(self, "history_dock", None)}.get(which)
+        if dock is not None:
+            dock.show()
+            dock.raise_()
+            if which == "assembly":
+                self._assembly_nav_front = True
+
+    def open_customize(self, tab=None):
+        """The Customise dialog (QAT / ribbon / keyboard / roles / theme), fed live data."""
+        from . import customize_ui
+        from .ribbon import clean_text, menu_text
+        labels = dict(self.ribbon.labels)
+        commands = []
+        for name in sorted(known_commands()):
+            label = labels.get(name) or clean_text(menu_text(name) or "") or name
+            commands.append((name, label))
+        app_id = (self.current_app or {}).get("id", "")
+
+        def ribbon_changed():
+            if self.current_app is not None:
+                current = self.ribbon.tabs.tabText(self.ribbon.tabs.currentIndex())
+                self.build_ribbon(self.current_app)
+                self.ribbon.select(current)
+
+        def shortcuts_changed():
+            if self.cfg.get("nx_shortcuts", True):
+                self.shortcut_rows = shortcuts.apply(self, self.shell_store.shortcut_overrides)
+                shortcuts.report(self.shortcut_rows)
+                self.finder.invalidate()
+
+        dlg = customize_ui.CustomizeDialog(
+            self.shell_store, commands=commands, ribbon_tabs=self._ribbon_spec_tabs,
+            app_id=app_id,
+            shortcut_entries=[(e.nx, e.keys, e.context) for e in shortcuts.TABLE],
+            callbacks={"qat_changed": self.rebuild_qat, "ribbon_changed": ribbon_changed,
+                       "shortcuts_changed": shortcuts_changed,
+                       "role_applied": self.apply_role, "theme_changed": self.set_theme_mode,
+                       "current_layout": self.current_layout},
+            theme_default=self.cfg.get("theme_mode", "light"),
+            parent=self.mw)
+        if tab:
+            dlg.show_tab(tab)
+        self._customize_dialog = dlg
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+        return dlg
+
     # ------------------------------------------------------- applications
     def switch_application(self, app_id):
         app = self._app(app_id)
         if app is None:
             return
+        # switching rebuilds the ribbon and reactivates a workbench: not mid-dialog
+        # or mid-sketch-edit, where it would disrupt the session in progress
+        try:
+            busy = bool(Gui.Control.activeDialog()) or navigation.in_sketch_edit()
+        except Exception:
+            busy = False
+        if busy and self.current_app is not None:
+            self.mw.statusBar().showMessage(
+                "Finish the open dialog or sketch before switching application", 4000)
+            return
+        commands.stop_immediate_hide()
         # Switching rebuilds the ribbon, deleting the button that was clicked; the focus then lands
         # on another document's window and FreeCAD makes that part active (measured: Ctrl+N, then
         # Application > Modeling, went back to the previous part). Keep the part the user is in.
@@ -536,6 +758,10 @@ class Shell(QtCore.QObject):
         tb.addWidget(self.scope_filter)
         self.curve_rule = CurveRule(tb)
         tb.addWidget(self.curve_rule)
+        self.face_rule = FaceRule(tb)
+        tb.addWidget(self.face_rule)
+        self.snap_point = SnapPoint(tb)
+        tb.addWidget(self.snap_point)
         tb.addSeparator()
         known = known_commands()
         for name, label in BORDER_TOOLS:
@@ -561,13 +787,19 @@ class Shell(QtCore.QObject):
         tb.setOrientation(Qt.Vertical)
         tb.setIconSize(QtCore.QSize(22, 22))
         self._build_history_dock()
+        self._build_part_navigator()
+        self._build_assembly_navigator()
         entries = [
-            ("Part Navigator", "Model", "navigator"),
+            ("Part Navigator", "NXPartNavigator" if self.part_navigator_dock is not None else "Model",
+             "navigator"),
+            ("Assembly Navigator", "NXAssemblyNavigator", "assembly_navigator"),
             ("History", "NXHistory", "history"),
             ("Information", "Report view", "information"),
             ("Journal (Python)", "Python console", "journal"),
             ("Selection", "Selection view", "selection"),
         ]
+        if self.part_navigator_dock is not None:
+            entries.insert(1, ("FreeCAD Tree", "Model", "navigator"))
         self.resource_actions = {}
         for title, dock_name, icon_name in entries:
             dock = self.mw.findChild(QtWidgets.QDockWidget, dock_name)
@@ -580,8 +812,42 @@ class Shell(QtCore.QObject):
             act.setToolTip(title)
             tb.addAction(act)
             self.resource_actions[title] = act
+        roles = QtWidgets.QToolButton(tb)
+        roles.setObjectName("NXRolesButton")
+        roles.setIcon(QtGui.QIcon(config.resource("icons", "roles.svg")))
+        roles.setToolTip("Roles: named layouts (Modeling, Assembly, Drafting, PMI, your own)")
+        roles.setAccessibleName("Roles")
+        roles.clicked.connect(lambda: self.open_customize("Roles"))
+        tb.addWidget(roles)
+        self.roles_button = roles
         self.mw.addToolBar(Qt.LeftToolBarArea, tb)
         self.resource_bar = tb
+
+    def _build_part_navigator(self):
+        """NXStyle's own Part Navigator dock (tranche 3). With --nxt, Nxt's panel keeps
+        the Part Navigator role (nxt_navigator.adopt) and this dock is not built;
+        "part_navigator": false keeps FreeCAD's tree renamed, as before."""
+        if nxt.expected() or not self.cfg.get("part_navigator", True):
+            return
+        from . import navigator_ui
+        dock = QtWidgets.QDockWidget("Part Navigator", self.mw)
+        dock.setObjectName("NXPartNavigator")
+        self.part_navigator = navigator_ui.PartNavigator(dock)
+        dock.setWidget(self.part_navigator)
+        self.mw.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        self.part_navigator_dock = dock
+
+    def _build_assembly_navigator(self):
+        """NX Assembly + Constraint Navigators (tranche 6), tabified with the
+        Part Navigator on the Resource Bar."""
+        from . import assembly_ui
+        dock = QtWidgets.QDockWidget("Assembly Navigator", self.mw)
+        dock.setObjectName("NXAssemblyNavigator")
+        self.assembly_navigator = assembly_ui.AssemblyNavigator(dock)
+        dock.setWidget(self.assembly_navigator)
+        self.mw.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        dock.hide()
+        self.assembly_navigator_dock = dock
 
     def _build_history_dock(self):
         dock = QtWidgets.QDockWidget("History", self.mw)
@@ -599,7 +865,7 @@ class Shell(QtCore.QObject):
         lst = self.history_dock.widget()
         lst.clear()
         p = App.ParamGet("User parameter:BaseApp/Preferences/RecentFiles")
-        for i in range(max(p.GetInt("RecentFiles", 4), 12)):
+        for i in range(max(0, p.GetInt("RecentFiles", 4))):
             path = p.GetString(f"MRU{i}")
             if path:
                 item = QtWidgets.QListWidgetItem(os.path.basename(path))
@@ -624,6 +890,11 @@ class Shell(QtCore.QObject):
     def _arrange_docks(self):
         for dock in self.mw.findChildren(QtWidgets.QDockWidget):
             title = DOCK_TITLES.get(dock.objectName())
+            if dock.objectName() == "Model":
+                # NXStyle's own navigator (or Nxt's) is the Part Navigator; FreeCAD's
+                # tree stays available behind it as the FreeCAD Tree
+                title = "FreeCAD Tree" if (self.part_navigator_dock is not None
+                                           or nxt.expected()) else "Part Navigator"
             if title:
                 dock.setWindowTitle(title)
         p = App.ParamGet(LAYOUT_PARAM)
@@ -633,7 +904,7 @@ class Shell(QtCore.QObject):
                 d = self.mw.findChild(QtWidgets.QDockWidget, name)
                 if d is not None:
                     d.hide()
-            model = self.mw.findChild(QtWidgets.QDockWidget, "Model")
+            model = self.part_navigator_dock or self.mw.findChild(QtWidgets.QDockWidget, "Model")
             if model is not None:
                 model.show()
                 model.raise_()
@@ -651,13 +922,13 @@ class Shell(QtCore.QObject):
         NX's navigators); a slim header for the bottom panels; document tabs
         above the graphics window."""
         find = lambda n: self.mw.findChild(QtWidgets.QDockWidget, n)  # noqa: E731
-        model = find("Model")
+        model = find("NXPartNavigator") or find("Model")
         self.mw.setTabPosition(Qt.LeftDockWidgetArea, QtWidgets.QTabWidget.North)
         self.mw.setTabPosition(Qt.BottomDockWidgetArea, QtWidgets.QTabWidget.North)
         if model is not None:
-            for name in LEFT_PANELS[1:]:
+            for name in LEFT_PANELS:
                 d = find(name)
-                if d is not None and not d.isFloating():
+                if d is not None and d is not model and not d.isFloating():
                     self.mw.tabifyDockWidget(model, d)
         self._blank_titles()
         for name in BOTTOM_PANELS:
@@ -696,9 +967,43 @@ class Shell(QtCore.QObject):
                 d.setTitleBarWidget(blank)
 
     # --------------------------------------------------------------- theme
+    def _theme_mode(self):
+        return self.shell_store.theme_mode or self.cfg.get("theme_mode", "light")
+
+    @staticmethod
+    def _system_dark():
+        try:
+            scheme = QtGui.QGuiApplication.styleHints().colorScheme()
+            return scheme == Qt.ColorScheme.Dark
+        except Exception:
+            palette = QtWidgets.QApplication.instance().palette()
+            return palette.color(QtGui.QPalette.Window).lightnessF() < 0.5
+
+    def _theme_variant(self):
+        return theme.resolve_mode(self._theme_mode(), self._system_dark())
+
+    def set_theme_mode(self, mode):
+        """Light / dark / follow-system, from the Customise dialog, File > Theme or the
+        theme commands. Persisted in the profile; returns the active variant."""
+        self.shell_store.set_theme_mode(mode)
+        variant = self._apply_theme()
+        # FreeCAD reloads its own stylesheet when the Theme parameter changes, dropping
+        # the NX layer; re-apply once it has settled (the tick guard also catches it)
+        QtCore.QTimer.singleShot(400, self._apply_theme)
+        self.mw.statusBar().showMessage(
+            f"Theme: {self._theme_mode()}"
+            + (f" ({variant})" if self._theme_mode() == "system" else ""), 2500)
+        return variant
+
     def _apply_theme(self):
+        variant = theme.set_variant(self._theme_variant())
         if self.cfg.get("theme", "nx") != "nx":
-            return
+            return variant
+        if prefs.freecad_version() >= (1, 1):
+            main = App.ParamGet(prefs.MAIN)
+            wanted = "FreeCAD Dark" if variant == "dark" else "FreeCAD Light"
+            if main.GetString("Theme") != wanted:
+                main.SetString("Theme", wanted)
         app = QtWidgets.QApplication.instance()
         dirs = [os.path.join(App.getUserAppDataDir(), "Gui", "Stylesheets"),
                 os.path.join(App.getResourceDir(), "Gui", "Stylesheets")]
@@ -718,12 +1023,35 @@ class Shell(QtCore.QObject):
         # FreeCAD fills its placeholders when it loads a stylesheet itself; an
         # unfilled one makes Qt drop the rules around it. Use the NX accent tints.
         app.setStyleSheet(theme.fill_freecad(base) + "\n" + theme.stylesheet("nx_theme.qss"))
+        ribbon = getattr(self, "ribbon", None)
+        if ribbon is not None:
+            ribbon.setStyleSheet(theme.stylesheet("ribbon.qss"))
+            for i in range(ribbon.tabs.count()):
+                if ribbon.tabs.tabText(i) in ribbon._contextual:
+                    ribbon.tabs.setTabTextColor(i, QtGui.QColor(theme.color("contextual")))
+        cue = getattr(self, "cue", None)
+        if cue is not None:
+            cue.setStyleSheet(f"QLabel#NXCueLine {{ color: {theme.color('accent')}; padding-left: 6px; }}")
+        icon_theme.refresh_all()        # dark variant of the artwork, or back to light
+        for navigator in (getattr(self, "part_navigator", None),
+                          getattr(self, "assembly_navigator", None)):
+            if navigator is not None:
+                try:
+                    navigator.restyle()
+                except Exception:
+                    pass
+        return variant
 
     def theme_active(self):
         return THEME_MARK in QtWidgets.QApplication.instance().styleSheet()
 
     # ------------------------------------------------------------ cue line
     def _build_cue_line(self):
+        # General selection honours the Face/Curve Rule (one pick takes the rule's set)
+        try:
+            selection_filter.manager().start_intent_observer()
+        except Exception as e:
+            App.Console.PrintWarning(f"NXStyle selection intent observer: {e}\n")
         self.cue = QtWidgets.QLabel(CUE_IDLE)
         self.cue.setObjectName("NXCueLine")
         self.cue.setStyleSheet(f"QLabel#NXCueLine {{ color: {theme.color('accent')}; padding-left: 6px; }}")
@@ -795,20 +1123,48 @@ class Shell(QtCore.QObject):
         return App.ActiveDocument is doc and Gui.ActiveDocument is not None \
             and Gui.ActiveDocument.Document is doc
 
+    def _expect_new_document(self):
+        """File > New (Std_New) is making a document: template the next empty one.
+        Documents a script/macro creates in the background are not templated and
+        never steal activation."""
+        self._expected_new = [d for d in getattr(self, "_expected_new", []) if d > time.monotonic()]
+        self._expected_new.append(time.monotonic() + 10.0)
+
+    def _watch_new_routes(self):
+        """Register the documents the user asks for (see _expect_new_document): the Std_New action is the
+        File menu, the ribbon, Quick Access and Ctrl+N; the Start page's tiles run the command without its
+        action and are connected as they appear. A script's App.newDocument or runCommand goes through
+        neither."""
+        try:
+            sources = [(a, a.triggered) for a in Gui.Command.get("Std_New").getAction()]
+            sources += [(b, b.clicked) for b in self.mw.findChildren(QtWidgets.QAbstractButton, "newFileButton")]
+        except Exception:
+            return
+        for source, signal in sources:
+            if not source.property("nx_new_watched"):
+                source.setProperty("nx_new_watched", True)
+                signal.connect(lambda *_: self._expect_new_document())
+
     def _new_part_template(self):
         """NX's Model template starts with a datum coordinate system; give a new
         empty document a Body ready to sketch on. In the Assemblies application
-        the new document gets an empty Assembly instead (NX's Assembly template)."""
+        the new document gets an empty Assembly instead (NX's Assembly template).
+        Only documents File > New made (see _expect_new_document) are templated."""
         names = set(App.listDocuments())
         new = names - self._known_docs
+        self._expected_new = [d for d in getattr(self, "_expected_new", []) if d > time.monotonic()]
         if not self.cfg.get("new_part_datum", True) or not self.current_app \
                 or self.current_app.get("id") not in ("modeling", "assemblies"):
             self._known_docs = names
             return
         for name in new:
+            if not self._expected_new:
+                self._known_docs.add(name)   # programmatic: leave it empty and unfocused
+                continue
             doc = App.getDocument(name)
             gdoc = Gui.getDocument(name)
             if doc.Objects or doc.FileName:
+                self._expected_new.pop(0)
                 self._known_docs.add(name)
                 continue
             views = gdoc.mdiViewsOfType("Gui::View3DInventor") if gdoc else []
@@ -832,6 +1188,7 @@ class Shell(QtCore.QObject):
                 # makes the whole Body vanish from the 3D view after a view fit (seen in
                 # plain FreeCAD too). FreeCAD shows the planes while you pick a sketch plane.
                 Gui.runCommand("PartDesign_Body")
+            self._expected_new.pop(0)
             self._known_docs.add(name)
         self._known_docs &= names
         self._waiting_docs = {k: v for k, v in self._waiting_docs.items() if k in names}
@@ -887,27 +1244,38 @@ class Shell(QtCore.QObject):
 
     def _tick(self):
         self._feature_flow()
+        self._watch_new_routes()
         self._new_part_template()
         self._rebuild_opened()
         sketch = navigation.in_sketch_edit()
         self._sketch_tab(sketch)
+        self.hide_native_toolbars()
         try:
             dialog = bool(Gui.Control.activeDialog())
         except Exception:
             dialog = False
+        if commands.immediate_hide.active and (
+                dialog or commands.immediate_hide.doc is not None
+                and (App.ActiveDocument is None or App.ActiveDocument.Name != commands.immediate_hide.doc)):
+            commands.stop_immediate_hide()
         gates = selection_filter.manager()
         try:
             gates.sync()
         except Exception as e:
             App.Console.PrintWarning(f"NXStyle selection: {e}\n")
         text = CUE_SKETCH if sketch else CUE_DIALOG if dialog else CUE_IDLE
+        command_cue = gates.cue_text()
+        if command_cue:
+            # The open command's own step ("Select edge to blend (2 selected …)"),
+            # following its collectors as they fill.
+            text = command_cue
         refused = gates.recent_rejection()
         if commands.immediate_hide.active:
             text = CUE_IMMEDIATE_HIDE
         elif getattr(self, "navigation", None) is not None and self.navigation.mode == "rotate":
             text = CUE_ROTATE
         elif refused:      # why the pick under the cursor (or the last one) was not taken
-            text = f"<span style='color:#C62828'>{html.escape(refused)}</span>"
+            text = f"<span style='color:{theme.color('error')}'>{html.escape(refused)}</span>"
         if self.cue.text() != text:
             self.cue.setText(text)
         if nxt.expected():
@@ -917,24 +1285,45 @@ class Shell(QtCore.QObject):
                 self.navigator_status.refresh()
             except Exception as e:
                 App.Console.PrintWarning(f"NXStyle Part Navigator status: {e}\n")
+        if getattr(self, "part_navigator", None) is not None:
+            try:
+                self.part_navigator.refresh()
+            except Exception as e:
+                App.Console.PrintWarning(f"NXStyle Part Navigator: {e}\n")
+        if getattr(self, "assembly_navigator", None) is not None \
+                and self.assembly_navigator_dock is not None \
+                and self.assembly_navigator_dock.isVisible():
+            try:
+                self.assembly_navigator.refresh()
+            except Exception as e:
+                App.Console.PrintWarning(f"NXStyle Assembly Navigator: {e}\n")
         # NX keeps the Part Navigator in front; FreeCAD leaves its (often empty)
         # Tasks panel in front after start-up, new documents and closed dialogs.
         self._ticks += 1
+        if self._ticks % 2 == 0:
+            # FreeCAD reloads its own stylesheet after a Theme parameter
+            # change (and at start-up), dropping the NX layer; restore it
+            # promptly so dock/document tabs never sit in the base theme.
+            if self.cfg.get("theme", "nx") == "nx" and not self.theme_active():
+                self._apply_theme()
         if self._ticks % 5 == 0:   # FreeCAD may re-apply its own stylesheet or dock headers
             try:
                 self.update_guide()
                 self.scroll_tall_docks()
             except Exception as e:
                 App.Console.PrintLog(f"NXStyle: workflow guide / panels: {e}\n")
-            if self.cfg.get("theme", "nx") == "nx" and not self.theme_active():
-                self._apply_theme()
             self._blank_titles()
             self._hide_stale_overlays()
             self.hide_stray_tab_bars()
             self.label_navigation()
         state = (dialog, len(App.listDocuments()))
         if state != self._nav_state:
-            if not dialog:
+            # do not pull the Part Navigator in front of a visible Assembly
+            # Navigator the user (or its command) just opened
+            asm_dock = getattr(self, "assembly_navigator_dock", None)
+            if not dialog and not (asm_dock is not None and asm_dock.isVisible()
+                                   and asm_dock.visibleRegion().isEmpty() is False
+                                   and getattr(self, "_assembly_nav_front", False)):
                 self.show_part_navigator()
             self._nav_state = state
 
@@ -975,7 +1364,8 @@ class Shell(QtCore.QObject):
         return hidden
 
     def show_part_navigator(self):
-        model = nxt.navigator_dock() or self.mw.findChild(QtWidgets.QDockWidget, "Model")
+        model = nxt.navigator_dock() or self.part_navigator_dock \
+            or self.mw.findChild(QtWidgets.QDockWidget, "Model")
         if model is not None and model.isVisible():
             model.raise_()
 
@@ -1051,15 +1441,21 @@ class Shell(QtCore.QObject):
             return
         if self.cfg.get("hide_menubar", True):
             self.mw.menuBar().hide()
-        if self.cfg.get("hide_native_toolbars", True):
-            for tb in self.native_toolbars():
-                if not tb.property("nxHooked"):
-                    tb.visibilityChanged.connect(self._toolbar_shown)
-                    tb.setProperty("nxHooked", True)
-                if tb.isVisible():
-                    tb.hide()
+        self.hide_native_toolbars()
         for tb in (self.ribbon_bar, self.border_bar, self.resource_bar):
             tb.show()
+
+    def hide_native_toolbars(self):
+        """FreeCAD's own toolbars stay hidden. Also called on every tick: a toolbar FreeCAD makes after the
+        last enforce_ui (a workbench activated again) carries no hook and would show in sketch mode."""
+        if self.native_ui or not self.cfg.get("hide_native_toolbars", True):
+            return
+        for tb in self.native_toolbars():
+            if not tb.property("nxHooked"):
+                tb.visibilityChanged.connect(self._toolbar_shown)
+                tb.setProperty("nxHooked", True)
+            if tb.isVisible():
+                tb.hide()
 
     def _toolbar_shown(self, visible):
         if visible and not self.native_ui:

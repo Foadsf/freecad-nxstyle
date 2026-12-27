@@ -39,10 +39,14 @@ class Text(unittest.TestCase):
         t = pmi.text(frame(frame="single", lower=low))
         self.assertEqual(t, "position | Ø0.250 (M) | A | B | C / position | Ø0.050 (M) | A | B")
 
-    def test_no_lower_tolerance_is_a_single_frame(self):
+    def test_zero_lower_tolerance_is_an_error_not_a_single_frame(self):
         a = frame(lower={"tolerance": 0.0, "modifier": "", "datums": []})
-        self.assertIsNone(pmi.lower(a))
-        self.assertEqual(pmi.text(a), "position | Ø0.250 (M) | A | B | C")
+        self.assertIsNotNone(pmi.lower(a))
+        self.assertTrue(any("lower row" in e and "greater than zero" in e
+                            for e in errors(DATUMS + [HOLES, a])))
+        b = frame()
+        del b["lower"]
+        self.assertIsNone(pmi.lower(b))          # no lower row at all: a single frame
 
     def test_svg_is_two_rows_and_one_symbol_cell(self):
         rows = [("0.25", True, "MMC", [("A", ""), ("B", ""), ("C", "")]), ("0.05", True, "MMC", [("A", "")])]

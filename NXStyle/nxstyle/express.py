@@ -823,6 +823,31 @@ def check_header(f):
     return out
 
 
+def _dup_key(v):
+    """A hashable key by EXPRESS value, for SET/UNIQUE duplicate detection: 1 and 1.0 are the
+    same value (their Part 21 texts differ), an enumeration is not the string of its name."""
+    from fractions import Fraction
+
+    from . import p21
+    if isinstance(v, bool):
+        return ("bool", v)
+    if isinstance(v, p21.Ref):
+        return ("ref", int(v))
+    if isinstance(v, p21.Enum):
+        return ("enum", str(v).upper())
+    if isinstance(v, p21.Binary):
+        return ("binary", str(v))
+    if isinstance(v, (int, float)):
+        return ("num", Fraction(v))
+    if isinstance(v, str):
+        return ("str", v)
+    if isinstance(v, p21.Typed):
+        return ("typed", v.keyword, _dup_key(v.value))
+    if isinstance(v, (list, tuple)):
+        return ("agg", tuple(_dup_key(x) for x in v))
+    return ("other", repr(v))
+
+
 class _Checker:
     def __init__(self, f, d):
         from . import p21
@@ -930,12 +955,18 @@ class _Checker:
             if not isinstance(v, list):
                 return f"expected {self.d.type_text(t)}, found {P.format_value(v)}"
             lo, hi = t["lo"], t["hi"]
-            if isinstance(lo, int) and len(v) < lo:
-                return f"{len(v)} element(s), {self.d.type_text(t)} needs at least {lo}"
-            if isinstance(hi, int) and len(v) > hi:
-                return f"{len(v)} element(s), {self.d.type_text(t)} allows at most {hi}"
+            if t["agg"] == "ARRAY" and isinstance(lo, int) and isinstance(hi, int):
+                # ARRAY bounds are indices, not cardinality: ARRAY [2:4] has exactly 3 elements
+                if len(v) != hi - lo + 1:
+                    return (f"{len(v)} element(s), {self.d.type_text(t)} has exactly "
+                            f"{hi - lo + 1} (indices {lo} to {hi})")
+            else:
+                if isinstance(lo, int) and len(v) < lo:
+                    return f"{len(v)} element(s), {self.d.type_text(t)} needs at least {lo}"
+                if isinstance(hi, int) and len(v) > hi:
+                    return f"{len(v)} element(s), {self.d.type_text(t)} allows at most {hi}"
             if t["agg"] in ("SET",) or t["unique"]:
-                keys = [P.format_value(x) for x in v]
+                keys = [_dup_key(x) for x in v]
                 if len(set(keys)) != len(keys):
                     return f"duplicate members in {t['agg']}{' OF UNIQUE' if t['unique'] else ''}"
             for x in v:
@@ -1000,7 +1031,12 @@ class _Checker:
                 return f"string of {len(v)} characters, STRING({w}{' FIXED' if t.get('fixed') else ''})"
             return None
         if s == "BINARY":
-            return None if isinstance(v, P.Binary) else f"expected BINARY, found {P.format_value(v)}"
+            if not isinstance(v, P.Binary):
+                return f"expected BINARY, found {P.format_value(v)}"
+            w = t.get("width")                   # v is the bit string itself, so len(v) is its width
+            if isinstance(w, int) and (len(v) > w or (t.get("fixed") and len(v) != w)):
+                return f"binary of {len(v)} bits, BINARY({w}{' FIXED' if t.get('fixed') else ''})"
+            return None
         if s == "BOOLEAN":
             return None if isinstance(v, P.Enum) and v in ("T", "F") else \
                 f"expected BOOLEAN (.T. or .F.), found {P.format_value(v)}"

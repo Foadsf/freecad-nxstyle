@@ -57,6 +57,7 @@ include::partial$generated/settings.adoc[]
 | Keep FreeCAD's units choice | `"units": "freecad"`
 | Feature dialogs float over the graphics window, as in NX | `"floating_task_panel": true`
 | FreeCAD's own look | `"theme": "none"`
+| Dark theme (or follow the OS) | `"theme_mode": "dark"` (or `"system"`); *Customize › Theme* overrides it
 | Soft blue-grey modeling canvas | `"background": "studio"` (default); previous backgrounds remain available from View
 | FreeCAD's own command icons | `"icon_theme": "freecad"` (independent of the chrome theme)
 | Start in Drafting | `"default_application": "drafting"`
@@ -76,6 +77,7 @@ include::partial$generated/settings.adoc[]
 | No Molded Part Validation (DFM Workbench) | `"dfm": "none"`
 | No Manufacturing commands (Carbon) | `"manufacturing": "none"`
 | The FreeCAD-Nxt add-on, a trial (off by default; xref:nxt.adoc[]) | `"nxt": true`
+| FreeCAD's tree renamed as the Part Navigator, instead of NX-Style's own navigator | `"part_navigator": false`
 | Send parts to Carbon without a Strata release | `"carbon": {"allow_unreleased": true}`
 |===
 

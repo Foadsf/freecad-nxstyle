@@ -13,7 +13,12 @@ def run(smoke):
         action = command_action(name)
         if action is not None:
             actions.append((name, action))
-    smoke.check("icon theme: mapped commands materialize", len(actions) > 30, len(actions))
+    # every catalogue entry, not "more than 30": a command that stops materializing (or a catalogue
+    # entry deleted to hide that) must fail; the catalogue's size itself is pinned headlessly
+    catalogue = icon_theme.catalogue()
+    smoke.check("icon theme: mapped commands materialize", len(actions) == len(catalogue),
+                f"{len(actions)} of {len(catalogue)}; missing: "
+                f"{sorted(set(catalogue) - {name for name, _a in actions})}")
     # Snapshot nonvisual properties and an independent unknown-command fallback.
     def state(a):
         return (a.isEnabled(), a.isCheckable(), a.isChecked(), a.text(), a.toolTip(), a.shortcut().toString())

@@ -10,10 +10,10 @@ image::tutorial-K-flat-bar.png[The flat bar in configuration B, eight holes]
 
 == In short
 
-. kbd:[Ctrl+E]: type `L`, `N_holes`, `D` and `hole_spacing = (L - 2*D) / (N_holes - 1)` into the Expressions sheet.
+. kbd:[Ctrl+E]: in the Expressions dialog add `L`, `N_holes`, `D` and `hole_spacing`, formula `(L - 2*D) / (N_holes - 1)`; *OK*.
 . Sketch the bar; its length is `=Expressions.L`.
 . The first hole at `D` from the end; *Pattern Feature* with `N_holes` occurrences, `hole_spacing` apart.
-. Type configuration B's values into the same sheet: the bar follows.
+. kbd:[Ctrl+E] again, type configuration B's formulas, *Apply*: the bar follows.
 
 == Step by step
 
@@ -23,5 +23,5 @@ include::partial$outcome-legend.adoc[]
 
 == What differs from NX
 
-* NX lists expressions in a dialog; FreeCAD keeps them in a spreadsheet. A dimension refers to a cell as `=Expressions.L`.
+* The expressions are stored in a FreeCAD spreadsheet named Expressions. A dimension refers to one as `=Expressions.L`.
 * FreeCAD refuses names that are unit symbols: the book's `N` (the newton) becomes `N_holes`.

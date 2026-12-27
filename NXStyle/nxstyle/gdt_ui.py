@@ -129,16 +129,22 @@ def place_frame(params, page, kind, data):
     params = dict(params)
     lower = params.pop("lower", None)
     composite = params.pop("composite", True)
+    extra = {k: params.pop(k) for k in ("modifiers", "projected_height", "unequal_offset") if k in params}
     h = gdt.H
     if lower:
-        rows = [(params["tolerance"], params["diameter"], params["modifier"], params["datums"]),
+        rows = [(params["tolerance"], params["diameter"], params["modifier"], params["datums"], extra),
                 (lower[0], params["diameter"], lower[1], lower[2])]
         svg, w, h = gdt.stacked_frame(params["characteristic"], rows, composite)
-        text = gdt.stacked_callout(params["characteristic"], rows, composite)
+        text = gdt.stacked_callout(params["characteristic"], [r[:4] for r in rows], composite)
     else:
         svg, w = gdt.feature_control_frame(params["characteristic"], params["tolerance"], params["diameter"],
-                                           params["modifier"], params["datums"])
+                                           params["modifier"], params["datums"], **extra)
         text = gdt.callout(**params)
+    if extra.get("modifiers"):
+        from . import pmi
+        text += pmi.modifier_text({"modifiers": extra["modifiers"],
+                                   "projected_height": float(extra.get("projected_height") or 0),
+                                   "unequal_offset": float(extra.get("unequal_offset") or 0)})
     if kind == "dimension":
         x, y = dimension_on_sheet(data)
         y -= h / 2 + GAP + 3.5                # under the dimension text

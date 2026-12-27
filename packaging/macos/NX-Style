@@ -11,5 +11,16 @@
 # macOS draws OpenGL itself (Apple's driver, with a software fallback), so nothing here depends on a GPU vendor.
 CONTENTS="$(cd "$(dirname "$0")/.." && pwd)"
 FC="$CONTENTS/Resources/FreeCAD.app"
+# LaunchServices passes -psn_<n> when the app is opened from Finder; it is not a launcher option.
+# (Document-open Apple Events cannot reach a shell-script executable: the bundle therefore does
+# not claim document types in Info.plist, and a .FCStd is opened by passing its path.)
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        -psn_*) ;;
+        *) args+=("$arg") ;;
+    esac
+done
+# --wait: the app process stays while FreeCAD runs, so LaunchServices/Dock state is truthful
 exec "$FC/Contents/Resources/bin/python" -E -s "$CONTENTS/Resources/nxstyle/launch_nx.py" \
-    --freecad "$FC/Contents/MacOS/FreeCAD" "$@"
+    --freecad "$FC/Contents/MacOS/FreeCAD" --wait ${args[@]+"${args[@]}"}

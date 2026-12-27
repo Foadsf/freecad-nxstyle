@@ -44,10 +44,11 @@ from .tutorial_mst4 import (MstArborPressTutorials, MstDieCavityTutorials, MstFa
                             MstShaftTutorials, MstUpperCasingTutorials)
 from .tutorial_mst5 import MstBoltDrawingTutorials, MstImpellerPMITutorials, MstRackDrawingTutorials
 from .tutorial_precision import PrecisionTutorials
+from . import harness_result
 from .widget_click import click_check_box
 
 OUT = os.environ.get("NXSTYLE_TUTORIAL_OUT", "")
-ALL_TUTORIALS = "A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AG,AH,AJ,AK,AL,AM,AN,AO,AP,AQ,AR,AS,AT,AU,AV,AW,AX,AY,AZ,BA,BB,BC,BD,BE,BF,BG"
+ALL_TUTORIALS = ",".join(harness_result.TUTORIAL_KEYS)
 IN = 25.4
 SAME, DIFFERS, MISSING, FAIL = "same", "differs", "missing", "FAILED"
 LIMIT = "limit"   # the NX way fails in FreeCAD itself (shown by the same call through the Part API); a workaround follows
@@ -86,6 +87,7 @@ class ModalWatcher(QtCore.QObject):
     def __init__(self):
         super().__init__()
         self.seen = []
+        self.expected = []       # dialogs a step used as evidence (consume): not unexpected
         self.accept = False      # True: answer Yes/OK (e.g. a delete confirmation the step expects)
         self.handler = None      # callable(widget) -> True when it handled a dialog the step expects
         self.timer = QtCore.QTimer(self)
@@ -117,6 +119,15 @@ class ModalWatcher(QtCore.QObject):
             w.reject()
         except Exception:
             w.close()
+
+    def consume(self, *needles):
+        """Take the recorded dialogs matching a needle (case-insensitive) out of the unexpected list:
+        the step expected this dialog and uses it as evidence (e.g. FreeCAD refusing a shell). Returns
+        what was consumed. Anything left in seen at the end fails the run (finish)."""
+        taken = [t for t in self.seen if any(n.lower() in t.lower() for n in needles)]
+        self.seen = [t for t in self.seen if t not in taken]
+        self.expected.extend(taken)
+        return taken
 
 
 class SaveWatch:
@@ -154,6 +165,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.retries = []          # actions a user would have had to repeat (reported, never hidden)
         self.misread = []          # typed numbers a field read back as another value (fail the next step)
         self.modals = ModalWatcher()
+        self.plan_problems = []
         self.steps = list(self.plan())
         self.planned = [fn.__name__ for fn in self.steps]
         self.ran, self.dropped = [], []      # run, and skipped after a failure in their tutorial
@@ -206,9 +218,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return None, "", ""
 
     def click_ribbon(self, label, tab=None):
-        b, tab, where = self.ribbon_button(label, tab)
+        b, found, where = self.ribbon_button(label, tab)
         if b is None:
-            return None, ""
+            return self.click_in_dropdown(label, tab)
+        tab = found
         self.shell.ribbon.select(tab)
         QtWidgets.QApplication.processEvents()
         # FreeCAD refreshes command states on a timer after the selection changes;
@@ -321,16 +334,16 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def check_typed(self, w, value, text):
         """Read the field back: a typed number it took as another value fails the step."""
         got = w.value() if isinstance(w, (QtWidgets.QDoubleSpinBox, QtWidgets.QSpinBox)) else w.property("rawValue")
-        if not isinstance(got, (int, float)):
-            return
         # a QDoubleSpinBox holds its value rounded to its decimals; FreeCAD's QuantitySpinBox must hold what was
-        # typed (it rounded to the Decimals preference on focus-out until nxstyle/precise_input.py)
+        # typed (it rounded to the Decimals preference on focus-out until nxstyle/precise_input.py). A value
+        # that cannot be read back as a number at all is a misread too, never a silent skip.
         tol = 1e-9 * max(1.0, abs(float(value)))
         if isinstance(w, QtWidgets.QDoubleSpinBox):
             tol += 0.5 * 10 ** -w.decimals()
-        if abs(got - float(value)) > tol:
-            self.misread.append(f"typed '{text}' into {w.objectName() or type(w).__name__}, the field read {got:g} "
-                                f"(locale {w.locale().name()}, decimal '{w.locale().decimalPoint()}')")
+        problem = harness_result.typed_readback_problem(got, value, tol, text,
+                                                       w.objectName() or type(w).__name__)
+        if problem:
+            self.misread.append(f"{problem} (locale {w.locale().name()}, decimal '{w.locale().decimalPoint()}')")
 
     def type_into(self, w, value):
         """Replace a quantity field's text with value, typed in the field's unit, then Tab out.
@@ -492,7 +505,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             list(getattr(self, f"{k}_STEPS", lambda: [])())
             for k in ("AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ",
                       "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG"))
-        wanted = [w.strip() for w in (os.environ.get("NXSTYLE_TUTORIALS") or ALL_TUTORIALS).upper().split(",")]
+        wanted = [w.strip() for w in (os.environ.get("NXSTYLE_TUTORIALS") or ALL_TUTORIALS).upper().split(",") if w.strip()]
         if "AZ" in wanted and "AT" not in wanted:    # AZ draws tutorial AT's rack
             wanted.insert(wanted.index("AZ"), "AT")
         if "BA" in wanted and "AU" not in wanted:    # BA documents tutorial AU's impeller with PMI
@@ -515,23 +528,32 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             wanted.insert(wanted.index("AU"), "AH")
         if "AW" in wanted and "AK" not in wanted:    # AW models the holder from AK's sketch
             wanted.insert(wanted.index("AW"), "AK")
-        if "KatydidWorkbench" not in Gui.listWorkbenches():
-            wanted = [w for w in wanted if w not in "OPQR"]   # Katydid off (--no-katydid): nothing to replay on
-        if "SMWorkbench" not in Gui.listWorkbenches():
-            wanted = [w for w in wanted if w != "W"]          # SheetMetal off (--no-sheetmetal)
-        if "LCInterlockingWorkbench" not in Gui.listWorkbenches():
-            wanted = [w for w in wanted if w != "AD"]         # LCInterlocking off (--no-lcinterlocking)
         if "NXStyle_MotionSolve" not in Gui.listCommands() or not _jmodelica():
             wanted = [w for w in wanted if w not in ("BD", "BE", "BF", "BG")]  # Motion off, or JModelica not installed
-        for key, steps in (("A", A), ("B", B), ("C", C), ("D", D), ("E", E), ("F", F), ("G", G), ("H", H),
+        # A requested tutorial must not vanish silently: an unknown key, a tutorial with no steps
+        # (its mixin method missing), or one whose add-on workbench is absent although the launcher
+        # expected it loaded becomes a FAILED row in finish(). Only an add-on turned off explicitly
+        # (--no-katydid/--no-sheetmetal/--no-lcinterlocking: NXSTYLE_*_EXPECTED=0) drops its tutorials.
+        expected = {env: os.environ.get(env, "1") == "1"
+                    for _wb, env in harness_result.TUTORIAL_WORKBENCHES.values()}
+        self.plan_problems = harness_result.tutorial_request_problems(wanted, Gui.listWorkbenches(), expected)
+        by_key = dict((("A", A), ("B", B), ("C", C), ("D", D), ("E", E), ("F", F), ("G", G), ("H", H),
                            ("I", I), ("J", J), ("K", K), ("L", L), ("M", M), ("N", N), ("O", O), ("P", P),
                            ("Q", Q), ("R", R), ("S", S), ("T", T), ("U", U), ("V", V), ("W", W), ("X", X), ("Y", Y), ("Z", Z),
                            ("AA", AA), ("AB", AB), ("AC", AC), ("AD", AD), ("AE", AE), ("AF", AF), ("AG", AG), ("AH", AH), ("AJ", AJ),
                            ("AK", AK), ("AL", AL), ("AM", AM), ("AN", AN), ("AO", AO), ("AP", AP), ("AQ", AQ), ("AR", AR), ("AS", AS),
                            ("AT", AT), ("AU", AU), ("AV", AV), ("AW", AW), ("AX", AX), ("AY", AY), ("AZ", AZ),
-                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG)):
-            if key in wanted:
-                yield from steps
+                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG)))
+        for key, steps in by_key.items():   # canonical order, whatever order they were asked in
+            if key not in wanted:
+                continue
+            if not steps:
+                self.plan_problems.append(f"tutorial {key} has no steps (its mixin method is missing)")
+                continue
+            wb = harness_result.TUTORIAL_WORKBENCHES.get(key, (None, None))[0]
+            if wb is not None and wb not in Gui.listWorkbenches():
+                continue                      # off by design, or a plan problem above: either way not replayed
+            yield from steps
 
     # ---------------------------------------------------------- tutorial A
     def units_step(self):
@@ -600,14 +622,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def a_dimensions(self):
         ended = not self.nav().sketch_tool_active()
         self.step("MB2 ends Profile", "MB2 click", SAME if ended else FAIL, f"tool ended = {ended}")
-        self.key("D")
-        QtWidgets.QApplication.processEvents()
-        dim_tool = self.nav().sketch_tool_active()
-        self.mb2_click(self.screen_point(self._sk, 1.25 * IN, 1.25 * IN))
-        self.step("Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs", "D key, values applied",
-                  DIFFERS if dim_tool else FAIL,
-                  "D starts FreeCAD's Dimension tool. FreeCAD does not show NX's dynamic dimensions on click, "
-                  "and there is no 'scale the whole sketch to the first dimension?' prompt")
+        dialog, value = self.rapid_dimension_pick(self.screen_point(self._sk, 2.5 * IN, 0.375 * IN))
+        self.step("Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs", "D key + MB1 on the right edge; Cancel; "
+                  "values applied", DIFFERS if dialog else FAIL,
+                  f"D, then the line: the Dimension dialog opens with its length ({value}). The value is typed in that "
+                  "dialog, not on the dimension, and its option scales a fresh sketch to the first dimension")
         L = [((0, 0), (2.5 * IN, 0)), ((2.5 * IN, 0), (2.5 * IN, 0.75 * IN)),
              ((2.5 * IN, 0.75 * IN), (0.75 * IN, 0.75 * IN)), ((0.75 * IN, 0.75 * IN), (0.75 * IN, 2.5 * IN)),
              ((0.75 * IN, 2.5 * IN), (0, 2.5 * IN)), ((0, 2.5 * IN), (0, 0))]
@@ -619,6 +638,26 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.info["A sketch dof"] = self._sk.solve()
         self.wait = 300
 
+    def rapid_dimension_pick(self, p):
+        """D with nothing selected, MB1 on a curve at p: (did the Dimension dialog open?, the value it shows). Cancel
+        takes the new dimension away again."""
+        from . import sketch_parity_ui as ui
+        Gui.Selection.clearSelection()
+        self.key("D")
+        QtWidgets.QApplication.processEvents()
+        self.mb1_click(p)
+
+        def dialog():
+            d = ui._open.get("dialog")
+            return d if d is not None and d.isVisible() and hasattr(d, "nx_dimension") else None
+        self.wait_for("Rapid Dimension's dialog", lambda: dialog() is not None)
+        d = dialog()
+        if d is None:
+            self.mb2_click(p)
+            return False, "no dialog"
+        value = d.widget.values().get("value")
+        d.reject()
+        return True, f"{value:.1f} mm" if isinstance(value, (int, float)) else str(value)
     def a_finish(self):
         self.key("Ctrl+Q")
         self.wait = 1800
@@ -883,6 +922,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1200
 
     def b_extrude(self):
+        self.wait_for("the new part's Body", lambda: self.body() is not None, 30000)
         new = set(App.listDocuments()) - self._docs_before
         self.step("File > New (Ctrl+N), Model template, mm", "Ctrl+N",
                   SAME if new and self.body() else FAIL, f"new document {sorted(new)}")
@@ -1100,6 +1140,18 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 a.trigger()
                 return r.tabs.tabText(i)
         return None
+
+    def click_in_dropdown(self, label, tab=None):
+        """A command that is an entry of one of the ribbon's NX drop-downs (More > Cylinder): (its button, place)."""
+        from .ribbon import DropdownButton
+        r = self.shell.ribbon
+        order = sorted(range(r.stack.count()), key=lambda i: tab is not None and r.tabs.tabText(i) != tab)
+        for i in order:
+            for b in r.stack.widget(i).findChildren(DropdownButton):
+                if b.menu() is not None and label in [clean_text(a.text()) for a in b.menu().actions()]:
+                    name = r.tabs.tabText(i)
+                    return (b, f"{name} › {b.text()}") if self.click_dropdown(b.text(), label, name) else (None, "")
+        return None, ""
 
     def newest(self, type_id):
         objs = [o for o in App.ActiveDocument.Objects if o.TypeId == type_id]
@@ -1328,7 +1380,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         hole = self.newest("PartDesign::Hole")
         open_ = bool(Gui.Control.activeDialog()) and hole is not None
         dia = self.set_quantity("diameter", 0.25 * IN)
-        depth = self.set_combo("depthtype", "through")
+        depth = self.set_combo("nxLimitKind", "through")
         self.info["C hole dialog widgets"] = self.task_widgets()
         self.mb2_click()
         want = self._c_base - math.pi * 0.125 ** 2 * 0.75 * IN ** 3
@@ -1418,7 +1470,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def d_mirror_dialog(self):
         self.wait_dialog("d_mirror_dialog")
-        plane = self.set_combo("plane", "yz")
+        panel = self.feature_panel("Mirror Feature")
+        plane = self.pick_origin(panel, "plane", "YZ_Plane") if panel else None
+        if panel:
+            panel._poll(force=True)
         self.info["D mirror dialog widgets"] = self.task_widgets()
         self.mb2_click()
         self.check_volume("Plane = the back face (on the YZ plane), OK; Unite",
@@ -1471,7 +1526,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         b, where = self.click_ribbon("Circular Pattern")
         self.step("Pattern Feature, Layout = Circular", f"leader selected + ribbon '{where} > Circular Pattern'",
                   DIFFERS if b is not None and Gui.Control.activeDialog() else FAIL,
-                  "NX has one Pattern Feature with a Layout list; FreeCAD has separate linear and circular buttons")
+                  "Circular Pattern opens the Pattern Feature dialog with Layout = Circular")
         self.wait = 1500
 
     def pattern_state(self):
@@ -1483,8 +1538,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def d_pattern_dialog(self):
         self.wait_dialog("d_pattern_dialog")
-        axis = self.choose("x axis", "axis") or self.choose("x axis", "direction")
-        count = self.set_spin("occurrences", 5)
+        panel = self.feature_panel("Pattern Feature")
+        axis = self.pick_origin(panel, "axis", "X_Axis") if panel else None
+        count = self.set_spin("nxPatternCount", 5)
+        if panel:
+            panel._poll(force=True)
         state = self.pattern_state()
         self.progress(f"d_pattern_dialog: axis '{axis}', count '{count}' -> {state}")
         self.info["D pattern dialog widgets"] = self.task_widgets()
@@ -1786,8 +1844,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 self.info.setdefault("fillet errors", []).append(str(e))
         return None
 
-    def wait_dialog(self, what, timeout_ms=4000):
-        """Wait for FreeCAD's task dialog the way a user waits for it to appear; log if it never does."""
+    def wait_dialog(self, what, timeout_ms=30000):
+        """Wait for FreeCAD's task dialog the way a user waits for it to appear; log if it never does. On a busy
+        machine it has taken 18 s; giving up after 4 s made every later step fail."""
         t0 = time.monotonic()
         while not Gui.Control.activeDialog() and (time.monotonic() - t0) * 1000 < timeout_ms:
             qtest().qWait(100)
@@ -1926,29 +1985,12 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             a, b = e.Vertexes[0].Point, e.Vertexes[-1].Point
             if all(abs(p.x - 3.0 * IN) < 1e-6 and abs(p.z) < 1e-6 for p in (a, b)) and abs(a.y - b.y) > 1:
                 edge = f"Edge{i}"
-        # Project Curve: start the tool, MB1 on the edge, MB2
-        b, _ = self.click_ribbon("Project Curve")
-        QtWidgets.QApplication.processEvents()
-        tool = self.nav().sketch_tool_active()
-        before = len(sk.ExternalGeometry)
-        self.mb1_click(self.screen_point(sk, *self.g2s(sk, 3.0, 0.6, 0)))
-        self.mb2_click(self.screen_point(sk, *self.g2s(sk, 4.5, 2.0, 0)))
-        new = [sub for (_, subs) in sk.ExternalGeometry[before:] for sub in subs]
-        picked = new == [edge]
-        if not picked:
-            for i in reversed(range(before, len(sk.ExternalGeometry))):
-                sk.delExternal(i)
-            if edge:
-                sk.addExternal(base.Name, edge)
-        self.step("Project Curve: the bottom right edge, OK", "ribbon 'Project Curve' + MB1 on the edge + MB2",
-                  SAME if tool and picked else (DIFFERS if edge else FAIL),
-                  f"picked {edge} in the graphics window" if picked else
-                  f"MB1 projected {new or 'nothing'} instead of {edge}; {edge} added through the API")
+        ext = self.project_edge(sk, base, edge, self.g2s(sk, 3.0, 0.6, 0), self.g2s(sk, 4.5, 2.0, 0),
+                                "Project Curve: the bottom right edge, OK")
         c = self.g2s(sk, 3.0, 0, 0)
         r = self.g2s(sk, 3.0, 1.25, 0)
         _, tool, n, ended = self.draw_clicks("O", [c, r])
         self.add_geometry(sk, [Part.Circle(App.Vector(*c, 0), App.Vector(0, 0, 1), 1.25 * IN)])
-        ext = -3   # the first projected curve
         sk.addConstraint(Sketcher.Constraint("Symmetric", ext, 1, ext, 2, 0, 3))   # centre = edge midpoint
         sk.addConstraint(Sketcher.Constraint("PointOnObject", ext, 1, 0))          # through the corner
         App.ActiveDocument.recompute()
@@ -1959,7 +2001,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         toggled = False
         if n_profile > 1:
             Gui.Selection.clearSelection()
-            Gui.Selection.addSelection(App.ActiveDocument.Name, sk.Name, "ExternalEdge1")
+            Gui.Selection.addSelection(App.ActiveDocument.Name, sk.Name, f"ExternalEdge{-2 - ext}")
             b, _ = self.click_ribbon("Convert To/From Reference")
             if b is None:
                 Gui.runCommand("Sketcher_ToggleConstruction")
@@ -2645,7 +2687,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         ui_ok = (tip.TypeId == "PartDesign::Thickness" and tip.isValid() and not Gui.Control.activeDialog()
                  and not shape.isNull() and 0 < shape.Volume < 0.5 * solid0.Volume)
         if not ui_ok:
-            said = [s for s in self.modals.seen if "thick" in s.lower() or "brep" in s.lower()]
+            said = self.modals.consume("thick", "brep")   # the refusal this limit row is evidence of
             err = said[-1] if said else (tip.getStatusString() if hasattr(tip, "getStatusString") else "")
             self.step(label, how, LIMIT, f"FreeCAD 1.1.4 does not shell the part after the edge blend "
                       f"(FreeCAD: '{err or 'feature failed'}'); the same faces and thickness work before the blend "
@@ -2777,75 +2819,55 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         b, where = self.click_ribbon("Pattern Feature")
         self.step("Pattern Feature, Layout = Linear, select the cut, MB2", f"leader selected + ribbon '{where} > "
                   "Pattern Feature'", DIFFERS if b is not None and Gui.Control.activeDialog() else FAIL,
-                  "FreeCAD's Linear Pattern is the Linear layout of NX's Pattern Feature")
+                  "the cut is selected first; NX starts the command, then selects")
         self.wait = 1500
 
-    def pattern_dirs(self):
-        """The direction panels of FreeCAD 1.1's pattern dialog, Direction 1 first."""
-        return [w for w in self.tasks_dock().findChildren(QtWidgets.QWidget)
-                if w.objectName() == "PartGui__PatternParametersWidget"]
+    def feature_panel(self, name):
+        """The open NX-Style feature dialog of that name, waited for as a user waits for it."""
+        from . import feature_ui
 
-    def in_panel(self, panel, cls, name_part):
-        ws = [w for w in panel.findChildren(cls) if name_part.lower() in w.objectName().lower()]
-        return ws[0] if ws else None
+        def panel():
+            p = feature_ui._current["panel"]
+            return p if p is not None and p.NAME == name else None
+        self.wait_for(f"the {name} dialog", lambda: panel() is not None, 10000)
+        return panel()
 
-    def set_direction(self, panel, axis, count, pitch):
-        """Direction n of a rectangular pattern: axis, count and a (signed) NX pitch distance."""
-        got = {}
-        c = self.in_panel(panel, QtWidgets.QComboBox, "direction")
-        if c is not None:      # this panel's own list (both directions use the same widget names)
-            for i in range(c.count()):
-                if self._matches(axis, c.itemText(i)):
-                    c.setCurrentIndex(i)
-                    c.activated.emit(i)
-                    got["axis"] = c.itemText(i)
-                    break
-        m = self.in_panel(panel, QtWidgets.QComboBox, "mode")
-        if m is not None:
-            for i in range(m.count()):
-                if "spacing" in m.itemText(i).lower():
-                    m.setCurrentIndex(i)
-                    m.activated.emit(i)
-                    got["mode"] = m.itemText(i)
+    def pick_origin(self, panel, key, role):
+        """Make the panel's collector `key` the active one, then select that origin axis or plane of the Body."""
+        body = panel.body() or self.body()
+        origin = body.Origin
+        obj = next(f for f in origin.OriginFeatures if f.Role == role)
+        panel.activate(key)
+        Gui.Selection.addSelection(App.ActiveDocument.Name, body.Name, f"{origin.Name}.{obj.Name}.")
         QtWidgets.QApplication.processEvents()
-        occ = self.in_panel(panel, QtWidgets.QSpinBox, "occurrences")
-        if occ is not None:
-            occ.lineEdit().setText(str(int(count)))
-            occ.interpretText()
-            got["count typed"] = int(count)   # occ.value() is the UIntSpinBox's offset storage, not the count
-        sp = self.in_panel(panel, QtWidgets.QAbstractSpinBox, "spacing")
-        if sp is not None:
-            self.type_into(sp, abs(pitch) * IN)
-            got["spacing"] = abs(pitch)
+        return panel.picks[key][0].label if panel.picks[key] else None
+
+    def set_direction(self, n, count, pitch):
+        """Direction n (1 or 2) of a linear pattern: count and a (signed) NX pitch distance. Direction 1 is the
+        Body's X axis and Direction 2 its Y axis when none is picked."""
+        end = "" if n == 1 else "2"
+        got = {}
+        if n == 2:
+            got["ticked"] = self.checkbox("nxPatternSecond")
+        got["count"] = self.set_spin("nxPatternCount" + end, count)
+        got["mode"] = self.set_combo("nxSpacingMode" + end, "Pitch")
+        QtWidgets.QApplication.processEvents()
+        got["pitch"] = self.set_quantity("nxPatternPitch" + end, abs(pitch) * IN)
         if pitch < 0:
-            rev = self.in_panel(panel, QtWidgets.QToolButton, "reverse") or self.in_panel(
-                panel, QtWidgets.QAbstractButton, "reverse")
-            if rev is not None:
-                rev.click()
-                got["reversed"] = True
+            got["reversed"] = self.checkbox("nxPatternReversed" + end)
         return got
 
     def f_pattern_dialog(self):
         self.wait_dialog("f_pattern_dialog")
-        # in a long session FreeCAD can take a few seconds to build the pattern and its direction panels
-        self.wait_for("f_pattern_dialog: direction panels", lambda: bool(self.pattern_dirs())
-                      and self.newest("PartDesign::LinearPattern") is not None, 10000)
+        panel = self.feature_panel("Pattern Feature")
         self.info["F pattern dialog widgets"] = self.task_widgets()
-        panels = self.pattern_dirs()
-        d1 = self.set_direction(panels[0], "x axis", 5, -0.58) if panels else {}
-        enable = None
-        if len(panels) > 1:
-            for b in self.tasks_dock().findChildren(QtWidgets.QCheckBox):
-                if "enable" in b.objectName().lower() or "direction 2" in b.text().lower():
-                    if not b.isChecked():
-                        b.click()
-                    enable = b.objectName() or b.text()
-            QtWidgets.QApplication.processEvents()
-        d2 = self.set_direction(panels[1], "y axis", 10, -0.25) if len(panels) > 1 else {}
+        d1 = self.set_direction(1, 5, -0.58) if panel else {}
+        d2 = self.set_direction(2, 10, -0.25) if panel else {}
+        if panel:
+            panel._poll(force=True)                 # the preview follows on the panel's own timer
+        self.progress(f"f_pattern_dialog: d1 {d1}; d2 {d2}; error {getattr(panel, 'error', None)}")
         pat = self.newest("PartDesign::LinearPattern")
         counts = {p: getattr(pat, p) for p in pat.PropertiesList if p.startswith("Occurrences")} if pat else {}
-        self.progress(f"f_pattern_dialog: {len(panels)} direction panels; d1 {d1}; enable {enable}; d2 {d2}; "
-                      f"counts {counts}")
         if not pat or any(v > 100 for v in counts.values()):
             for p in counts:                  # never let a runaway count recompute
                 setattr(pat, p, 2)
@@ -2864,8 +2886,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         boxes = [self.vent_box(i, j) for i in range(5) for j in range(10)]
         cutter = boxes[0].fuse(boxes[1:])
         self.f_check("Direction 1: X, Count 5, Pitch -0.58; Use Direction 2: Y, Count 10, Pitch -0.25; OK",
-                     f"X axis {d1}; '{enable}'; Y axis {d2}; MB2 = OK", self._f_before_vents.cut(cutter),
-                     f"; feature counts {counts}; NX's negative pitch is FreeCAD's spacing with Reverse")
+                     f"Direction 1 (X axis) {d1}; Direction 2 (Y axis) {d2}; MB2 = OK", self._f_before_vents.cut(cutter),
+                     f"; feature counts {counts}; NX's negative pitch is the pitch with Reverse Direction")
         self.wait = 800
 
     def f_swept(self):
@@ -3082,6 +3104,36 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             Gui.Control.closeDialog()
         return (new[-1] if new else None), where
 
+    def touch_align(self, picks):
+        """Touch/Align: the two faces picked first, then the NX-named button and OK in its dialog."""
+        from .smoke_modal import button
+        joints = lambda: [o for g in self.assembly().Group if g.TypeId == "Assembly::JointGroup"      # noqa: E731
+                          for o in g.Group]
+        before = {o.Name for o in joints()}
+        asm = self.assembly()
+        Gui.Selection.clearSelection()
+        for link, sub, p in picks:
+            Gui.Selection.addSelection(App.ActiveDocument.Name, asm.Name, f"{link.Name}.{sub}", p.x, p.y, p.z)
+            QtWidgets.QApplication.processEvents()
+        listed = []
+
+        def answer(w):
+            if w.objectName() != "nxTouchAlign":
+                return False
+            listed.append(w.picks_list.count())
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer            # the replay's own watcher closes any dialog it is not told about
+        try:
+            _b, where = self.click_ribbon("Touch/Align")
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
+        App.ActiveDocument.recompute()
+        new = [o for o in joints() if o.Name not in before]
+        self.progress(f"touch_align: picks listed {listed}, joints {[o.Name for o in new]}")
+        return (new[-1] if new else None), where
+
     def solve(self):
         asm = self.assembly()
         try:
@@ -3153,11 +3205,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         z0 = self.lshape(bear).BoundBox.ZMin
         a = self.plane_face(bear, -1, z0)
         b = self.plane_face(plate, 1, 0.0)
-        j, where = self.joint("Touch Align", [(bear,) + a, (plate,) + b], 0.0)
+        j, where = self.touch_align([(bear,) + a, (plate,) + b])
         App.ActiveDocument.recompute()
         zmin = self.lshape(bear).BoundBox.ZMin
-        self.step("Touch Align: Bearing bottom face to the Base-Plate top face", f"ribbon '{where} > Touch Align', "
-                  f"{a[0]} + {b[0]}, MB2 = OK", SAME if j is not None and abs(zmin) < 1e-4 else FAIL,
+        self.step("Touch Align: Bearing bottom face to the Base-Plate top face", f"{a[0]} + {b[0]} selected, "
+                  f"ribbon '{where} > Touch/Align', OK", SAME if j is not None and abs(zmin) < 1e-4 else FAIL,
                   f"joint {getattr(j, 'JointType', None)}; Bearing now from z = {zmin:.3f} mm")
 
     def g_bearing_axis(self):
@@ -3193,10 +3245,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         bear, col = self._g["bearing"], link
         a = self.plane_face(col, -1, self.lshape(col).BoundBox.ZMin)
         b = self.plane_face(bear, 1, 35.0)
-        j, w2 = self.joint("Touch Align", [(col,) + a, (bear,) + b], 0.0)
+        j, w2 = self.touch_align([(col,) + a, (bear,) + b])
         zmin = self.lshape(col).BoundBox.ZMin
         self.step("Add Component: Collar, Constrain, Touch Align on the boss's top face", f"ribbon '{where} > Add "
-                  f"Component' + '{w2} > Touch Align', {a[0]} + {b[0]}", SAME if j is not None and
+                  f"Component', {a[0]} + {b[0]} selected, '{w2} > Touch/Align', OK", SAME if j is not None and
                   abs(zmin - 35) < 1e-4 else FAIL, f"Collar from z = {zmin:.3f} mm")
 
     def g_collar_axis(self):
@@ -3286,9 +3338,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   f"on the axis {on_axis}; slides along it {stayed}; turns {rot} (the book: one DOF, along the axis)")
         head = self.plane_face(link, -1, link.Placement.Base.z)
         seat = self.plane_face(bear, 1, 15.0)
-        j2, w3 = self.joint("Touch Align", [(link,) + head, (bear,) + seat], 0.0)
+        j2, w3 = self.touch_align([(link,) + head, (bear,) + seat])
         stayed, back = self.free_to_move(link, self.shift(7.0))
-        self.step("Touch Align: the head on the counterbore's seat", f"'{w3} > Touch Align', {head[0]} + {seat[0]}",
+        self.step("Touch Align: the head on the counterbore's seat", f"{head[0]} + {seat[0]} selected, '{w3} > Touch/Align', OK",
                   SAME if j2 is not None and back and abs(link.Placement.Base.z - 15) < 1e-4 else FAIL,
                   f"head underside at z = {link.Placement.Base.z:.3f} mm; moved 7 mm and solved: back {back}")
 
@@ -3316,8 +3368,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def g_explode(self):
         self.step("Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode", "-",
-                  "skipped", "FreeCAD 1.1's New Explosion moves parts only by dragging a 3D handle (no distance "
-                  "field like NX's); the replay does not drag 3D handles")
+                  "skipped", "NX-Style's Exploded View takes a direction and one distance for the picked components; the "
+                  "self-test applies and restores one, the replay leaves it out")
 
     def g_bom(self):
         b, where = self.click_ribbon("Bill of Materials")
@@ -3448,15 +3500,32 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self._page = self.newest("TechDraw::DrawPage")
         self.step("File > Drafting, New Sheet", f"Ctrl+Shift+D + ribbon '{where} > New Sheet'",
                   SAME if self._page is not None else FAIL, "")
-        # The book's drawings follow ASME Y14.5: hole notes read horizontally. TechDraw's default
-        # standard is ISO Oriented (text along the leader); a drafter picks ASME in the preferences.
-        p = App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/Dimensions")
-        before = p.GetInt("StandardAndStyle", 0)
-        p.SetInt("StandardAndStyle", 2)          # 0 ISO Oriented, 1 ISO Referencing, 2 ASME Inlined, 3 ASME Referencing
-        self.step("Drafting Preferences: ASME standard", "Preferences > TechDraw > Dimensions > Standard and Style "
-                  "= ASME Inlined", DIFFERS, f"was {['ISO Oriented', 'ISO Referencing', 'ASME Inlined', 'ASME Referencing'][before] if 0 <= before < 4 else before}; "
-                  "NX sets the drafting standard in Drafting Preferences")
+        # The book's drawings follow ASME Y14.5: hole notes read horizontally (ISO writes along the leader).
+        before, where = self.drafting_standard("ASME")
+        self.step("Drafting Preferences: ASME standard", f"ribbon '{where} > Drafting Preferences', Drafting Standard = "
+                  "ASME, This Sheet Only, OK", SAME if before else FAIL, f"was {before}")
         self.wait = 1200
+
+    def drafting_standard(self, standard):
+        """Drafting Preferences: the standard, This Sheet Only, OK. Returns (the standard before or None, tab)."""
+        from .smoke_modal import button
+        seen = []
+
+        def answer(w):
+            if w.objectName() != "nxDraftingPreferences":
+                return False
+            seen.append(w.standard.currentData())
+            w.standard.setCurrentIndex(w.standard.findData(standard))
+            w.scope_sheet.setChecked(True)
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer
+        try:
+            _b, where = self.click_ribbon("Drafting Preferences")
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
+        return (seen[0] if seen else None), where
 
     def h_view(self):
         Gui.Selection.clearSelection()
@@ -3598,22 +3667,40 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         names = self.vertices_at(view, [App.Vector(x, y, 0)])
         return names[0] if names else None
 
-    def basic_dimension(self, kind, subs, want, at=None):
-        """Select two vertices, Horizontal / Vertical Dimension, then make it basic (boxed).
-        at: (x or None, y or None) to drag the dimension to, relative to the view centre."""
-        before = {d.Name for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(self._h_front, subs)
-        b, where = self.click_ribbon(kind)
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
+    def drawing_dimension(self, page, view, kind, subs, presentation="driving", upper=None, decimals=2, prefix=""):
+        """Select in the view, the NX-named dimension button, then the Dimension dialog: presentation, a symmetric
+        tolerance (upper), decimals, prefix, OK. Returns (dimension or None, tab)."""
+        from .smoke_modal import button
+        before = {d.Name for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
+        self.select_view_subs(view, subs)
+
+        def answer(w):
+            if w.objectName() != "nxDimension":
+                return False
+            w.presentation.setCurrentIndex(w.presentation.findData(presentation))
+            if upper is not None:
+                w.tolerance_type.setCurrentIndex(w.tolerance_type.findData("symmetric"))
+                w.upper.setValue(upper)
+            w.decimals.setValue(decimals)
+            w.prefix.setText(prefix)
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer
+        try:
+            _b, where = self.click_ribbon(kind)
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
         App.ActiveDocument.recompute()
-        new = [d for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        if not new:
+        new = [d for d in page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
+        return (new[-1] if new else None), where
+
+    def basic_dimension(self, kind, subs, want, at=None):
+        """Select two vertices, Horizontal / Vertical Dimension, Presentation = Basic (boxed) in the dialog.
+        at: (x or None, y or None) to drag the dimension to, relative to the view centre."""
+        d, where = self.drawing_dimension(self._page, self._h_front, kind, subs, presentation="basic", decimals=1)
+        if d is None:
             return None, where, None
-        d = new[-1]
-        d.TheoreticalExact = True
-        d.FormatSpec = "%.1w"
         if at is not None:      # where a drafter drags the dimension: outside the view, clear of the datums
             if at[0] is not None:
                 d.X = at[0]
@@ -3645,38 +3732,25 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             d, where, got = self.basic_dimension(kind, subs, want, at)
             ok = d is not None and got is not None and abs(abs(got) - want) < 1e-3 and d.TheoreticalExact
             rows.append(ok)
-            self.step(f"Basic dimension {want:g} ({label})", f"two vertices + ribbon '{where} > {kind}', then basic",
-                      DIFFERS if ok else FAIL, f"measured {got}; NX: Basic is a Tolerance type in the dimension "
-                      "dialog, TechDraw: the Theoretical Exact property draws the box")
+            self.step(f"Basic dimension {want:g} ({label})", f"two vertices + ribbon '{where} > {kind}', Dimension = "
+                      "Basic, OK", DIFFERS if ok else FAIL, f"measured {got}; NX: Basic is a Tolerance type in the "
+                      "dimension dialog; here it is under Presentation")
         self.wait = 600
 
     def h_hole_note(self):
         holes = self.hole_edges(self._h_front)
         top_right = max(holes, key=lambda h: h[1].Curve.Center.x + h[1].Curve.Center.y)
-        before = {d.Name for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(self._h_front, [f"Edge{top_right[0]}"])
-        b, where = self.click_ribbon("Diameter")
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
-        App.ActiveDocument.recompute()
-        new = [d for d in self._page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        d = new[-1] if new else None
         lo, hi = self.H_HOLE
+        d, where = self.drawing_dimension(self._page, self._h_front, "Diameter", [f"Edge{top_right[0]}"],
+                                          upper=(hi - lo) / 2, decimals=3, prefix="4X ")
         if d is not None:
-            d.FormatSpec = "4X ⌀%.3w"            # the format replaces TechDraw's own ⌀ prefix
-            d.EqualTolerance = False
-            d.OverTolerance = (hi - lo) / 2
-            d.UnderTolerance = -(hi - lo) / 2
-            d.FormatSpecOverTolerance = "%+.3w"
-            d.FormatSpecUnderTolerance = "%+.3w"
             d.X, d.Y = 70.0, 72.0          # up and right of the hole: its frame then clears the view outline
             App.ActiveDocument.recompute()
         got = d.getRawValue() if d is not None and hasattr(d, "getRawValue") else None
         ok = d is not None and got is not None and abs(got - (lo + hi) / 2) < 1e-3
         self._h_note = d
         self.step("Hole note: 4X Ø12.954-13.716 (.510-.540 in)", f"hole edge + ribbon '{where} > Diameter'; "
-                  "4X and ±0.381 in the dimension's properties", DIFFERS if ok else FAIL,
+                  "Tolerance = Symmetric 0.381, Decimals 3, Prefix 4X, OK", DIFFERS if ok else FAIL,
                   f"diameter {got}; FreeCAD shows Ø13.335 ±0.381 (NX can also show the limits 13.716/12.954)")
         self.wait = 600
 
@@ -4663,56 +4737,76 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         QtWidgets.QApplication.processEvents()
         return True
 
-    def k_sheet(self):
-        self.wait_for("k: new part's Body", lambda: self.body() is not None)
+    def _k_panel(self):
+        """Ctrl+E: the Expressions dialog panel (tranche 3), or None."""
+        from . import expressions_ui
         self.key("Ctrl+E")
         QtWidgets.QApplication.processEvents()
         qtest().qWait(500)
+        return expressions_ui.current()
+
+    @staticmethod
+    def _k_row(panel, name):
+        for r in range(panel.table.rowCount()):
+            if panel.table.item(r, 0).text() == name:
+                return r
+        return -1
+
+    def k_sheet(self):
+        self.wait_for("k: new part's Body", lambda: self.body() is not None)
+        panel = self._k_panel()
         doc = App.ActiveDocument
         sheet = doc.getObject("Expressions")
-        mdi = Gui.getMainWindow().findChild(QtWidgets.QMdiArea)
-        sub = mdi.activeSubWindow() if mdi else None
-        self.progress(f"k_sheet: sheet {getattr(sheet, 'Name', None)}; active window '{sub.windowTitle() if sub else None}'")
+        self._k_sheet = sheet
+        refused = ""
+        if panel is not None:
+            # the book's 48 in and 2 in, typed in mm, in the dialog's list
+            panel.new_expression("L", "1219.2 mm")
+            panel.new_expression("N", "5")
+            panel.new_expression("D", "50.8 mm")
+            panel._validate()
+            refused = panel.error or ""
+            # N is the newton: the dialog refuses it with the reason; rename in place
+            r = self._k_row(panel, "N")
+            if r >= 0:
+                panel.table.item(r, 0).setText("N_holes")
+            panel._validate()
+            panel.apply()
+            panel.accept()
+            Gui.Control.closeDialog()
+        self._k_refused = refused
+        self._k_names = {"L": "L", "N": "N_holes", "D": "D"}
         typed = {}
         if sheet is not None:
-            # the book's 48 in and 2 in, typed in mm
-            for cell, text in (("A2", "L"), ("B2", "=1219.2 mm"), ("A3", "N"), ("B3", "5"), ("A4", "D"),
-                               ("B4", "=50.8 mm")):
-                self.type_cell(None, cell, text)
             doc.recompute()
-            typed = {c: str(sheet.getContents(c)) for c in ("A2", "B2", "A3", "B3", "A4", "B4")}
-        self._k_sheet = sheet
-        ok = typed.get("B2", "").replace(" ", "") == "=1219.2mm" and typed.get("B3") == "5"
-        self.step("Tools > Expressions (Ctrl+E): L = 48, N = 5, D = 2 (in)", "Ctrl+E opens NXStyle's Expressions sheet; "
-                  "names and values typed into its cells", DIFFERS if ok else FAIL,
-                  f"cells {typed}; NX lists expressions in a dialog, FreeCAD keeps them in a spreadsheet")
+            typed = {name: str(sheet.get(name)) for name in ("L", "N_holes", "D")
+                     if sheet.getCellFromAlias(name)}
+        ok = typed.get("L", "").startswith("1219.2") and typed.get("N_holes") == "5"
+        self.step("Tools > Expressions (Ctrl+E): L = 48, N = 5, D = 2 (in)",
+                  "Ctrl+E opens the Expressions dialog; names and formulas typed into its list",
+                  DIFFERS if ok else FAIL,
+                  f"values {typed}; N refused in the dialog ({refused}) and renamed N_holes, "
+                  "as a unit symbol cannot be an expression name here")
 
     def k_names(self):
-        """Give the value cells their names. FreeCAD refuses names that are unit symbols."""
+        """The equation hole_spacing = (L - 2D)/(N - 1), added in the dialog."""
         sheet = self._k_sheet
-        result = {}
-        for cell, name in (("B2", "L"), ("B3", "N"), ("B4", "D")):
-            try:
-                sheet.setAlias(cell, name)
-                result[name] = "ok"
-            except Exception as e:
-                result[name] = str(e)
-        refused = [n for n, r in result.items() if r != "ok"]
-        for n in refused:                                  # the workaround: another name
-            sheet.setAlias({"L": "B2", "N": "B3", "D": "B4"}[n], f"{n}_holes" if n == "N" else f"{n}_")
-        self._k_names = {n: (n if result[n] == "ok" else (f"{n}_holes" if n == "N" else f"{n}_")) for n in result}
         L, N, D = (self._k_names[k] for k in ("L", "N", "D"))
-        self.type_cell(None, "A5", "hole_spacing")
-        self.type_cell(None, "B5", f"=({L} - 2 * {D}) / ({N} - 1)")
-        sheet.setAlias("B5", "hole_spacing")
+        panel = self._k_panel()
+        if panel is not None:
+            panel.new_expression("hole_spacing", f"({L} - 2 * {D}) / ({N} - 1)")
+            panel._validate()
+            panel.apply()
+            panel.accept()
+            Gui.Control.closeDialog()
         App.ActiveDocument.recompute()
         hs = sheet.get("hole_spacing")
         hs = float(getattr(hs, "Value", hs))
-        self.step("Names L, N, D and the equation hole_spacing = (L - 2D)/(N - 1)", "alias per value cell (cell "
-                  "properties); equation typed into B5", (DIFFERS if refused else SAME) if abs(hs - 11 * IN) < 1e-6
-                  else FAIL, f"hole_spacing = {hs:.3f} mm ({11 * IN:.3f} expected, the book's 11 in); names refused: "
-                  + (", ".join(f"{n} ({result[n]}: a unit symbol, newton)" if n == "N" else f"{n} ({result[n]})"
-                               for n in refused) or "none") + f"; used {self._k_names}")
+        self.step("Names L, N, D and the equation hole_spacing = (L - 2D)/(N - 1)",
+                  "equation added as an expression in the dialog",
+                  DIFFERS if abs(hs - 11 * IN) < 1e-6 else FAIL,
+                  f"hole_spacing = {hs:.3f} mm ({11 * IN:.3f} expected, the book's 11 in); "
+                  f"used {self._k_names}")
 
     def k_bar(self):
         self.mdi_3d()
@@ -4858,8 +4952,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def k_pattern_dialog(self):
         self.wait_dialog("k_pattern_dialog")
-        panels = self.pattern_dirs()
-        got = self.set_direction(panels[0], "x axis", 5, 11.0) if panels else {}     # configuration A's pitch
+        panel = self.feature_panel("Pattern Feature")
+        got = self.set_direction(1, 5, 11.0) if panel else {}     # configuration A's pitch
+        if panel:
+            panel._poll(force=True)
         pat = self.newest("PartDesign::LinearPattern")
         counts = {p: getattr(pat, p) for p in pat.PropertiesList if p.startswith("Occurrences")} if pat else {}
         if not pat or any(v > 100 for v in counts.values()):
@@ -4896,18 +4992,22 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                     f"({want_pitch:.4f} wanted); volume {shape.Volume:.0f} mm^3 ({want_vol:.0f} wanted)")
 
     def k_config_b(self):
-        """Configuration B: type L 36, N 8, D 1 into the sheet; the part regenerates."""
-        doc = App.ActiveDocument
-        sheet = self._k_sheet
-        sheet.ViewObject.doubleClicked()
-        QtWidgets.QApplication.processEvents()
-        for cell, text in (("B2", "=914.4 mm"), ("B3", "8"), ("B4", "=25.4 mm")):     # 36 in, 8, 1 in
-            self.type_cell(None, cell, text)
-        doc.recompute()
+        """Configuration B: L 36, N 8, D 1 in the Expressions dialog; the part regenerates."""
+        panel = self._k_panel()
+        if panel is not None:
+            for name, formula in (("L", "914.4 mm"), ("N_holes", "8"), ("D", "25.4 mm")):
+                r = self._k_row(panel, name)
+                if r >= 0:
+                    panel.table.item(r, 1).setText(formula)
+            panel._validate()
+            panel.apply()
+            panel.accept()
+            Gui.Control.closeDialog()
+        App.ActiveDocument.recompute()
         self.mdi_3d()
         ok, detail = self.k_check(36, 8, 1)
-        self.step("Configuration B: L 36, N 8, D 1", "values typed into the sheet's cells", SAME if ok else FAIL,
-                  detail)
+        self.step("Configuration B: L 36, N 8, D 1", "values edited in the Expressions dialog",
+                  SAME if ok else FAIL, detail)
 
     def k_show(self):
         self.fit()
@@ -5036,6 +5136,40 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def ext_count(self, sk):
         return len(sk.ExternalGeo) - 2          # the first two are the sketch axes
 
+    def end_project_curve(self):
+        """MB2 is OK in the Project Curve dialog: wait until it has closed; one that stays open is cancelled."""
+        from . import sketch_parity_ui as ui
+        dialog = ui._open.get("dialog")
+        if dialog is not None and dialog.isVisible():
+            QtWidgets.QApplication.processEvents()
+            if not self.wait_for("Project Curve closed", lambda: not dialog.isVisible()):
+                dialog.reject()
+
+    def project_edge(self, sk, obj, edge, at, done, label):
+        """Project Curve on one edge: start the tool, MB1 at the sketch point `at`, MB2 at `done`; the edge that was
+        projected must be `edge` of `obj`, else it is added through the API and the step says so. Returns its GeoId."""
+        from .sketch_parity_host import external_links
+        n0, before = self.ext_count(sk), external_links(sk)
+        self.click_ribbon("Project Curve")
+        QtWidgets.QApplication.processEvents()
+        tool = self.nav().sketch_tool_active()
+        self.mb1_click(self.screen_point(sk, *at))
+        self.mb2_click(self.screen_point(sk, *done))
+        self.end_project_curve()
+        new = [link for link in external_links(sk) if link not in before]
+        picked = edge is not None and new == [(obj.Name, edge)]
+        if not picked:
+            for _ in range(self.ext_count(sk) - n0):
+                sk.delExternal(n0)
+            if edge:
+                sk.addExternal(obj.Name, edge)
+        self.step(label, "ribbon 'Project Curve' + MB1 on the edge + MB2",
+                  SAME if tool and picked else (DIFFERS if edge else FAIL),
+                  f"picked {edge} in the graphics window" if picked else
+                  f"MB1 projected {', '.join('.'.join(link) for link in new) or 'nothing'} instead of {edge}; "
+                  f"{edge} added through the API")
+        return -3 - n0
+
     def project_edges(self, sk, picks, edges, label):
         """Project Curve: start the tool, MB1 on each edge (global mm points on them), MB2.
         Falls back to the API for an edge the click did not pick, and says so."""
@@ -5047,6 +5181,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             self.mb1_click(self.screen_point(sk, *self.g2s_mm(sk, *p)))
         far = self.g2s_mm(sk, *picks[0])
         self.mb2_click(self.screen_point(sk, far[0] + 40, far[1] + 40))
+        self.end_project_curve()
         made = self.ext_count(sk) - n0
         if made != len(edges):
             for _ in range(self.ext_count(sk) - n0):
@@ -5103,10 +5238,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "MB2; midpoint and corner as constraints", SAME if tool and n >= 1 and ended else FAIL,
                   f"DoF {sk.DoF}; the book: no dimension needed, the circle is defined by the midpoint and the "
                   "corner. NX snaps while drawing, FreeCAD records the same as constraints")
-        before, after = self.to_reference(sk, first, 1)
-        self.step("(FreeCAD) the projected edge to reference", "ribbon 'Convert To/From Reference'",
-                  DIFFERS if after == 1 else FAIL, f"profile edges {before} -> {after}. FreeCAD 1.1 projects "
-                  "a picked edge as defining geometry, which would leave an open wire; NX makes regions")
+        if len(sk.Shape.Edges) != 1:                 # Project Curve gives reference geometry, as in NX
+            before, after = self.to_reference(sk, first, 1)
+            self.step("(FreeCAD) the projected edge to reference", "ribbon 'Convert To/From Reference'",
+                      DIFFERS if after == 1 else FAIL, f"profile edges {before} -> {after}. FreeCAD 1.1 projects "
+                      "a picked edge as defining geometry, which would leave an open wire; NX makes regions")
         self.wait = 300
 
     def l_boss_finish(self):
@@ -5262,9 +5398,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "R key + 2 MB1 clicks + MB2; on the projected edges; values applied",
                   SAME if tool and n >= 4 and ended else FAIL,
                   f"15 from the front edge, 20 wide, full height; DoF {sk.DoF}")
-        before, after = self.to_reference(sk, first, 2)
-        self.step("(FreeCAD) the projected edges to reference", "ribbon 'Convert To/From Reference'",
-                  DIFFERS if after == 4 else FAIL, f"profile edges {before} -> {after}")
+        if len(sk.Shape.Edges) != 4:
+            before, after = self.to_reference(sk, first, 2)
+            self.step("(FreeCAD) the projected edges to reference", "ribbon 'Convert To/From Reference'",
+                      DIFFERS if after == 4 else FAIL, f"profile edges {before} -> {after}")
         self.wait = 300
 
     def l_slot_finish(self):
@@ -5946,12 +6083,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   f"(origin shown: {shown})")
 
     def n_text(self):
-        p = App.ParamGet("User parameter:BaseApp/Preferences/Mod/TechDraw/Dimensions")
-        before = p.GetInt("StandardAndStyle", 0)
-        p.SetInt("StandardAndStyle", 2)
-        self.step("Drafting Preferences: dimension text Horizontal (ANSI)", "Preferences > TechDraw > Dimensions > "
-                  "Standard and Style = ASME Inlined", DIFFERS,
-                  f"was {['ISO Oriented', 'ISO Referencing', 'ASME Inlined', 'ASME Referencing'][before] if 0 <= before < 4 else before}")
+        before, where = self.drafting_standard("ASME")
+        self.step("Drafting Preferences: dimension text Horizontal (ANSI)", f"ribbon '{where} > Drafting Preferences', "
+                  "Drafting Standard = ASME, This Sheet Only, OK", DIFFERS if before else FAIL,
+                  f"was {before}; the standard sets the text's direction, NX also has it as a setting of its own")
 
     def n_vertices_at(self, view, points):
         """Cosmetic vertices at view points (view coordinates, mm); their vertex names."""
@@ -5968,15 +6103,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return out
 
     def n_dim(self, view, kind, subs):
-        before = {d.Name for d in self._n_page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension")}
-        self.select_view_subs(view, subs)
-        b, where = self.click_ribbon(kind)
-        QtWidgets.QApplication.processEvents()
-        if Gui.Control.activeDialog():
-            self.mb2_click_on_sheet()
-        App.ActiveDocument.recompute()
-        new = [d for d in self._n_page.Views if d.isDerivedFrom("TechDraw::DrawViewDimension") and d.Name not in before]
-        return (new[-1] if new else None), where
+        return self.drawing_dimension(self._n_page, view, kind, subs)
 
     def n_feature_params(self):
         self.step("Command Finder > Feature Parameters: the model's dimensions on the views", "-", MISSING,
@@ -6142,10 +6269,13 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         if not self.steps:
             self.finish()
             return
+        if self.building():
+            QtCore.QTimer.singleShot(200, self.next)
+            return
         fn = self.steps.pop(0)
         self.wait = 400
         self.progress(fn.__name__)
-        if fn.__name__.endswith("_new"):
+        if fn.__name__.endswith(("_new", "_open")):
             self.clean_slate()
         try:
             fn()
@@ -6162,6 +6292,14 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.ran.append(fn.__name__)
         QtCore.QTimer.singleShot(self.wait, self.next)
 
+    def building(self):
+        """Is FreeCAD in the middle of a recompute, or a command still building its feature? Both run the event loop, so
+        a step can start inside them, and would then wait for a dialog that opens only once the step has returned."""
+        from . import controller
+        session = getattr(controller.CONTROLLER, "session", None)
+        return getattr(session, "stage", None) == "build" or any(
+            getattr(d, "Recomputing", False) for d in App.listDocuments().values())
+
     def clean_slate(self):
         """Before a new tutorial: no dialog or edit mode left over from a previous one that stopped early."""
         left = []
@@ -6175,6 +6313,13 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             dlg = Gui.getMainWindow().findChild(QtWidgets.QDialog, "NXInformation")
             if dlg is not None and dlg.isVisible():
                 dlg.close()
+            from . import selection_filter
+            mgr = selection_filter.manager()
+            mgr.intent_memory.clear()
+            mgr._intent_touched.clear()
+            mgr.set_curve_rule("inferred")
+            mgr.set_face_rule("single")
+            mgr.set_snap_point("inferred")
             QtWidgets.QApplication.processEvents()
         except Exception as e:
             left.append(f"error {e}")
@@ -6223,14 +6368,24 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def finish(self):
         self.progress("finish")
-        self.info["unexpected modal dialogs"] = self.modals.seen
+        # What no step row judged still fails the run, as FAILED rows of its own: a tutorial that
+        # could not be replayed as asked, a modal dialog no step expected (auto-rejected, so its
+        # step could still record "same"), a typed number misread after the last step row.
+        unexpected = harness_result.unexpected_modals(self.modals.seen)
+        for nx, detail in ([("Tutorial plan", "; ".join(self.plan_problems))] if self.plan_problems else []) + \
+                ([("Unexpected modal dialogs", "; ".join(unexpected))] if unexpected else []) + \
+                ([("Typed numbers misread", "; ".join(self.misread))] if self.misread else []):
+            self.rows.append({"tutorial": "plan: the run as asked",
+                              "n": sum(1 for r in self.rows if r["tutorial"].startswith("plan:")) + 1, "nx": nx,
+                              "replay": "-", "outcome": FAIL, "detail": detail})
+        self.info["unexpected modal dialogs"] = unexpected
+        self.info["expected modal dialogs"] = self.modals.expected + harness_result.expected_modals(self.modals.seen)
         from . import controller
         self.info["command controller trace"] = controller.CONTROLLER.trace
         self.info["actions repeated"] = self.retries
         self.info["typed numbers misread after the last step"] = self.misread
         self.info["decimal separator"] = QtCore.QLocale().decimalPoint()
         self.info["FreeCAD"] = App.Version()[:4]
-        from . import harness_result
         harness_result.write(os.path.join(OUT, "tutorial.json"), "tutorial",
                              {"steps": self.rows, "info": self.info, "dropped": self.dropped},
                              self.planned, self.ran + self.dropped)

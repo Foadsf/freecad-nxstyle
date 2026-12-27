@@ -89,8 +89,13 @@ def run(smoke):
         key(seq)
         smoke.check(seq + " focuses toolbar", area.isAncestorOf(app.focusWidget()), str(app.focusWidget()))
     key("Alt+1")
-    dock = mw.findChild(QtWidgets.QDockWidget, "Model")
-    smoke.check("Alt+1 focuses navigator", dock is not None and dock.isAncestorOf(app.focusWidget()), str(app.focusWidget()))
+    # tranche 3: with NXStyle's Part Navigator built, Alt+1 goes to its timeline tree; else FreeCAD's model tree
+    dock = mw.findChild(QtWidgets.QDockWidget, "NXPartNavigator")
+    tree = dock.findChild(QtWidgets.QTreeWidget, "nxNavTree") if dock is not None else None
+    if dock is None:
+        dock = tree = mw.findChild(QtWidgets.QDockWidget, "Model")
+    focus = app.focusWidget()
+    smoke.check("Alt+1 focuses navigator", tree is not None and (focus is tree or tree.isAncestorOf(focus)), str(focus))
     key("Alt+3")
     graphics = Gui.ActiveDocument.ActiveView.graphicsView()
     smoke.check("Alt+3 focuses graphics", app.focusWidget() in (graphics, graphics.viewport()), str(app.focusWidget()))

@@ -27,7 +27,7 @@ ruff check --select F,E9 .
 
 The unit tests cover the engineering computations, checked against the books' worked examples: the tolerance stack-up (Fischer's pin and ground plate, Drake's MRSS factor, Cogorno's fastener and boundary formulas), ISO 286 limits and fits (against the ISO 286-1 formulas and published values) and ISO 2768, the PMI semantics (ISO 8015 and ASME Y14.5 checks, inspection plan, gauge sizes), the release package manifest and its verification, the clearance classification, the AP242 mapping of the PMI (and the correction of OpenCASCADE's IT grade), sheet metal bend allowance and flat length (Shih's actuator bracket), pin location (Drake ch. 24, Fischer's lever), composite position frames and the pattern evaluation (its fit checked against a brute-force search), measurement capability (Drake's gauge study example, 42.6 %; TUR and ISO 14253-1 acceptance limits), and the title block values and revision block.
 They cover the selection rules too: the scope verdict on occurrence paths (a look-alike sibling outside the work part is refused), collector counts and refusal reasons, the tangent and connected chains, and the select-through choice.
-They cover the command controller's decisions as well (`nxstyle/command_core.py`). Typed lengths are read with their units and the field's decimal separator; `3.175` in a field whose separator is a comma is refused, not guessed. Every Extrude Boolean is either built (None for a new body, Unite, Subtract) or refused with a reason (Intersect), and the Boolean NX would infer is checked.
+They cover the command controller's decisions as well (`nxstyle/command_core.py`). Typed lengths are read with their units and the field's decimal separator; `3.175` in a field whose separator is a comma is refused, not guessed. Every Extrude Boolean is built (None for a new body, Unite, Subtract, Intersect as a tool body with a Common Boolean in the target), and the Boolean NX would infer is checked.
 So are Revolve's: its Boolean, its axis (a vector through the origin is the Body's axis, elsewhere a datum line) and its Start and End angles, refused where FreeCAD cannot revolve them.
 A section's picked curves must close: the impeller casing's three loops do, a loop with a curve missing is open, and the whole casing branches.
 Picked geometry is matched to the sketch shape's edge names, which follow another order.
@@ -43,6 +43,7 @@ In a real FreeCAD, `freecadcmd tests/fc_robot.py` measures the tool on the examp
 In a real FreeCAD, `freecadcmd tests/fc_motion.py` compares a four-bar linkage, a slider-crank, a slide and a six-axis arm with FreeCAD's own kinematic solver frame by frame, and checks each refusal.
 `freecadcmd tests/fc_motion_solution.py` makes drivers, loads, springs, friction and masses in a document, solves them and compares each with its own equation (closed form, or integrated independently by SciPy). It checks every refusal, an edited model, and a document saved while it shows a result.
 `python launch_nx.py --run tests/fc_motion_panels.py` does in the real window what a user may do while a result is shown (another command, a part moved, the Solution deleted, the document closed) and checks that the parts come back; it needs no JModelica.
+They cover xref:machines.adoc[Machines] in four parts. `test_twin_server.py` (standard library only) checks the protocol, the rules for the drives' power, the clock and the wires to a board, with a stand-in for the mechanism. `test_drive_jmodelica.py` and `test_twin_jmodelica.py` (numpy, SciPy and JModelica) compare the motors with closed forms and energy balances, and a running machine with the offline solution. In a real FreeCAD, `freecadcmd tests/fc_twin.py` checks the three example machines, stale exports and each refusal, and `python launch_nx.py --run tests/fc_twin_panels.py` operates them in the real window, together with a second program at the same machine.
 In a real FreeCAD, `freecadcmd tests/fc_carbon.py` builds an assembly of links to other documents (a link array among them), reads its BOM, makes its release package and publishes it to the stand-in server.
 In a real FreeCAD, `freecadcmd tests/fc_moved_parts.py` moves parts inside assemblies, App::Parts and link arrays without a recompute and checks that clearance and claims measure them where they are; `tests/fc_default_material.py` checks that a new part has no mass; `tests/fc_link_scope.py` checks that claims and clearance sets on parts inside an assembly bring no FreeCAD warning, also in a file saved by an earlier version.
 They also cover the launcher: the profile folders and their reset, refusing a profile inside or above the normal FreeCAD folder, the environment and command it builds, which Strata, Katydid, SheetMetal, LCInterlocking and DFM it loads (DFM only with its OCP, whose folder goes first, installed by a pinned `--no-deps` pip command) and where it reads `nxstyle.json`, that every application's ribbon has the Application tab, that the Laser Cut ribbon names only commands LCInterlocking registers, and the memory ceiling (a runaway is stopped, a second concurrent run refused).
@@ -178,7 +179,7 @@ Tutorials AA to AC check the composite frame's plan rows and gauges, the evaluat
 Tutorial AE is the acceptance case for the command controller (xref:modeling.adoc#extrude[Extrude]). It does New, Sketch, then Extrude four times through the real UI: None (a new body), Unite, Subtract chosen in the Boolean list, and a separate new body.
 It also checks what must not happen:
 
-* choosing Intersect changes nothing and the dialog gives the reason;
+* choosing Intersect builds the tool body and Common wrapper, and switching back to Unite rebuilds the plain Pad;
 * a Unite that misses the part leaves OK unavailable, and MB2 does not close the dialog;
 * changing the Boolean adds no undo step.
 
@@ -196,9 +197,9 @@ The *same*, *differs* and *missing* outcomes are the replay's own judgement of e
 
 On Windows both runs use a hidden desktop, so nothing appears on your screen; `--visible` shows FreeCAD instead.
 
-Every run is capped at 4 GB of memory (`--max-memory-gb`) inside a Windows job object.
+On Windows every run is capped at 4 GB of memory (`--max-memory-gb`) inside a job object.
 FreeCAD's allocations beyond the ceiling are refused and the run ends with exit code 4, so a runaway cannot take the machine down.
-Run one at a time.
+Runs are one at a time on every platform; Linux and macOS have that lock and the time limit, but no memory ceiling.
 JModelica's C compiler counts towards the ceiling, so these runs compile one file at a time (`--env NXSTYLE_COMPILE_JOBS=4` for the usual four).
 
 [cols="1,3",options="header"]

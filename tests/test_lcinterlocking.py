@@ -12,6 +12,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "NXStyle"))
 
 from nxstyle import lcinterlocking as lc  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vendor_guard import require_vendor  # noqa: E402
 
 # PySide6 flags are enum.Flag members: int() of them raises TypeError, .value is the int
 FAKE_QT = """
@@ -135,8 +137,7 @@ class BundledForkTests(unittest.TestCase):
 
     def test_bundled_copy_has_the_fix(self):
         src = Path(__file__).resolve().parents[1] / "vendor" / "LCInterlocking" / "panel" / "treepanel.py"
-        if not src.is_file():
-            self.skipTest("vendor/LCInterlocking not checked out (git submodule update --init)")
+        require_vendor(self, src, "LCInterlocking")
         text = src.read_text(encoding="utf-8")
         self.assertNotIn("return int(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)", text)
         self.assertIn("if index is None", text)

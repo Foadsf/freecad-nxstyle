@@ -428,13 +428,21 @@ def test_refusals():
     App.closeDocument(doc.Name)
 
 
-only = [x for x in os.environ.get("NXSTYLE_ONLY", "").split(",") if x]
-for name, test in (("space", test_space), ("held", test_space_with_limits), ("spring", test_spring), ("linkage", test_linkage), ("limits", test_limits), ("refusals", test_refusals)):
-    if only and name not in only:
-        continue
-    try:
-        test()
-    except Exception:
-        check(False, name, traceback.format_exc())
-print(f"{len(failures)} failed" if failures else "all passed", flush=True)
+def main():
+    only = [x for x in os.environ.get("NXSTYLE_ONLY", "").split(",") if x]
+    for name, test in (("space", test_space), ("held", test_space_with_limits), ("spring", test_spring), ("linkage", test_linkage), ("limits", test_limits), ("refusals", test_refusals)):
+        if only and name not in only:
+            continue
+        try:
+            test()
+        except Exception:
+            check(False, name, traceback.format_exc())
+    print(f"{len(failures)} failed" if failures else "all passed", flush=True)
+
+
+try:
+    main()
+except Exception:                      # freecadcmd exits 0 on an uncaught exception: count it as a failure
+    check(False, "the test ran to its end", traceback.format_exc())
+sys.stdout.flush()
 os._exit(1 if failures else 0)

@@ -19,6 +19,7 @@
 * xref:robotics.adoc[Robotics]
 * xref:motion-accuracy.adoc[Accuracy and clearance of mechanisms]
 * xref:motion-optimization.adoc[Space and optimization of mechanisms]
+* xref:machines.adoc[Machines that run live]
 * xref:laser-cut.adoc[Laser Cut (LCInterlocking)]
 * xref:pmi.adoc[PMI and technical product documentation]
 * xref:parametric-step.adoc[Parametric STEP (ISO 10303-55, -108, -111)]

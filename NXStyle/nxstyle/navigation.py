@@ -13,7 +13,8 @@ navigation style (MB1 select, wheel zoom, MB3 click context menu).
     hold MB3                    radial menu (view, or object under cursor)
     rest the pointer, MB1 click QuickPick (NX 2212): the cursor shows three dots over overlapping
                                 objects; the click opens the list of everything under it
-    hold MB1 still              QuickPick too
+    hold MB1 still              QuickPick too, in sketch edit as well (not while a sketch
+                                tool is placing geometry: MB1 belongs to the tool then)
     MB1 click                   selects through what the selection filter refuses
 
 An MB1 press is held back until the button is released, the mouse moves or the hold time passes, and
@@ -194,6 +195,8 @@ class NxMouse(QtCore.QObject):
         self.lmb_rotate = False
         self.orbit = orbit_core.NX   # how the current rotation turns the camera (read_orbit)
         self.swallow_release = None
+        self._last_mb2_accept = None   # (time, pos) of the last MB2 click that accepted
+        self._lmb_swallowed_at = 0.0   # a select-through/QuickPick click FreeCAD never saw
         self.manager = None
         self.hold_timer = QtCore.QTimer(self)
         self.hold_timer.setSingleShot(True)
@@ -384,14 +387,18 @@ class NxMouse(QtCore.QObject):
 
     # ------------------------------------------------------------ MB1: QuickPick
     def _defer_lmb(self, ev):
-        """Hold an MB1 press back (for QuickPick and select-through)? Not in sketches, dialogs that edit
-        an object in the view (draggers), with a modifier or with QuickPick switched off."""
+        """Hold an MB1 press back (for QuickPick and select-through)? Not with a modifier,
+        QuickPick switched off, an object being edited in the view (a dragger), or a sketch
+        tool running (its MB1 clicks place geometry). Sketch edit itself defers, as NX's
+        QuickPick works there: overlapping sketch elements list like solid geometry."""
         if self.cfg.get("quickpick_hold_ms", 500) <= 0 or ev.modifiers() != Qt.NoModifier or self.mode:
             return False
         try:
             gdoc = Gui.ActiveDocument
-            if gdoc is None or gdoc.getInEdit() is not None:
+            if gdoc is None:
                 return False
+            if gdoc.getInEdit() is not None:
+                return in_sketch_edit() and not self.sketch_tool_active()
         except Exception:
             return False
         return True
@@ -451,7 +458,8 @@ class NxMouse(QtCore.QObject):
             self.replay(QtCore.QEvent.MouseButtonPress, Qt.LeftButton, self.lmb_pos)
 
     def _lmb_click(self):
-        """A short MB1 click: select through a refused nearest hit, else let FreeCAD select."""
+        """A short MB1 click: select through a refused nearest hit, or a face of the feature a command has already
+        collected; else let FreeCAD select."""
         from . import selection_core, selection_filter as sf
         self.lmb_timer.stop()
         self.lmb_pending = False
@@ -460,7 +468,14 @@ class NxMouse(QtCore.QObject):
         if m.installed and not sf.foreign_dialog():
             rows = sf.rows_at(self.view, self.coin_xy(self.lmb_pos))
             through = selection_core.select_through(rows)
+            direct = sf.direct_row(rows)
+            if direct is not None:
+                self._lmb_swallowed_at = time.monotonic()
+                sf.select_row(direct)
+                self.last_pick = ("direct", direct["label"])
+                return True
         if through is not None:
+            self._lmb_swallowed_at = time.monotonic()
             sf.select_row(through)
             self.last_pick = ("through", through["label"])
             status(f"Selected through to {through['label']}; {rows[0]['label']} is refused: {rows[0]['reason']}",
@@ -479,8 +494,25 @@ class NxMouse(QtCore.QObject):
         else:
             self.widget.unsetCursor()
 
+    def _reset_gesture(self):
+        """Focus left mid-gesture: no stale swallow/chord state for the next click."""
+        self.swallow_release = None
+        self.extra_lmb = self.extra_rmb = False
+        self.rmb_pending = False
+        self.mb2 = False
+        self.lmb_pending = False
+        for timer in (self.hold_timer, self.radial_timer, self.lmb_timer, self.hover_timer):
+            try:
+                timer.stop()
+            except Exception:
+                pass
+        self._disarm()
+
     def eventFilter(self, obj, ev):
         t = ev.type()
+        if t in (QtCore.QEvent.FocusOut, QtCore.QEvent.WindowDeactivate):
+            self._reset_gesture()
+            return False
         if t == QtCore.QEvent.KeyPress and ev.key() == Qt.Key_Escape:
             if self.mode:
                 self.manager.set_mode(None)
@@ -536,6 +568,18 @@ class NxMouse(QtCore.QObject):
         if self.mode == "rotate" and self._rotate_mode(t, ev, p):
             return True
         if t == QtCore.QEvent.MouseButtonDblClick:
+            if button == Qt.LeftButton:
+                if self.lmb_pending:
+                    # the held-back press goes first, in order, then the double-click
+                    self._flush_lmb()
+                    return False
+                if time.monotonic() - getattr(self, "_lmb_swallowed_at", 0.0) < \
+                        QtWidgets.QApplication.doubleClickInterval() / 1000.0:
+                    # the first click was select-through/QuickPick, which FreeCAD never
+                    # saw as a press: a bare double-click must not follow it
+                    self.swallow_release = Qt.LeftButton
+                    return True
+                return False
             return own and button == Qt.MiddleButton
         if t == QtCore.QEvent.MouseButtonPress:
             self.hover_timer.stop()
@@ -545,6 +589,7 @@ class NxMouse(QtCore.QObject):
                 self._disarm()
                 if self._quickpick_at(p, global_pos(ev)) is not None:
                     self.swallow_release = Qt.LeftButton
+                    self._lmb_swallowed_at = time.monotonic()
                     return True
             self._disarm()
             if self.lmb_pending and button != Qt.LeftButton:
@@ -556,6 +601,10 @@ class NxMouse(QtCore.QObject):
                 else:
                     self._flush_lmb()
             if button == Qt.MiddleButton and own:
+                last = getattr(self, "_last_mb2_accept", None)
+                self._mb2_suppress = bool(last and time.monotonic() - last[0] <
+                                          QtWidgets.QApplication.doubleClickInterval() / 1000.0
+                                          and (p - last[1]).manhattanLength() <= MOVE_THRESHOLD)
                 self.mb2 = True
                 self.start = self.last = p
                 self.moved = False
@@ -623,7 +672,9 @@ class NxMouse(QtCore.QObject):
             if button == Qt.MiddleButton and self.mb2:
                 self.mb2 = False
                 self.hold_timer.stop()
-                if not self.moved and not self.hold_used and time.monotonic() - self.t0 < 0.6:
+                if not self.moved and not self.hold_used and time.monotonic() - self.t0 < 0.6 \
+                        and not getattr(self, "_mb2_suppress", False):
+                    self._last_mb2_accept = (time.monotonic(), p)
                     self._mb2_click()
                 if self.hold_used:
                     self.widget.unsetCursor()     # only the rotation point's cross; a sketch tool keeps its own
@@ -666,6 +717,7 @@ class Mb2OkAnywhere(QtCore.QObject):
         self.manager = manager
         self.press = None
         self.trace = ""
+        self._last_accept = 0.0
 
     def _in_document_area(self, w):
         while w is not None:
@@ -692,8 +744,12 @@ class Mb2OkAnywhere(QtCore.QObject):
                 moved = (global_pos(ev) - self.press[1]).manhattanLength()
                 quick = time.monotonic() - self.press[2] < 0.6
                 self.press = None
-                if moved <= MOVE_THRESHOLD and quick and config.get().get("mb2_click_is_ok", True):
+                if moved <= MOVE_THRESHOLD and quick and config.get().get("mb2_click_is_ok", True) \
+                        and time.monotonic() - self._last_accept >= \
+                        QtWidgets.QApplication.doubleClickInterval() / 1000.0:
                     ok = accept_task_dialog()
+                    if ok:
+                        self._last_accept = time.monotonic()
                     self.trace = f"click on {obj.metaObject().className()}: OK pressed {ok}"
                     if ok:
                         status("OK (MB2)")

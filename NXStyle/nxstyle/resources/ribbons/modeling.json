@@ -4,8 +4,8 @@
   "workbench": "PartDesignWorkbench",
   "preload": ["SketcherWorkbench", "PartWorkbench", "SurfaceWorkbench", "AssemblyWorkbench", "SpreadsheetWorkbench"],
   "essential": ["PartDesign_NewSketch", ["NXStyle_Extrude", "PartDesign_Pad"], ["NXStyle_Revolve", "PartDesign_Revolution"],
-                ["NXStyle_Hole", "PartDesign_Hole"], ["NXStyle_EdgeBlend", "PartDesign_Fillet"], "PartDesign_Chamfer",
-                "PartDesign_LinearPattern", ["NXStyle_EditParameters", "Std_Edit"], "Assembly_CreateAssembly", ["Assembly_Insert", "Assembly_InsertLink"]],
+                ["NXStyle_Hole", "PartDesign_Hole"], ["NXStyle_EdgeBlend", "PartDesign_Fillet"], ["NXStyle_Chamfer", "PartDesign_Chamfer"],
+                ["NXStyle_PatternFeature", "PartDesign_LinearPattern"], ["NXStyle_EditParameters", "Std_Edit"], "Assembly_CreateAssembly", ["Assembly_Insert", "Assembly_InsertLink"]],
   "tabs": [
     {"name": "Home", "groups": [
       {"name": "Direct Sketch", "items": [
@@ -25,20 +25,27 @@
         {"cmd": ["NXStyle_RevolveSubtract", "PartDesign_Groove"], "label": "Revolve (Subtract)"},
         {"cmd": "PartDesign_Boolean", "label": "Unite / Subtract"},
         {"cmd": ["NXStyle_EdgeBlend", "PartDesign_Fillet"], "label": "Edge Blend", "size": "large"},
-        {"cmd": "PartDesign_Chamfer", "label": "Chamfer"},
-        {"cmd": "PartDesign_Draft", "label": "Draft"},
-        {"cmd": "PartDesign_Thickness", "label": "Shell"},
+        {"cmd": ["NXStyle_Chamfer", "PartDesign_Chamfer"], "label": "Chamfer"},
+        {"cmd": ["NXStyle_Draft", "PartDesign_Draft"], "label": "Draft"},
+        {"cmd": ["NXStyle_Shell", "PartDesign_Thickness"], "label": "Shell"},
+        {"cmd": "NXStyle_Rib", "label": "Rib"},
+        {"dropdown": "More", "size": "large", "items": [
+          {"cmd": "NXStyle_Block", "label": "Block"},
+          {"cmd": "NXStyle_Cylinder", "label": "Cylinder"},
+          {"cmd": "NXStyle_Cone", "label": "Cone"},
+          {"cmd": "NXStyle_Sphere", "label": "Sphere"},
+          {"cmd": "NXStyle_Thread", "label": "Thread"},
+          {"cmd": "PartDesign_Groove", "label": "Groove"},
+          {"cmd": "PartDesign_SubtractivePipe", "label": "Sweep (Subtract)"},
+          {"cmd": "Part_SliceApart", "label": "Trim / Split Body"},
+          {"cmd": "Part_Scale", "label": "Scale Body"}
+        ]},
         {"dropdown": "Datum", "size": "large", "items": [
           {"cmd": "PartDesign_Plane", "label": "Datum Plane"},
           {"cmd": "PartDesign_Line", "label": "Datum Axis"},
           {"cmd": "PartDesign_Point", "label": "Point"},
           {"cmd": "PartDesign_CoordinateSystem", "label": "Datum CSYS"}
         ]},
-        {"cmd": "NXStyle_Block", "label": "Block"},
-        {"cmd": "NXStyle_Cylinder", "label": "Cylinder"},
-        {"cmd": "NXStyle_Cone", "label": "Cone"},
-        {"cmd": "NXStyle_Sphere", "label": "Sphere"},
-        {"cmd": "NXStyle_Thread", "label": "Thread"},
         {"cmd": "PartDesign_AdditiveLoft", "label": "Through Curves"},
         {"cmd": "PartDesign_AdditivePipe", "label": "Sweep along Guide"},
         {"cmd": "PartDesign_AdditiveHelix", "label": "Helix Feature"},
@@ -50,9 +57,9 @@
         {"cmd": "PartDesign_Clone", "label": "Clone Body"}
       ]},
       {"name": "Pattern", "items": [
-        {"cmd": "PartDesign_LinearPattern", "label": "Pattern Feature", "size": "large"},
-        {"cmd": "PartDesign_PolarPattern", "label": "Circular Pattern"},
-        {"cmd": "PartDesign_Mirrored", "label": "Mirror Feature"},
+        {"cmd": ["NXStyle_PatternFeature", "PartDesign_LinearPattern"], "label": "Pattern Feature", "size": "large"},
+        {"cmd": ["NXStyle_PatternCircular", "PartDesign_PolarPattern"], "label": "Circular Pattern"},
+        {"cmd": ["NXStyle_MirrorFeature", "PartDesign_Mirrored"], "label": "Mirror Feature"},
         {"cmd": "PartDesign_MultiTransform", "label": "Multi-Transform"}
       ]},
       {"name": "Synchronous Modeling", "items": [
@@ -71,10 +78,16 @@
         {"cmd": "Assembly_CreateAssembly", "label": "New Assembly", "size": "large"},
         {"cmd": ["Assembly_Insert", "Assembly_InsertLink"], "label": "Add Component", "size": "large"},
         {"cmd": "Assembly_InsertNewPart", "label": "Create New Component", "optional": true},
-        {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"}
+        {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"},
+        {"cmd": "NXStyle_AssemblyNavigator", "label": "Assembly Navigator", "size": "large"},
+        {"cmd": "NXStyle_PatternComponent", "label": "Pattern Component"},
+        {"cmd": "NXStyle_WaveLinker", "label": "WAVE Geometry Linker"}
       ]},
       {"name": "Assembly Constraints", "items": [
-        {"cmd": "Assembly_CreateJointDistance", "label": "Touch Align", "size": "large"},
+        {"cmd": "NXStyle_TouchAlign", "label": "Touch/Align", "size": "large"},
+        {"cmd": "NXStyle_Fit", "label": "Fit"},
+        {"cmd": "NXStyle_Center", "label": "Center"},
+        {"cmd": "Assembly_CreateJointDistance", "label": "Distance"},
         {"cmd": "Assembly_CreateJointRevolute", "label": "Concentric", "size": "large"},
         {"cmd": "Assembly_CreateJointCylindrical", "label": "Align Axes"},
         {"cmd": "Assembly_CreateJointSlider", "label": "Align/Lock"},
@@ -89,7 +102,8 @@
         {"cmd": "Assembly_CreateJointGears", "label": "Gear"}
       ]},
       {"name": "Exploded Views", "items": [
-        {"cmd": "Assembly_CreateView", "label": "New Explosion", "size": "large"}
+        {"cmd": "NXStyle_ExplodedView", "label": "Exploded View", "size": "large"},
+        {"cmd": "Assembly_CreateView", "label": "New Explosion (drag)", "optional": true}
       ]},
       {"name": "Reports", "items": [
         {"cmd": "Assembly_CreateBom", "label": "Bill of Materials", "size": "large"},
@@ -134,6 +148,8 @@
         {"cmd": "Surface_ExtendFace", "label": "Extend Sheet"},
         {"cmd": "Part_Thickness", "label": "Thicken"},
         {"cmd": "Part_SliceApart", "label": "Split Body"},
+        {"cmd": "NXStyle_Sew", "label": "Sew", "size": "large"},
+        {"cmd": "Part_Scale", "label": "Scale Body"},
         {"cmd": "Part_BooleanFragments", "label": "Fragments"}
       ]},
       {"name": "Combine", "items": [
@@ -144,7 +160,7 @@
     ]},
     {"name": "Analysis", "groups": [
       {"name": "Measure", "items": [
-        {"cmd": ["Std_Measure", "Std_MeasureDistance"], "label": "Measure", "size": "large"},
+        {"cmd": "NXStyle_Measure", "label": "Measure", "size": "large"},
         {"cmd": "NXStyle_MeasureBodies", "label": "Measure Bodies", "size": "large"},
         {"cmd": "Std_MeasureDistance", "label": "Measure Distance (classic)", "optional": true}
       ]},
@@ -158,8 +174,8 @@
         {"cmd": "DFM_ProcessLibrary", "label": "Process Library", "optional": true}
       ]},
       {"name": "Section", "items": [
-        {"cmd": ["Part_SectionCut", "Std_SectionCut"], "label": "Edit Section", "size": "large"},
-        {"cmd": "Std_ToggleClipPlane", "label": "Clip Section"}
+        {"cmd": "NXStyle_ClipSection", "label": "Clip Section", "size": "large"},
+        {"cmd": ["Part_SectionCut", "Std_SectionCut"], "label": "Edit Section"}
       ]},
       {"name": "Tolerance", "items": [
         {"cmd": "NXStyle_ToleranceStackup", "label": "Tolerance Stackup", "size": "large"},
@@ -180,12 +196,18 @@
       {"name": "Dimension", "items": [
         {"cmd": "NXStyle_PMIRapidDimension", "label": "Rapid Dimension", "size": "large"},
         {"cmd": "NXStyle_PMILinearDimension", "label": "Linear"},
-        {"cmd": "NXStyle_PMIRadialDimension", "label": "Radial"}
+        {"cmd": "NXStyle_PMIRadialDimension", "label": "Radial"},
+        {"cmd": "NXStyle_PMIAngularDimension", "label": "Angular"},
+        {"cmd": "NXStyle_PMICoordinateDimension", "label": "Coordinate"}
       ]},
       {"name": "Annotation", "items": [
         {"cmd": "NXStyle_PMINote", "label": "Note", "size": "large"},
         {"cmd": "NXStyle_PMIFeatureControlFrame", "label": "Feature Control Frame", "size": "large"},
-        {"cmd": "NXStyle_PMIDatumFeatureSymbol", "label": "Datum Feature Symbol", "size": "large"}
+        {"cmd": "NXStyle_PMIDatumFeatureSymbol", "label": "Datum Feature Symbol", "size": "large"},
+        {"cmd": "NXStyle_PMIDatumTarget", "label": "Datum Target", "size": "large"},
+        {"cmd": "NXStyle_PMISurfaceTexture", "label": "Surface Texture"},
+        {"cmd": "NXStyle_PMIWeld", "label": "Weld"},
+        {"cmd": "NXStyle_PMIEdgeCondition", "label": "Edge Condition"}
       ]},
       {"name": "Supplemental Geometry", "items": [
         {"cmd": "NXStyle_PMICenterline", "label": "Centerline", "size": "large"}
@@ -199,6 +221,7 @@
       ]},
       {"name": "Model View", "items": [
         {"cmd": "NXStyle_PMIDisplayInViews", "label": "Display in Views", "size": "large"},
+        {"cmd": "NXStyle_PMIMoveLabel", "label": "Move Label"},
         {"cmd": "NXStyle_PMINewModelView", "label": "New Model View"},
         {"cmd": "NXStyle_PMIShowAll", "label": "Show All PMI"}
       ]},

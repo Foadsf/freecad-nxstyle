@@ -28,19 +28,5 @@
   <string>@MINOS@</string>
   <key>NSHighResolutionCapable</key>
   <true/>
-  <key>CFBundleDocumentTypes</key>
-  <array>
-    <dict>
-      <key>CFBundleTypeExtensions</key>
-      <array>
-        <string>FCStd</string>
-        <string>fcstd</string>
-      </array>
-      <key>CFBundleTypeName</key>
-      <string>FreeCAD Document</string>
-      <key>CFBundleTypeRole</key>
-      <string>Editor</string>
-    </dict>
-  </array>
 </dict>
 </plist>
