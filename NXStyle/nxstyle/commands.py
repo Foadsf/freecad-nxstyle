@@ -1597,11 +1597,11 @@ def register(apps):
         "NXStyle_EditWithRollback": EditWithRollbackCommand(),
     }
     from . import (alignment_ui, assembly_config_ui, assembly_ops_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims,
-                   clearance, collector_ui, dfm_check_ui, divide_emboss_ui, drafting_ui, dressup_ui, gdt_ui, layers_ui,
-                   model_compare_ui, model_health_ui, motion_ui, move_ui, msa_ui, nx_prt_ui, parametric_ui,
-                   part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui, sheetmetal_ui, sketch_ui,
-                   stackup_ui, surface_analysis_ui, surface_ops_ui, sync_ui, thread_ui, titleblock_ui, tolerance_nd_ui,
-                   tube_ui, var_blend_ui)
+                   clearance, clothoid_ui, collector_ui, derived_curves_ui, dfm_check_ui, divide_emboss_ui, drafting_ui,
+                   dressup_ui, gdt_ui, inertia_dfa_ui, layers_ui, model_compare_ui, model_health_ui, motion_ui, move_ui,
+                   msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
+                   primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, surface_ops_ui, sync_ui,
+                   thread_ui, titleblock_ui, tol_alloc_ui, tolerance_nd_ui, tube_ui, var_blend_ui)
     table.update(collector_ui.COMMANDS)
     table.update(cad_exchange_ui.COMMANDS)
     table.update(nx_prt_ui.COMMANDS)
@@ -1609,15 +1609,19 @@ def register(apps):
     table.update(divide_emboss_ui.COMMANDS)
     table.update(var_blend_ui.COMMANDS)
     table.update(surface_ops_ui.COMMANDS)
+    table.update(derived_curves_ui.COMMANDS)
+    table.update(clothoid_ui.COMMANDS)
     table.update(assembly_ops_ui.COMMANDS)
     table.update(sync_ui.COMMANDS)
     table.update(surface_analysis_ui.COMMANDS)
     table.update(model_health_ui.COMMANDS)
     table.update(model_compare_ui.COMMANDS)
     table.update(dfm_check_ui.COMMANDS)
+    table.update(inertia_dfa_ui.COMMANDS)
     table.update(part_family_ui.COMMANDS)
     table.update(assembly_config_ui.COMMANDS)
     table.update(tolerance_nd_ui.COMMANDS)
+    table.update(tol_alloc_ui.COMMANDS)
     table.update(layers_ui.COMMANDS)
     # tranche 2 modelling interiors: the single NX Edge Blend dialog supersedes the
     # collector-then-stock route; Chamfer/Draft/Shell/Pattern/Mirror replace stock dialogs
