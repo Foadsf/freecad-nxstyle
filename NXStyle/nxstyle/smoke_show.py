@@ -11,7 +11,15 @@ whose sketch FreeCAD hid after a Pad (tutorial AX's case) and a second, hidden b
 
 "At once" is before FreeCAD's command-state timer has seen the selection: each case first waits for that timer to
 grey Std_ShowSelection for the empty selection and records that it was still greyed at the key, else the check
-does not reach the race (AX's miss: NX-Style's Show action was greyed the same way, and Qt dropped the key)."""
+does not reach the race (AX's miss: NX-Style's Show action was greyed the same way, and Qt dropped the key).
+
+Two of FreeCAD's timers decide whether a click in the Part Navigator gets there (FreeCAD 1.1.4, measured):
+
+- its tree follows a selection change 100 ms later, and a click before that is lost: the tree first catches up with
+  the (empty) selection and drops the item just clicked. A user is never that fast after a clear, a script is, so
+  stale_wait waits for the tree too;
+- the command states follow within 150 ms. The timer may run already, so any event processed between the click and
+  the key can enable the action. The click selects at once: read the selection and press the key without waiting."""
 
 import traceback
 
@@ -19,18 +27,24 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import navigator_status, showhide
-from .qt import QtWidgets, Qt
+from .qt import QtCore, QtWidgets, Qt
 from .smoke_selection import qwait
 
 
+def tree_pending(tree=None):
+    """Whether FreeCAD's tree still has to catch up with a change (one of its timers runs): a click is lost then."""
+    tree = tree or navigator_status.model_tree()
+    return tree is not None and any(t.isActive() for t in tree.findChildren(QtCore.QTimer))
+
+
 def stale_wait():
-    """Clear the selection and wait until FreeCAD's timer greys Std_ShowSelection for it."""
+    """Clear the selection and wait until FreeCAD has taken note: Std_ShowSelection greyed, the tree caught up."""
     Gui.Selection.clearSelection()
     acts = Gui.Command.get("Std_ShowSelection").getAction() or []
-    for _ in range(40):
-        if acts and not any(a.isEnabled() for a in acts):
+    for _ in range(80):
+        if acts and not any(a.isEnabled() for a in acts) and not tree_pending():
             return
-        qwait(100)
+        qwait(50)
 
 
 def actions_enabled(name):
@@ -56,7 +70,8 @@ def key_on(widget, seq):
 
 def click_tree(tree, doc, name):
     """Click the Part Navigator item of object `name` in document `doc` (column 2 holds the internal name), as a
-    user does; False when there is no such item. The item is used at once: FreeCAD rebuilds its tree items."""
+    user does; None when there is no such item. The item is used at once: FreeCAD rebuilds its tree items. No event
+    is processed after the click, so that a key can follow it before FreeCAD's timers run."""
     from .tutorial import qtest
     it = QtWidgets.QTreeWidgetItemIterator(tree)
     in_doc = False                  # the walk is depth first: an item belongs to the last document item before it
@@ -70,9 +85,8 @@ def click_tree(tree, doc, name):
             center = rect.center()
             at = tree.itemAt(center)
             seen = {"hidden": v.isHidden(), "rect": (rect.x(), rect.y(), rect.width(), rect.height()),
-                    "at": at.text(2) if at is not None else None}
+                    "at": at.text(2) if at is not None else None, "tree still catching up": tree_pending(tree)}
             qtest().mouseClick(tree.viewport(), Qt.LeftButton, Qt.NoModifier, center)
-            QtWidgets.QApplication.processEvents()
             return seen
         it += 1
     return None
@@ -139,10 +153,6 @@ def run(smoke):
         item = click_tree(tree, doc, other.Name) if tree is not None else None
         picked, stale = None, None
         if item:
-            for _ in range(50):                # the tree hands the click to the selection a moment later
-                if Gui.Selection.getSelectionEx("", 0):
-                    break
-                qwait(20)
             picked = sorted(s.ObjectName for s in Gui.Selection.getSelectionEx("", 0))
             stale = freecad_show_enabled()
             key_on(tree, "Ctrl+Shift+K")
