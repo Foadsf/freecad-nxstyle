@@ -72,10 +72,16 @@
         {"cmd": "Assembly_CreateAssembly", "label": "New Assembly", "size": "large"},
         {"cmd": ["Assembly_Insert", "Assembly_InsertLink"], "label": "Add Component", "size": "large"},
         {"cmd": "Assembly_InsertNewPart", "label": "Create New Component", "optional": true},
-        {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"}
+        {"cmd": "Assembly_SolveAssembly", "label": "Update Assembly"},
+        {"cmd": "NXStyle_AssemblyNavigator", "label": "Assembly Navigator", "size": "large"},
+        {"cmd": "NXStyle_PatternComponent", "label": "Pattern Component"},
+        {"cmd": "NXStyle_WaveLinker", "label": "WAVE Geometry Linker"}
       ]},
       {"name": "Assembly Constraints", "items": [
-        {"cmd": "Assembly_CreateJointDistance", "label": "Touch Align", "size": "large"},
+        {"cmd": "NXStyle_TouchAlign", "label": "Touch/Align", "size": "large"},
+        {"cmd": "NXStyle_Fit", "label": "Fit"},
+        {"cmd": "NXStyle_Center", "label": "Center"},
+        {"cmd": "Assembly_CreateJointDistance", "label": "Distance"},
         {"cmd": "Assembly_CreateJointRevolute", "label": "Concentric", "size": "large"},
         {"cmd": "Assembly_CreateJointCylindrical", "label": "Align Axes"},
         {"cmd": "Assembly_CreateJointSlider", "label": "Align/Lock"},
@@ -90,7 +96,8 @@
         {"cmd": "Assembly_CreateJointGears", "label": "Gear"}
       ]},
       {"name": "Exploded Views", "items": [
-        {"cmd": "Assembly_CreateView", "label": "New Explosion", "size": "large"}
+        {"cmd": "NXStyle_ExplodedView", "label": "Exploded View", "size": "large"},
+        {"cmd": "Assembly_CreateView", "label": "New Explosion (drag)", "optional": true}
       ]},
       {"name": "Reports", "items": [
         {"cmd": "Assembly_CreateBom", "label": "Bill of Materials", "size": "large"},

@@ -29,7 +29,7 @@ OUR_TOOLBARS = {"NXRibbonBar", "NXTopBorderBar", "NXResourceBar"}
 GLOBAL_TOOLBARS = {"File", "Edit", "Clipboard", "Workbench", "Macro", "View", "Individual views",
                    "Structure", "Help", "Navigation", "Selection"}
 THEME_MARK = "/* NXStyle theme */"
-LEFT_PANELS = ["NXPartNavigator", "Model", "Tasks", "NXHistory", "Selection view", "NxtModelPanel"]  # last: --nxt
+LEFT_PANELS = ["NXPartNavigator", "NXAssemblyNavigator", "Model", "Tasks", "NXHistory", "Selection view", "NxtModelPanel"]  # last: --nxt
 BOTTOM_PANELS = ["Report view", "Python console"]
 
 
@@ -57,7 +57,7 @@ class OverlayGuard(QtCore.QObject):
     that NXStyle keeps docked on the left."""
 
     TITLES = {"Model", "Tasks", "NXHistory", "Selection view", "Part Navigator", "Dialog", "History",
-              "Selection View", "FreeCAD Tree"}
+              "Selection View", "FreeCAD Tree", "Assembly Navigator"}
 
     def stale(self, tw):
         return all(tw.tabText(i) in self.TITLES for i in range(tw.count()))
@@ -147,6 +147,8 @@ class Shell(QtCore.QObject):
         self._nav_state = None
         self.part_navigator = None
         self.part_navigator_dock = None
+        self.assembly_navigator = None
+        self.assembly_navigator_dock = None
         self._ticks = 0
         self._overlay_guard = OverlayGuard(self)
         self._last_sketch = None
@@ -584,9 +586,11 @@ class Shell(QtCore.QObject):
         tb.setIconSize(QtCore.QSize(22, 22))
         self._build_history_dock()
         self._build_part_navigator()
+        self._build_assembly_navigator()
         entries = [
             ("Part Navigator", "NXPartNavigator" if self.part_navigator_dock is not None else "Model",
              "navigator"),
+            ("Assembly Navigator", "NXAssemblyNavigator", "assembly_navigator"),
             ("History", "NXHistory", "history"),
             ("Information", "Report view", "information"),
             ("Journal (Python)", "Python console", "journal"),
@@ -622,6 +626,18 @@ class Shell(QtCore.QObject):
         dock.setWidget(self.part_navigator)
         self.mw.addDockWidget(Qt.LeftDockWidgetArea, dock)
         self.part_navigator_dock = dock
+
+    def _build_assembly_navigator(self):
+        """NX Assembly + Constraint Navigators (tranche 6), tabified with the
+        Part Navigator on the Resource Bar."""
+        from . import assembly_ui
+        dock = QtWidgets.QDockWidget("Assembly Navigator", self.mw)
+        dock.setObjectName("NXAssemblyNavigator")
+        self.assembly_navigator = assembly_ui.AssemblyNavigator(dock)
+        dock.setWidget(self.assembly_navigator)
+        self.mw.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        dock.hide()
+        self.assembly_navigator_dock = dock
 
     def _build_history_dock(self):
         dock = QtWidgets.QDockWidget("History", self.mw)
@@ -1012,6 +1028,13 @@ class Shell(QtCore.QObject):
                 self.part_navigator.refresh()
             except Exception as e:
                 App.Console.PrintWarning(f"NXStyle Part Navigator: {e}\n")
+        if getattr(self, "assembly_navigator", None) is not None \
+                and self.assembly_navigator_dock is not None \
+                and self.assembly_navigator_dock.isVisible():
+            try:
+                self.assembly_navigator.refresh()
+            except Exception as e:
+                App.Console.PrintWarning(f"NXStyle Assembly Navigator: {e}\n")
         # NX keeps the Part Navigator in front; FreeCAD leaves its (often empty)
         # Tasks panel in front after start-up, new documents and closed dialogs.
         self._ticks += 1
@@ -1029,7 +1052,12 @@ class Shell(QtCore.QObject):
             self.label_navigation()
         state = (dialog, len(App.listDocuments()))
         if state != self._nav_state:
-            if not dialog:
+            # do not pull the Part Navigator in front of a visible Assembly
+            # Navigator the user (or its command) just opened
+            asm_dock = getattr(self, "assembly_navigator_dock", None)
+            if not dialog and not (asm_dock is not None and asm_dock.isVisible()
+                                   and asm_dock.visibleRegion().isEmpty() is False
+                                   and getattr(self, "_assembly_nav_front", False)):
                 self.show_part_navigator()
             self._nav_state = state
 

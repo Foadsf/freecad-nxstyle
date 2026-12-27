@@ -3091,6 +3091,36 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             Gui.Control.closeDialog()
         return (new[-1] if new else None), where
 
+    def touch_align(self, picks):
+        """Touch/Align: the two faces picked first, then the NX-named button and OK in its dialog."""
+        from .smoke_modal import button
+        joints = lambda: [o for g in self.assembly().Group if g.TypeId == "Assembly::JointGroup"      # noqa: E731
+                          for o in g.Group]
+        before = {o.Name for o in joints()}
+        asm = self.assembly()
+        Gui.Selection.clearSelection()
+        for link, sub, p in picks:
+            Gui.Selection.addSelection(App.ActiveDocument.Name, asm.Name, f"{link.Name}.{sub}", p.x, p.y, p.z)
+            QtWidgets.QApplication.processEvents()
+        listed = []
+
+        def answer(w):
+            if w.objectName() != "nxTouchAlign":
+                return False
+            listed.append(w.picks_list.count())
+            button(w, QtWidgets.QDialogButtonBox.Ok).click()
+            return True
+        self.modals.handler = answer            # the replay's own watcher closes any dialog it is not told about
+        try:
+            _b, where = self.click_ribbon("Touch/Align")
+            QtWidgets.QApplication.processEvents()
+        finally:
+            self.modals.handler = None
+        App.ActiveDocument.recompute()
+        new = [o for o in joints() if o.Name not in before]
+        self.progress(f"touch_align: picks listed {listed}, joints {[o.Name for o in new]}")
+        return (new[-1] if new else None), where
+
     def solve(self):
         asm = self.assembly()
         try:
@@ -3162,11 +3192,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         z0 = self.lshape(bear).BoundBox.ZMin
         a = self.plane_face(bear, -1, z0)
         b = self.plane_face(plate, 1, 0.0)
-        j, where = self.joint("Touch Align", [(bear,) + a, (plate,) + b], 0.0)
+        j, where = self.touch_align([(bear,) + a, (plate,) + b])
         App.ActiveDocument.recompute()
         zmin = self.lshape(bear).BoundBox.ZMin
-        self.step("Touch Align: Bearing bottom face to the Base-Plate top face", f"ribbon '{where} > Touch Align', "
-                  f"{a[0]} + {b[0]}, MB2 = OK", SAME if j is not None and abs(zmin) < 1e-4 else FAIL,
+        self.step("Touch Align: Bearing bottom face to the Base-Plate top face", f"{a[0]} + {b[0]} selected, "
+                  f"ribbon '{where} > Touch/Align', OK", SAME if j is not None and abs(zmin) < 1e-4 else FAIL,
                   f"joint {getattr(j, 'JointType', None)}; Bearing now from z = {zmin:.3f} mm")
 
     def g_bearing_axis(self):
@@ -3202,10 +3232,10 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         bear, col = self._g["bearing"], link
         a = self.plane_face(col, -1, self.lshape(col).BoundBox.ZMin)
         b = self.plane_face(bear, 1, 35.0)
-        j, w2 = self.joint("Touch Align", [(col,) + a, (bear,) + b], 0.0)
+        j, w2 = self.touch_align([(col,) + a, (bear,) + b])
         zmin = self.lshape(col).BoundBox.ZMin
         self.step("Add Component: Collar, Constrain, Touch Align on the boss's top face", f"ribbon '{where} > Add "
-                  f"Component' + '{w2} > Touch Align', {a[0]} + {b[0]}", SAME if j is not None and
+                  f"Component', {a[0]} + {b[0]} selected, '{w2} > Touch/Align', OK", SAME if j is not None and
                   abs(zmin - 35) < 1e-4 else FAIL, f"Collar from z = {zmin:.3f} mm")
 
     def g_collar_axis(self):
@@ -3295,9 +3325,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   f"on the axis {on_axis}; slides along it {stayed}; turns {rot} (the book: one DOF, along the axis)")
         head = self.plane_face(link, -1, link.Placement.Base.z)
         seat = self.plane_face(bear, 1, 15.0)
-        j2, w3 = self.joint("Touch Align", [(link,) + head, (bear,) + seat], 0.0)
+        j2, w3 = self.touch_align([(link,) + head, (bear,) + seat])
         stayed, back = self.free_to_move(link, self.shift(7.0))
-        self.step("Touch Align: the head on the counterbore's seat", f"'{w3} > Touch Align', {head[0]} + {seat[0]}",
+        self.step("Touch Align: the head on the counterbore's seat", f"{head[0]} + {seat[0]} selected, '{w3} > Touch/Align', OK",
                   SAME if j2 is not None and back and abs(link.Placement.Base.z - 15) < 1e-4 else FAIL,
                   f"head underside at z = {link.Placement.Base.z:.3f} mm; moved 7 mm and solved: back {back}")
 
@@ -3325,8 +3355,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def g_explode(self):
         self.step("Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode", "-",
-                  "skipped", "FreeCAD 1.1's New Explosion moves parts only by dragging a 3D handle (no distance "
-                  "field like NX's); the replay does not drag 3D handles")
+                  "skipped", "NX-Style's Exploded View takes a direction and one distance for the picked components; the "
+                  "self-test applies and restores one, the replay leaves it out")
 
     def g_bom(self):
         b, where = self.click_ribbon("Bill of Materials")

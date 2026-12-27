@@ -24,9 +24,6 @@ Host semantics relied on, measured on FreeCAD 1.1.4 (tranche 3 probes):
 from . import expressions_core
 
 NOT_OFFERED = [
-    ("Assembly / Constraint Navigator",
-     "this navigator is the part history; assembly constraints have no DOF/status "
-     "navigator yet"),
     ("Reference sets, arrangements, lightweight representations",
      "no equivalent in the host document model"),
     ("Timestamp-ordered history with out-of-date marks",

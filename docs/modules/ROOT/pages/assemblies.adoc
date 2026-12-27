@@ -21,6 +21,18 @@ Click one and press *MB2*.
 * FreeCAD places a new component beside the last one; NX lets you drag it to a spot first.
 * *Create New Component* starts a new part inside the assembly.
 
+== Assembly Navigator and Constraint Navigator
+
+The Resource Bar's *Assembly Navigator* opens NX's two assembly panels in one dock:
+
+* *Assembly Navigator*: components with *Qty* (patterned instances counted), *DOF (computed)*, suppressed components struck through, the work part in bold, and occurrence attributes. MB3: *Make Work Part*, *Open Part*, *Suppress*, *Replace Component*, *Pattern Component*. The header names the displayed part and the work part; they differ when you edit a component in context.
+* *Constraint Navigator*: every constraint by its NX name with status *Satisfied*, *Conflicting*, *Redundant*, *Suppressed* or *Broken link*, and the components it joins. Click a constraint to highlight it and its components. MB3: *Edit* (Distance/Angle value), *Suppress*, *Delete*. A *Fix* cannot be suppressed on this host; delete it to free the component.
+* *Diagnostics*: the conflicting, redundant and broken constraints with reasons, and which components can still move.
+
+DOF is *computed* from the constraint graph and the host joint types, because FreeCAD's solver exposes no DOF count.
+Status is measured from the placements, not from the solver's answer: FreeCAD 1.1.4 reports success even when it drops a *Parallel* constraint between exactly-perpendicular faces or leaves a contradicting *Distance* unsatisfied, and the Constraint Navigator reports those as *Conflicting* with the residual instead of showing them satisfied.
+A duplicate constraint, or one joining two already fully constrained components, is *Redundant*.
+
 == Constraints
 
 FreeCAD calls constraints *joints*.
@@ -30,8 +42,11 @@ The Assembly Constraints group carries NX's names:
 |===
 | NX constraint | FreeCAD joint | Use
 
-| Touch Align | Distance | Two faces against each other (offset 0), or at a distance.
+| Touch/Align | Distance (offset 0) | Two planar faces against each other. Opposite normals Touch, the same normal Aligns; inferred from the picked faces.
+| Distance | Distance | Two planar faces at a distance.
 | Concentric | Revolute | A hole on a pin: on one axis, faces together, free to turn.
+| Fit | Cylindrical + Distance | A pin in a hole: cylindrical faces centred, spin and slide left. With *Seat faces*, select also one flat face of each part, across its axis: those touch and spin only is left.
+| Center | Distance at the centred offset | A component centred between two parallel faces.
 | Align Axes | Cylindrical | Two cylinders or holes on one axis; free to slide and turn.
 | Align/Lock | Slider | On one axis, free to slide, not to turn.
 | Fix | Ground | Holds a component where it is.
@@ -41,30 +56,43 @@ The Assembly Constraints group carries NX's names:
 | Angle | Angle | Two faces or edges at an angle.
 |===
 
-Ball, Rack and Pinion, Screw and Gear are FreeCAD joints with no NX counterpart on that group.
+Ball, Rack and Pinion, Screw and Gear are FreeCAD joints with no NX counterpart on that group; their DOF removal is not asserted, so a component held only by one shows *DOF unknown* rather than a made-up number.
 
-Select the two faces or edges, click the constraint, and press *MB2*.
-One FreeCAD joint can do what two NX constraints do: a Revolute is NX's Touch Align plus the axis.
-
-=== Degrees of freedom
-
-NX's *Show Degrees of Freedom* has no FreeCAD equivalent.
-To see whether a part can still move, drag it with MB1 in the graphics window: a part with freedom left follows the drag the way its joints allow, a fully constrained one stays.
-xref:tutorials/g.adoc[Tutorial G] checks the book's degree-of-freedom results at each step this way.
+Pick the faces, click the constraint, and press *MB2*.
+Two honest divergences: Touch/Align removes the normal separation only (1 DOF), where NX also removes the two tilts -- add *Parallel* for those; and Concentric also seats the faces, where NX leaves axial slide -- use *Align Axes* plus *Touch/Align*, which is what *Fit* builds.
+*Center* is a Distance joint at the centred offset, so it does not follow if a boundary later moves; run Center again after moving one.
 
 TIP: FreeCAD 1.1.4 drops a *Parallel* joint whose faces start exactly perpendicular: the part does not turn although the solver reports success.
-Delete the joint, turn the part a little and apply Parallel again (xref:known-issues.adoc[]).
+The Constraint Navigator shows it *Conflicting*; delete the joint, turn the part a little and apply Parallel again (xref:known-issues.adoc[]).
+
+== Pattern Component
+
+Select a component, then *Assembly › Pattern Component*: *Linear* (count, pitch, direction) or *Circular* (count, pitch angle, axis, centre).
+Instances are a link array of the component, so the quantity counts them; the parameters are stored on the component and reopening the command edits the same pattern.
+Patterning a pattern, and following a feature pattern's occurrences, are not offered.
+
+== WAVE Geometry Linker
+
+Pick geometry in another component, then *Assembly › WAVE Geometry Linker*: choose the *Geometry Type* (Body, Face, Edge, Sketch, Datum) and the update behaviour.
+*Update automatically* follows the source; *Update on demand* keeps the copied geometry until you select the link in the dialog's list and press *Update WAVE Link*; *Detached* drops the link.
+The dialog lists the part's WAVE links and marks broken ones -- a link whose source element has vanished keeps its old shape in FreeCAD and still reports up to date, so the check resolves the source itself.
+There is no timestamp comparison against the source part's save time, and no interpart expressions or promotion.
 
 == Editing a part
 
 Open the part, change it and save; the assembly follows when it recomputes.
-NX's *Open in Window* is opening the part's own document.
+NX's *Open in Window* is opening the part's own document; *Make Work Part* in the Assembly Navigator marks the component being edited in context while the displayed part stays the assembly.
 
 == Exploded views and parts lists
 
-* *Exploded Views › New Explosion* moves parts by dragging a 3D handle; it has no distance field like NX's.
+* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, set the *Distance* (the longest step is scaled to it) and *Tracelines*. While exploded, the constraints are suppressed. Run the command again to work with a saved view: *Restore Assembly* moves the components back and restores the constraints, *Explode* applies it again, and *Place on Drawing* puts the exploded shape, tracelines included, on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
 * *Reports › Bill of Materials* makes a spreadsheet with the parts and their quantities.
   NX puts the parts list on the drawing; a FreeCAD drawing can show the spreadsheet as a Tabular Note.
+
+== Not offered
+
+Arrangements, reference sets (Empty/Entire/Model/Simplified/user) and lightweight or partial loading have no equivalent in FreeCAD's document and link model: one assembly has one set of component placements, visibility and suppression are the only per-component states, and a component link loads its whole part.
+Tangent, Path and symmetric assembly constraints, and assembly PMI, are likewise not offered; the Assembly Navigator's *Not Offered* section names them in the dock.
 
 == Clearance and space
 

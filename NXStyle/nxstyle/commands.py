@@ -27,7 +27,8 @@ REPEATABLE_NXSTYLE = frozenset(
         "Extrude", "ExtrudeSubtract", "Revolve", "RevolveSubtract", "Hole",
         "Block", "Cylinder", "Cone", "Sphere", "MoveObject", "EdgeBlend", "Thread",
         "Chamfer", "Draft", "Shell", "Rib", "PatternFeature", "PatternCircular",
-        "MirrorFeature", "ToggleSuppress"))
+        "MirrorFeature", "ToggleSuppress", "TouchAlign", "Fit", "Center",
+        "PatternComponent", "WaveLinker", "ExplodedView"))
 
 
 def remember(name):
@@ -1059,7 +1060,7 @@ def register(apps):
                                   "Rib: sketch a closed profile, Finish Sketch continues into the Rib dialog "
                                   "(thickness, draft)", "PartDesign_Pad"),
     }
-    from . import (alignment_ui, carbon_ui, claims, clearance, collector_ui, drafting_ui, dressup_ui, gdt_ui,
+    from . import (alignment_ui, assembly_ui, carbon_ui, claims, clearance, collector_ui, drafting_ui, dressup_ui, gdt_ui,
                    motion_ui, move_ui, msa_ui, parametric_ui, pattern_ui, pmi_ui, package_ui, position_ui, primitive_ui,
                    sheetmetal_ui, sketch_ui, stackup_ui, thread_ui, titleblock_ui)
     table.update(collector_ui.COMMANDS)
@@ -1082,6 +1083,7 @@ def register(apps):
     table.update(titleblock_ui.COMMANDS)
     table.update(claims.COMMANDS)
     table.update(clearance.COMMANDS)
+    table.update(assembly_ui.COMMANDS)
     table.update(sheetmetal_ui.COMMANDS)
     from . import journal_ui
     table.update(journal_ui.COMMANDS)
