@@ -3334,7 +3334,7 @@
    "nx": "The bearing plate with its PMI",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.5% of the view shows the part"
+   "detail": "6.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AC: The title block and revision block from the release (runs T and V first)",
@@ -4174,7 +4174,7 @@
    "nx": "Check STEP: the file against ISO 10303-21 and the EXPRESS schemas of Parts 42, 43, 55, 108, 111 and 112",
    "replay": "ribbon 'PMI › Exchange > Check STEP', file name typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "0 error(s), 7 warning(s), 8 note(s); the warnings name the places where the standards contradict themselves. NX has no such check"
+   "detail": "0 error(s), 7 warning(s), 2 note(s); the warnings name the places where the standards contradict themselves. NX has no such check"
   },
   {
    "tutorial": "AL: Design intent through STEP (ISO 10303-55, -108, -111)",
@@ -4198,7 +4198,7 @@
    "nx": "The rebuilt plate after the change",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "22.6% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "22.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AM: Receiving STEP: the application protocol, the BOM and an ISO 10303-112 sketch",
@@ -4214,7 +4214,7 @@
    "nx": "Check STEP with 'Download the AP's schema': the application protocol named, every entity and every rule checked against AP242's own long form, the product structure listed",
    "replay": "ribbon 'PMI › Exchange > Check STEP', file name typed, the box ticked, MB2 = OK",
    "outcome": "differs",
-   "detail": "1 error(s), 0 warning(s), 2 note(s) (the protocol name FreeCAD writes: True); rules: 1715 evaluated, 1 violated, 0 not evaluated; checked against AP242's long form: True; parts list: 1 x BasePlate; 2 x Bracket; 4 x Bolt; 1 x BasePlate; 4 x Bolt; 2 x Bracket. NX has no STEP checker; its BOM comes from the assembly navigator"
+   "detail": "1 error(s), 0 warning(s), 2 note(s) (the protocol name FreeCAD writes: True); rules: 1720 evaluated, 1 violated, 0 not evaluated; checked against AP242's long form: True; parts list: 1 x BasePlate; 2 x Bracket; 4 x Bolt; 1 x BasePlate; 4 x Bolt; 2 x Bracket. NX has no STEP checker; its BOM comes from the assembly navigator"
   },
   {
    "tutorial": "AM: Receiving STEP: the application protocol, the BOM and an ISO 10303-112 sketch",
@@ -6102,7 +6102,7 @@
    "nx": "Solve",
    "replay": "Home › Analysis",
    "outcome": "same",
-   "detail": "12 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
+   "detail": "11 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6118,7 +6118,7 @@
    "nx": "A payload of 2 kg at the tool, solved again",
    "replay": "Home › Mechanism, Mass Properties: 2 kg at the pin's end; MB2 = OK; Home › Analysis",
    "outcome": "same",
-   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 18 s, because a new mass needs no new compilation"
+   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 15 s, because a new mass needs no new compilation"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6246,7 +6246,7 @@
    "nx": "Optimize",
    "replay": "Optimization › Optimization; OK",
    "outcome": "same",
-   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 189 s"
+   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 586 s"
   },
   {
    "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
@@ -6718,7 +6718,7 @@
    "nx": "Solve: the piston against its closed form",
    "replay": "Home › Analysis",
    "outcome": "same",
-   "detail": "5 s, mostly compiling. Stroke 49.992 mm, twice the crank radius is 50; at no time more than 0.0000 mm from r sin a + sqrt(l^2 - r^2 cos^2 a). Solution of Piston engine: 0.04 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at SmallEnd 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Main driver: up to 9.508 N m (at 0.02011 s), 2987 W Main reaction force in XY: up to 851.5 N (at 0.01811 s) BigEnd reacti"
+   "detail": "10 s, mostly compiling. Stroke 49.992 mm, twice the crank radius is 50; at no time more than 0.0000 mm from r sin a + sqrt(l^2 - r^2 cos^2 a). Solution of Piston engine: 0.04 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at SmallEnd 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Main driver: up to 9.508 N m (at 0.02011 s), 2987 W Main reaction force in XY: up to 851.5 N (at 0.01811 s) BigEnd reacti"
   },
   {
    "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
