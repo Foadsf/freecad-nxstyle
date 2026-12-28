@@ -13,7 +13,7 @@ Sizes:: 16 gauge sheet, 0.0625 in (1.5875 mm), bend radius 0.0625 in, neutral fa
 kbd:[Ctrl+N], then kbd:[Ctrl+Shift+M].
 The Home tab has NX's sheet metal commands; the add-on behind them is bundled with NX-Style (xref:sheet-metal.adoc[Sheet Metal]).
 
-image::tutorial-W-01-ribbon.png[The Sheet Metal application]
+image::tutorial-W-01-ribbon.png[The Sheet Metal application, with what this tutorial makes: a bracket and its flat pattern]
 
 === 2. Sheet Metal Preferences
 

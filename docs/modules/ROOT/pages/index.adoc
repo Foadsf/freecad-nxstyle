@@ -137,7 +137,7 @@ Primitives, sketches and Boolean operations add up to a real housing.
 
 [.nx-tutorial-card]
 ====
-image::tutorial-R-04-baked.png[A tube and a grid of frames that open towards a point,link="tutorials/r.html",loading=lazy]
+image::tutorial-R-05-frames.png[A tube and a grid of frames that open towards a point,link="tutorials/r.html",loading=lazy]
 
 [.nx-kicker]
 ALGORITHMIC MODELING / TUTORIAL R

@@ -2478,7 +2478,7 @@
    "nx": "File > New (Ctrl+N), Model template",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": ""
+   "detail": "new document ['Unnamed'], with a Body: True"
   },
   {
    "tutorial": "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)",
@@ -2566,7 +2566,7 @@
    "nx": "Requirement: the groove takes a DIN 471 ring for a Ø10 shaft, so A-B >= 1.1",
    "replay": "Minimum ticked, 1.1 typed",
    "outcome": "differs",
-   "detail": "verdict: worst case FAILS, adjusted RSS FAILS; Monte Carlo 2,230 ppm out (100000 assemblies). The book states no requirement: this one shows what the numbers mean"
+   "detail": "verdict: worst case FAILS, adjusted RSS FAILS; Monte Carlo 2,120 ppm out (100000 assemblies). The book states no requirement: this one shows what the numbers mean"
   },
   {
    "tutorial": "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)",
@@ -2598,7 +2598,7 @@
    "nx": "The pin and its stack-up loop in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "10.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "10.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -3054,7 +3054,7 @@
    "nx": "The bench, the module on its pins and the beam",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "2.4% of the view shows the part"
+   "detail": "6.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "Y: PMI in model views",
@@ -3214,7 +3214,7 @@
    "nx": "The imported plate with its PMI",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.5% of the view shows the part"
+   "detail": "5.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AA: Composite position of a hole pattern, evaluated from CMM data",
@@ -3270,7 +3270,7 @@
    "nx": "The cover plate with its composite frame",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.8% of the view shows the part"
+   "detail": "7.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AB: Measurement capability: uncertainty, TUR, guard bands and gauge studies",
@@ -3358,7 +3358,7 @@
    "nx": "File > New (Ctrl+N)",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": "new document ['Unnamed5']"
+   "detail": "new document ['Unnamed1']"
   },
   {
    "tutorial": "AD: A laser-cut tray with tabs and slots (LCInterlocking)",
@@ -3422,7 +3422,7 @@
    "nx": "File > New (Ctrl+N), Model template",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed5']"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3446,7 +3446,7 @@
    "nx": "Finish Sketch: the Extrude dialog, Boolean inferred None (New Body)",
    "replay": "Ctrl+Q; the NX command box above FreeCAD's Pad panel",
    "outcome": "same",
-   "detail": "Boolean 'None' (list enabled True); Intersect offered but disabled True; status 'None (a new body): ready (OK or MB2 commits one undo step)'; OK enabled True; not supported shown: True"
+   "detail": "Boolean 'None' (list enabled True); Intersect offered and enabled True; status 'None (a new body): ready (OK or MB2 commits one undo step)'; OK enabled True; not supported shown: True"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3477,12 +3477,20 @@
    "n": 8,
    "nx": "Boolean Intersect",
    "replay": "chose 'Intersect' in the Boolean list",
-   "outcome": "differs",
-   "detail": "refused in the panel, not approximated: 'Intersect refused: Intersect is not offered: PartDesign has no intersecting extrude, and NX-Style does not approximate it.'; Boolean back to 'Unite', the Pad unchanged True"
+   "outcome": "same",
+   "detail": "Boolean 'Intersect', Common wrapper ['Intersect'], status 'Intersect leaves nothing: the extrusion does not meet the target body'"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
    "n": 9,
+   "nx": "Boolean back to Unite",
+   "replay": "chose 'Unite' in the Boolean list",
+   "outcome": "same",
+   "detail": "Boolean 'Unite', Common wrappers left [], status 'Unite: ready (OK or MB2 commits one undo step)', OK True"
+  },
+  {
+   "tutorial": "AE: One Extrude, every way (command controller acceptance)",
+   "n": 10,
    "nx": "End = Value 10, Boolean Unite, OK",
    "replay": "'lengthEdit' = 10 mm, MB2 = OK",
    "outcome": "same",
@@ -3490,7 +3498,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 10,
+   "n": 11,
    "nx": "Top face, Extrude (X): rectangle 8 x 6 near the corner",
    "replay": "select face + X; R key + 2 MB1 clicks + MB2; sizes applied",
    "outcome": "same",
@@ -3498,7 +3506,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 11,
+   "n": 12,
    "nx": "Boolean Subtract (was inferred Unite)",
    "replay": "'Subtract' in the Boolean list",
    "outcome": "same",
@@ -3506,7 +3514,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 12,
+   "n": 13,
    "nx": "End = Value 5 into the part, OK",
    "replay": "'lengthEdit' = 5 mm, MB2 = OK",
    "outcome": "same",
@@ -3514,15 +3522,15 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 13,
+   "n": 14,
    "nx": "Extrude (X), pick the XC-ZC plane (Type Filter set to Edge before)",
    "replay": "X key, plane row + MB2",
    "outcome": "same",
-   "detail": "picked XZ-plane (Base plane); Type Filter during the command: 'Edge', gate None, enabled False"
+   "detail": "picked XZ-plane (Base plane); Type Filter during the command: 'No Selection Filter', gate None, enabled False"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 14,
+   "n": 15,
    "nx": "Circle 6 mm radius, 100 mm from the part",
    "replay": "O key + 2 MB1 clicks + MB2; size applied",
    "outcome": "same",
@@ -3530,7 +3538,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 15,
+   "n": 16,
    "nx": "Inferred Unite with a section that misses the part; MB2",
    "replay": "MB2 = OK",
    "outcome": "same",
@@ -3538,7 +3546,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 16,
+   "n": 17,
    "nx": "Boolean None (a new body)",
    "replay": "'None' in the Boolean list",
    "outcome": "same",
@@ -3546,7 +3554,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 17,
+   "n": 18,
    "nx": "End = Value 15, Boolean None (a new body), OK",
    "replay": "'lengthEdit' = 15 mm, MB2 = OK",
    "outcome": "same",
@@ -3554,7 +3562,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 18,
+   "n": 19,
    "nx": "MB3 on the first Extrude in the Part Navigator > Edit Parameters",
    "replay": "MB3 menu entry",
    "outcome": "same",
@@ -3562,7 +3570,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 19,
+   "n": 20,
    "nx": "Preview 35 mm, then Cancel",
    "replay": "'lengthEdit' = 35 mm, Cancel button",
    "outcome": "same",
@@ -3570,7 +3578,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 20,
+   "n": 21,
    "nx": "Design change: Edit Parameters, End 20 -> 25, OK",
    "replay": "ribbon 'Home › Edit Feature > Edit Parameters' (panel True), 'lengthEdit' = 25 mm, MB2 = OK",
    "outcome": "same",
@@ -3578,7 +3586,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 21,
+   "n": 22,
    "nx": "Undo (Ctrl+Z) twice, Redo (Ctrl+Y) twice",
    "replay": "Ctrl+Z, Ctrl+Z, Ctrl+Y, Ctrl+Y",
    "outcome": "same",
@@ -3586,7 +3594,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 22,
+   "n": 23,
    "nx": "Command Finder: 'Extrude (Subtract)', Enter; Cancel the plane pick",
    "replay": "typed into the Command Finder + Enter; Cancel button",
    "outcome": "same",
@@ -3594,7 +3602,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 23,
+   "n": 24,
    "nx": "Save (Ctrl+S)",
    "replay": "file name given once by script (the system file dialog is not driven); a change, then the Ctrl+S key",
    "outcome": "same",
@@ -3602,7 +3610,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 24,
+   "n": 25,
    "nx": "Reopen the part",
    "replay": "close, File > Open (by script)",
    "outcome": "same",
@@ -3610,7 +3618,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 25,
+   "n": 26,
    "nx": "Reopened part: Edit Parameters on the pocket, 12 mm, Esc",
    "replay": "ribbon 'Home › Edit Feature', typed 12, Esc",
    "outcome": "same",
