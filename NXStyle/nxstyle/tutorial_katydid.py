@@ -570,6 +570,19 @@ class KatydidTutorials:
         self.k_shot(shot)
         return new, where
 
+    def k_result(self, name, **how):
+        """The baked parts alone (result_picture), without the canvas's red preview over them."""
+        panel = self.k_panel()
+        preview = panel.preview if panel is not None else None
+        graph = preview._scenegraph if preview is not None else None
+        if graph is not None:
+            graph.removeChild(preview.root)
+        try:
+            self.result_picture(name, **how)
+        finally:
+            if graph is not None:
+                graph.addChild(preview.root)
+
     @staticmethod
     def k_dist(shape, point):
         import Part
@@ -788,6 +801,7 @@ class KatydidTutorials:
                   "Katydid previews everything in one colour (red, green when selected); per-component colours "
                   "are not there yet (asked for)")
         new, where = self.k_bake([c["ribs"]], "tutorial-P-09-baked.png", "ribs")
+        self.k_result("tutorial-P-10-canopy.png", finishes={o.Label: "blue" for o in new})
         self.step("Bake the ribs; Internalise the referenced curve", f"select Extrude + ribbon '{where} > Bake'",
                   SAME if len(new) == 13 else FAIL,
                   f"{len(new)} rib solids in the Part Navigator, {sum(o.Shape.Volume for o in new):.0f} mm^3. "
@@ -996,6 +1010,8 @@ class KatydidTutorials:
                   "(Pufferfish's parametric Shell) has no Katydid component yet")
         self.k_fit_3d()
         self.k_shot("tutorial-Q-06-shell.png")
+        self.k_result("tutorial-Q-06-planter.png", hide=(obj.Label,))
+        self.info["Q shell state"] = [str(s) for s in th.State] if th is not None else None
 
     # ------------------------------------------------------------- tutorial R
     # "Rhino Grasshopper Tutorial (Beginner)" (YouTube Y66bSN4QFUE, channel Rhino Grasshopper): plugins,
@@ -1131,6 +1147,8 @@ class KatydidTutorials:
         self.step("Deconstruct Brep, List Item and Aligned Dimension for live dimensions; Custom Preview colours",
                   "-", MISSING, "no drawing dimensions or preview colours on Katydid's canvas yet")
         new, where = self.k_bake([c["tube"], c["frame"]], "tutorial-R-04-baked.png", "tube")
+        self.k_result("tutorial-R-05-frames.png", finishes={**{o.Label: "orange" for o in new[1:]},
+                                                            **{o.Label: "blue" for o in new[:1]}})
         good = sum(1 for o in new if o.Shape.isValid())
         self.step("Right-click > Bake to a Rhino layer", f"select the tube's Pipe and the frames' Pipe + ribbon "
                   f"'{where} > Bake'", SAME if len(new) == 73 and good == 73 else FAIL,

@@ -1503,6 +1503,7 @@ class PrecisionTutorials:
         self.view().viewIsometric()
         self.fit()
         QtWidgets.QApplication.processEvents()
+        self.shot("W_window.png")
         self.check_drawn("The bracket and its flat pattern in the graphics window", "W_bracket.png")
         App.ActiveDocument.save()
 
@@ -1887,10 +1888,16 @@ class PrecisionTutorials:
         self.wait = 300
 
     def x_show(self):
+        from . import pmi_ui
+        labels = [p.ViewObject for p in pmi_ui.all_pmi(App.ActiveDocument) if p.ViewObject.Visibility]
+        for vo in labels:                            # the picture is of the parts: the labels reach far past them
+            vo.Visibility = False
         self.view().viewIsometric()
         self.fit()
         QtWidgets.QApplication.processEvents()
         self.check_drawn("The bench, the module on its pins and the beam", "X_layout.png")
+        for vo in labels:
+            vo.Visibility = True
         App.ActiveDocument.save()
 
     # ================================================================ tutorial Y

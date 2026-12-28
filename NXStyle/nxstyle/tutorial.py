@@ -863,6 +863,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.step(label, "render of the graphics window", SAME if frac > 0.02 else FAIL,
                   f"{frac:.1%} of the view shows the part (an occupancy check: something is drawn; the shape "
                   "itself is checked by its geometry)")
+        self.result_picture(name.replace(".png", "-part.png"))
 
     @staticmethod
     def saved_comment(path):
