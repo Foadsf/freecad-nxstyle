@@ -140,6 +140,44 @@ def flange():
     return doc
 
 
+def turbine():
+    """A tapered hub along X with five blades, its diameters in the Right model view, as in tutorial BA."""
+    from nxstyle import pmi_views
+    doc = App.newDocument("Turbine")
+    x = App.Vector(1, 0, 0)
+    s = Part.makeCone(10, 18, 40, App.Vector(-40, 0, 0), x)
+    for i in range(5):
+        blade = Part.makeBox(34, 3, 40, App.Vector(-37, -1.5, 0))
+        blade.rotate(App.Vector(), x, 72 * i)
+        s = s.fuse(blade)
+    o = doc.addObject("Part::Feature", "Turbine")
+    o.Shape = s.cut(Part.makeCylinder(5, 32, App.Vector(-32, 0, 0), x)).cut(
+        Part.makeCylinder(1.5, 40, App.Vector(-40, 0, 0), x))
+    doc.recompute()
+    pmi_ui.activate(pmi_ui.make_view(doc, "Right", *pmi_views.STANDARD["Right"]))
+
+    def rim(at, radius):
+        return o, next(f"Edge{i}" for i, e in enumerate(o.Shape.Edges, 1) if isinstance(e.Curve, Part.Circle)
+                       and abs(e.Curve.Radius - radius) < 1e-6 and abs(e.Curve.Center.x - at) < 1e-6)
+    for pick in (rim(0, 18), rim(-40, 10), face(o, cyl(5)), face(o, cyl(1.5))):
+        pmi_ui.create("Dimension", [pick], doc, DimensionType="Diameter")
+    return doc
+
+
+def clear_of_part(doc, what):
+    """In FreeCAD's isometric and trimetric views no label is drawn over the part, or behind it."""
+    from nxstyle import pmi_views
+    parts = pmi_ui.solids(doc)
+    for name in ("Trimetric", "Isometric"):
+        look, faults = App.Vector(*pmi_views.STANDARD[name][0]), []
+        for n, (s, plane, _, _) in drawn(doc).items():
+            (w, tall), c = s["size"], s["label"]
+            grid = [c + plane.r * (x * w / 2) + plane.u * (y * tall / 2) for x in (-1, 0, 1) for y in (-1, 0, 1)]
+            if any(p.distToShape(Part.makeLine(q - look * 1000, q + look * 1000))[0] < 1e-6 for q in grid for p in parts):
+                faults.append(n)
+        check(not faults, f"{what}: labels beside the part in the {name} view", ", ".join(faults))
+
+
 def drawn(doc):
     """{name: (scene, plane, label rectangle, leader and dimension segments)} in each label's own plane."""
     out = {}
@@ -316,6 +354,11 @@ def main():
     session.cancel()
     check(farthest(moved, places(doc)) < 1e-9, "a placement that ends without a click leaves the label where it is now")
     doc.saveAs(os.path.join(OUT, "flange.FCStd"))
+    App.closeDocument(doc.Name)
+
+    doc = turbine()
+    clean(doc, "turbine in the Right view")
+    clear_of_part(doc, "turbine in the Right view")
     App.closeDocument(doc.Name)
 
     doc = plate()

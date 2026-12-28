@@ -560,7 +560,9 @@ def _arrange_plane(doc, members, shapes, h, others=()):
     middle = (front + back) / 2
     level = max(depths) if depths else sorted(axes)[len(axes) // 2] if axes else \
         front if _cornered(items, shapes, plane, front) else middle
-    ways = {}
+    ways, behind = {}, _behind_side(plane)
+    if behind and level > middle and not any(_own_plane(p) for p in members):
+        ways = {"shun": behind}                      # a straight model view: also shown obliquely, with all PMI
     if any(_own_plane(p) for p in members):
         # Seen obliquely (all views, Isometric), the labels must be clear of the part's depth as well. FreeCAD's
         # isometric and trimetric look from the front right and above: below a Top plane's near and right edges stand
@@ -571,7 +573,7 @@ def _arrange_plane(doc, members, shapes, h, others=()):
         if abs(plane.n.z) > 0.9:
             ways = {"margins": {"right": 1.2 * deep, "down": 1.8 * deep}, "first": ("right", "up"), "shun": "right"}
         elif level > middle + 0.25 * deep:
-            ways = {"margins": {"right": 0.3 * deep}, "beyond": -1}
+            ways = {"margins": {behind or "right": 0.3 * deep}, "beyond": -1}
         else:
             ways = {"margins": _hidden_sides(seen, box, level, 0.5 * deep)}
         ways["beside"] = _beside(plane, level, members, others, h)
@@ -595,6 +597,17 @@ def _seen(doc, plane):
     if sum(len(s.Edges) for s in parts) > 600:
         return []
     return [(plane.flat(p), plane.depth(p)) for s in parts for p in outline(s)]
+
+
+def _behind_side(plane):
+    """The side of a plane on which FreeCAD's isometric view shows what lies behind it: right of a Front plane, left
+    of a Right one. A label there would be drawn over the part. None for a plane that view sees from the back."""
+    look = App.Vector(*pmi_views.STANDARD["Isometric"][0])
+    into = look.dot(plane.n)
+    if into > -0.1:
+        return None
+    shift = look.dot(plane.r) / into
+    return "right" if shift > 0.1 else "left" if shift < -0.1 else None
 
 
 def _hidden_sides(seen, box, level, most):
