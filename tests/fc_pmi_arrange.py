@@ -97,6 +97,24 @@ def plate():
     return doc
 
 
+def shaft():
+    doc = App.newDocument("Shaft")
+    x = App.Vector(1, 0, 0)
+    o = doc.addObject("Part::Feature", "Shaft")
+    o.Shape = Part.makeCylinder(12, 60, App.Vector(), x).fuse(
+        Part.makeCylinder(18, 14, App.Vector(60, 0, 0), x)).removeSplitter()
+    doc.recompute()
+    journal, left, right = face(o, cyl(12)), face(o, flat(0, "x")), face(o, flat(74, "x"))
+    make = pmi_ui.create
+    make("Dimension", [journal], doc, DimensionType="Diameter", Fit="g6")
+    make("Datum Feature", [journal], doc, Letter="A")
+    make("Datum Feature", [left], doc, Letter="B")
+    make("Feature Control Frame", [right], doc, Characteristic="Perpendicularity", Tolerance=0.02,
+         DatumReferences=["A"])
+    make("Dimension", [left, right], doc, DimensionType="Distance")
+    return doc
+
+
 def drawn(doc):
     """{name: (scene, plane, label rectangle, leader and dimension segments)} in each label's own plane."""
     out = {}
@@ -177,6 +195,16 @@ def main():
     pmi_ui.arrange_labels(doc)
     check(size.AutoPlaced, "Arrange Labels takes a placed label back")
     clean(doc, "bush arranged again")
+    App.closeDocument(doc.Name)
+
+    doc = shaft()
+    clean(doc, "shaft")
+    size = next(p for p in pmi_ui.all_pmi(doc) if p.PMIType == "Dimension" and p.DimensionType == "Diameter")
+    scene = pmi_draw.scene(size)
+    label, w = scene["label"].x, scene["size"][0]
+    check(scene["side"] == "left" and label + w / 2 < -11.0,
+          "the journal's size is on the side without the collar, clear of the round end in an isometric view",
+          f"{scene['side']} {label:.1f} {w:.1f}")
     App.closeDocument(doc.Name)
 
     doc = plate()

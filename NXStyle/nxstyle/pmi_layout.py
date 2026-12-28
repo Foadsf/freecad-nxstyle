@@ -84,11 +84,13 @@ def rect_at(centre, size):
 class Attach:
     """Where a leader may end. point: that point; normal: the free side (out of the material), None on a face seen
     from the front; radius: a circle about point, met radially; edge: the ends of the face or outline the point is
-    on, when the plane shows it as a straight line."""
+    on, when the plane shows it as a straight line; blocked: something taller
+    of the part stands between the point and this side."""
     point: tuple
     normal: tuple = None
     radius: float = 0.0
     edge: tuple = None
+    blocked: bool = False
 
     def start(self, towards):
         if self.radius <= 0:
@@ -403,6 +405,7 @@ class _Cost:
         label = (at[0] - s.w, top - s.h, at[0], top) if side == "left" else (at[0], top - s.h, at[0] + s.w, top)
         way = sub(pts[1], pts[0])
         cost = math.hypot(*way) / h + 0.6 * abs(way[1]) / h + (30 if side == self.shun else 0)
+        cost += 25 if a.blocked else 0
         if a.normal is not None:
             free = dot(unit(way), a.normal)
             if free < 0.05:
@@ -483,7 +486,7 @@ def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyo
             return sum(edge - max(x * sign for x in reach) for it in group for reach in (it.reach_a, it.reach_b))
         upright = abs(e[0]) > 0.5
         way = 1 if first[0 if upright else 1] in ("right", "up") else -1
-        sign = way if far(way) <= far(-way) + 1e-6 else -way
+        sign = way if far(way) <= far(-way) + 0.2 * h * len(group) else -way
         where = ("right" if sign > 0 else "left") if upright else ("up" if sign > 0 else "down")
         centres, edge = lanes(group, box, h, room[where], sign, beyond)
         for it in group:

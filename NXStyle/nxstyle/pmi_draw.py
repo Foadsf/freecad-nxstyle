@@ -9,6 +9,7 @@ its axis. So does one in an oblique model view (Isometric).
 """
 
 import math
+from dataclasses import replace
 
 import FreeCAD as App
 
@@ -518,6 +519,10 @@ def _arrange_plane(doc, members, shapes, h):
                                   [(a[i], a[i + 1]) for a in flat for i in range(len(a) - 1)]))
     if not items:
         return
+    seen = _seen(doc, plane)
+    for it in items:
+        if isinstance(it, pl.Callout):
+            it.attach = {s: replace(a, blocked=_blocked(a, s, seen, h)) for s, a in it.attach.items()}
     depths, axes = [], []
     for it, p in ((it, doc.getObject(it.key)) for it in items):
         if isinstance(it, pl.Callout):
@@ -543,7 +548,7 @@ def _arrange_plane(doc, members, shapes, h):
         elif level > middle + 0.25 * deep:
             ways = {"margins": {"right": 0.3 * deep}, "beyond": -1}
         else:
-            ways = {"margins": {s: 0.4 * deep for s in ("left", "right", "down")}}
+            ways = {"margins": _hidden_sides(seen, box, level, 0.5 * deep)}
     result = pl.arrange(items, box, h, fixed=fixed, **ways)
     for key, where in result.items():
         p = doc.getObject(key)
@@ -556,6 +561,35 @@ def _arrange_plane(doc, members, shapes, h):
         if (App.Vector(p.LabelOffset) - offset).Length > 1e-7:
             p.LabelOffset = offset
 
+
+def _seen(doc, plane):
+    """[(point in the plane, depth)] along the edges of the document's solids; none of a part with very many edges."""
+    from . import pmi_ui
+    parts = pmi_ui.solids(doc)
+    if sum(len(s.Edges) for s in parts) > 600:
+        return []
+    return [(plane.flat(p), plane.depth(p)) for s in parts for p in outline(s)]
+
+
+def _hidden_sides(seen, box, level, most):
+    """How far left, right and below of the part a label at level depth must stay, to be neither behind the part nor
+    in front of it in FreeCAD's isometric view, where what lies d nearer or farther seems d further left, right or
+    down. A flange's round edge needs little, a shaft's round end its radius. most: when nothing is known of it."""
+    need = dict.fromkeys(("left", "right", "down"), 0.0 if seen else most)
+    for (r, u), depth in seen:
+        off = abs(depth - level)
+        for side, inward in (("left", r - box[0]), ("right", box[2] - r), ("down", u - box[1])):
+            need[side] = max(need[side], off - inward)
+    return need
+
+
+def _blocked(a, side, seen, h):
+    """Whether the part stands higher than a level outline between the point on it and the label's side: the collar
+    before a shaft's journal. A leader from there would run across the collar."""
+    if a.normal is None or abs(a.normal[1]) < 0.94:
+        return False
+    out, up = -1 if side == "left" else 1, 1 if a.normal[1] > 0 else -1
+    return any((r - a.point[0]) * out > 1e-3 and (u - a.point[1]) * up > 0.2 * h for (r, u), _ in seen)
 
 def _cornered(items, shapes, plane, front):
     """Whether the dimensioned faces reach the part's near side at their ends (a block, not a disc): then the plane can

@@ -117,6 +117,13 @@ class Clean(unittest.TestCase):
         self.assertGreater(p["100"].at[1], 70.0)
         self.assertEqual({p[f"hole{i}"].side for i in range(4)}, {"left"})
 
+    def test_a_leader_does_not_run_across_a_collar(self):
+        # a journal left of a collar: from the right its leader would cross the collar
+        for blocked, side in (("right", "left"), ("left", "right")):
+            at = {s: pl.Attach((50.0, 24.0), (0.0, 1.0), 0.0, blocked=s == blocked) for s in ("left", "right")}
+            p = self.check([pl.Callout("d24", (30, H), at, "d24", 0, True)], (0.0, 0.0, 100.0, 36.0))
+            self.assertEqual(p["d24"].side, side)
+
     def test_it_is_quick_enough_to_run_on_every_new_pmi(self):
         items, box = plate(7)
         t = time.perf_counter()
