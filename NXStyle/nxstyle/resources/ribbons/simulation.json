@@ -114,6 +114,9 @@
       ]}
     ]},
     {"name": "Results", "groups": [
+      {"name": "Topology Optimization", "items": [
+        {"cmd": "NXStyle_TopologyOptimization", "label": "Topology Optimization", "size": "large"}
+      ]},
       {"name": "Results", "items": [
         {"cmd": "FEM_ResultShow", "label": "Show Results", "size": "large"},
         {"cmd": "FEM_ResultsPurge", "label": "Purge Results"}

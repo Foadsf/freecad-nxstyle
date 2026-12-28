@@ -1425,6 +1425,12 @@ class EditParameters:
         return hole_ui.editable(sel[0]) if len(sel) == 1 else None
 
     @staticmethod
+    def _topopt():
+        from . import topopt_ui
+        sel = Gui.Selection.getSelection()
+        return sel[0] if len(sel) == 1 and topopt_ui.editable(sel[0]) is not None else None
+
+    @staticmethod
     def _modelling():
         """A dress-up (Edge Blend, Chamfer, Draft, Shell), Pattern, Mirror or Rib feature:
         (module, feature) for its NX dialog. Rib is checked before the controller, whose
@@ -1480,6 +1486,12 @@ class EditParameters:
         if hole is not None:
             Gui.Selection.clearSelection()
             hole_ui.start(feature=hole)
+            return
+        topopt = self._topopt()
+        if topopt is not None:
+            from . import topopt_ui
+            Gui.Selection.clearSelection()
+            topopt_ui.start(existing=topopt)
             return
         modelling = self._modelling()
         if modelling is not None:
@@ -1601,7 +1613,7 @@ def register(apps):
                    dressup_ui, gdt_ui, inertia_dfa_ui, layers_ui, model_compare_ui, model_health_ui, motion_ui, move_ui,
                    msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
                    primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, surface_ops_ui, sync_ui,
-                   thread_ui, titleblock_ui, tol_alloc_ui, tolerance_nd_ui, tube_ui, var_blend_ui)
+                   thread_ui, titleblock_ui, tol_alloc_ui, tolerance_nd_ui, topopt_ui, tube_ui, var_blend_ui)
     table.update(collector_ui.COMMANDS)
     table.update(cad_exchange_ui.COMMANDS)
     table.update(nx_prt_ui.COMMANDS)
@@ -1622,6 +1634,7 @@ def register(apps):
     table.update(assembly_config_ui.COMMANDS)
     table.update(tolerance_nd_ui.COMMANDS)
     table.update(tol_alloc_ui.COMMANDS)
+    table.update(topopt_ui.COMMANDS)
     table.update(layers_ui.COMMANDS)
     # tranche 2 modelling interiors: the single NX Edge Blend dialog supersedes the
     # collector-then-stock route; Chamfer/Draft/Shell/Pattern/Mirror replace stock dialogs

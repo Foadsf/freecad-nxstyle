@@ -1,0 +1,30 @@
+= Topology Optimization
+:description: SIMP topology optimization of constant-thickness plates in Pre/Post -- design domain, locked and loaded faces or bore rims, retained volume fraction, live density/stress preview, extracted result body and verified STEP export.
+
+*Topology Optimization* sits on the Pre/Post (Simulation) ribbon. It designs a constant-thickness plate by the SIMP method (Solid Isotropic Material with Penalization; Bendsøe & Sigmund, _Topology Optimization: Theory, Methods and Applications_, 2003; Andreassen et al., "Efficient topology optimization in MATLAB using 88 lines of code", 2011): every cell of a regular grid carries a density, stiffness scales with density to the penalization power, a conical density filter of physical radius suppresses checkerboarding, and an optimality-criteria update minimises compliance under a retained-volume-fraction constraint.
+
+== Workflow
+
+. Select a plate solid and start *Topology Optimization*, or use *Create Example Plate* in the dialog for a 120 × 80 × 8 mm plate with three bores, wired up and ready to run.
+. *Design Domain* -- the plate solid. Its thinnest bounding-box dimension is the thickness; the plate is rasterised at cell centres on its mid-plane. Through-bores are detected automatically and keep a protected collar of solid material (the *Bore collar wall* setting) that the optimizer may not remove.
+. *Loads and Constraints* -- pick faces or edges to lock and to load, then *Use Current Selection*. Bore faces spread the force over the rim nodes (pin-joint style, no singular point load); other faces/edges lock or load the nearest grid nodes. Locks can be X and Y, or one component only (roller).
+. *Optimization* -- retained volume fraction (of the active stock, collars included), filter radius in mm (larger means smoother, thicker members), penalization exponent (3 by default, optional continuation ramp from 1), iteration budget, grid resolution and material (nominal textbook values, for concept design).
+. *Run Optimization* -- the solver runs in the background with progress and Cancel. The density field previews live in the dialog and as a thresholded overlay on the model; switch to *Stress* for the element von Mises field on a scale fixed for the run. The compliance trend plots as it falls.
+. *OK* creates the extracted result body: a volume-matched marching-squares contour of the density field, extruded prismatically, with the bore cylinders cut exactly. Its parameters are stored on the body, so *Edit Parameters* reopens the dialog exactly as it was. *Apply* updates the body and keeps the dialog open.
+. *Export STEP (verified)* writes STEP only after reopening the file and checking validity, a single solid, volume drift against the density volume (3% gate) and bore radius/centre fidelity. A failed check is reported and no verified export is claimed.
+
+== Reading the result
+
+The report states the grid, achieved volume fraction, compliance, maximum displacement, peak effective von Mises stress, extracted volume and mass, volume drift, grey fraction and checkerboard metric. Peak stress is _reported, not constrained_, and is mesh-dependent; treat the result as a concept design to be re-analysed (Pre/Post) and detailed, not as a released part.
+
+== Not offered
+
+Stated here and in the dialog, rather than faked with dead controls:
+
+* 3D design domains -- this is a constant-thickness plate solver, axis-aligned plates only (no arbitrary workplane yet).
+* Stress, buckling, displacement, frequency or manufacturing constraints -- compliance under one volume constraint only.
+* MMA or other general-purpose optimizers -- optimality criteria only.
+* Heaviside projection -- intermediate ("grey") densities are resolved by volume-matched thresholding at extraction; the extracted profile is straight contour segments, not a parametric feature or spline.
+* Symmetry constraints on the density field.
+* GPU acceleration -- vectorised NumPy assembly and a sparse direct solve on CPU; the grid is capped at 40,000 cells, a concept-design resolution.
+* Unstructured or adaptive meshes -- the stock outline and boundary conditions are stair-stepped at grid resolution.

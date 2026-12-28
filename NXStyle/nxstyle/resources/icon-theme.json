@@ -456,5 +456,8 @@
   ],
   "clothoid-curve": [
     "NXStyle_ClothoidCurve"
+  ],
+  "topology-optimization": [
+    "NXStyle_TopologyOptimization"
   ]
 }
