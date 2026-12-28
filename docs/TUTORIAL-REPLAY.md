@@ -810,7 +810,7 @@ Dimension values are applied through FreeCAD's API, the equivalent of typing the
 - Typed values keep their precision (3.175 mm stays 3.175). Setting a field's value from a script rounds it to the Decimals preference (3.17); the replay types, as a user does.
 - FreeCAD asks for the sketch plane in the Dialog panel; NX lets you click it in the graphics window. Clicking the plane in the 3D view also works in FreeCAD.
 - No NX dynamic dimensions on click, and no 'scale the whole sketch to the first dimension' prompt. Rapid Dimension (D) opens FreeCAD's dimension tool.
-- Extrude has no Boolean option: subtracting is its own button, Extrude (Subtract). Features in one Body unite automatically. Reverse Direction is rarely needed because a subtracting extrude cuts into the solid by default.
+- Extrude has NX's Boolean list; Extrude (Subtract) starts with Subtract chosen. Features in one Body unite automatically. Reverse Direction is rarely needed because a subtracting extrude cuts into the solid by default.
 - Files are .FCStd, not .prt.
 - Datum planes: FreeCAD's At Angle plane rotates about the face's own axes in the attachment offset; NX lets you pick the hinge axis.
 - Hole drills at circle centres in a sketch; NX places hole points directly.
@@ -822,7 +822,7 @@ Dimension values are applied through FreeCAD's API, the equivalent of typing the
 - Renaming: F2 or MB3 > Rename in the Part Navigator. Design changes reopen the feature's dialog (Edit Parameters) instead of editing a shown dimension. Later features follow the change, including a fillet added to the first sketch afterwards.
 - Assign Material applies the choice at once and closes with Close, not OK. FreeCAD 1.1 also applies the material's appearance, so a steel body renders nearly black.
 - Rectangular pattern: NX's negative pitch is FreeCAD's spacing with Reverse; Direction 2 is a tick box in the same dialog.
-- Assemblies: one FreeCAD joint can do what two NX constraints do (Touch Align + axis), there is no Show Degrees of Freedom, New Explosion moves parts only by dragging a 3D handle (G16 is skipped for that reason), and the parts list is a spreadsheet (Bill of Materials) rather than a table on the drawing. NX names a new assembly in the New dialog, FreeCAD on the first save.
+- Assemblies: one FreeCAD joint can do what two NX constraints do (Touch Align + axis), there is no Auto-explode by constraints (Exploded View moves the picked parts a distance along an axis, one move after the other), and the parts list is a spreadsheet (Bill of Materials) rather than a table on the drawing. NX names a new assembly in the New dialog, FreeCAD on the first save.
 - GD&T drawings: TechDraw dimensions need vertices, so hole centres get cosmetic vertices before dimensioning (NX snaps to arc centres). A basic dimension is the Theoretical Exact property. Hole limits show as Ø13.335 ±0.381. TechDraw's default standard writes a hole note along its leader (ISO Oriented); for an ASME drawing the standard is set to ASME in the preferences.
 
 - Sketch fillets (I): FreeCAD's sketch fillet makes the arc tangent but does not dimension its radius, so a later change can grow it; the replay adds the R20 dimensions the book's fillets carry. A fillet also removes its corner, and with it whatever held that corner (a right angle, a snap to the origin), so horizontal, vertical and on-origin constraints are put back afterwards.

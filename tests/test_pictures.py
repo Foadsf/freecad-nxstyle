@@ -72,15 +72,15 @@ class Sources(unittest.TestCase):
     def setUp(self):
         self.table = json.loads((ROOT / "docs" / "results" / "pictures.json").read_text(encoding="utf-8"))
 
-    def test_every_source_is_a_picture_the_replay_takes(self):
+    def test_every_source_is_a_picture_the_replay_or_the_ui_script_takes(self):
         named = set()
-        for f in (ROOT / "NXStyle" / "nxstyle").glob("tutorial*.py"):
+        for f in [*(ROOT / "NXStyle" / "nxstyle").glob("tutorial*.py"), ROOT / "tools" / "ui_pictures.py"]:
             for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     named.add(node.value)
         for doc, source in self.table.items():
             stem = re.sub(r"(-part)?\.png$", "", source)
-            self.assertTrue({f"{stem}.png", f"{stem}-part.png", stem} & named, f"{doc}: the replay takes no {source}")
+            self.assertTrue({f"{stem}.png", f"{stem}-part.png", stem} & named, f"{doc}: nothing takes {source}")
 
     def test_tutorial_pictures_are_mapped_and_used(self):
         images = ROOT / "docs" / "modules" / "ROOT" / "images"

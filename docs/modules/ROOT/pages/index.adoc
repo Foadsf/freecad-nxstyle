@@ -26,7 +26,7 @@ FreeCAD 1.0+ · Separate settings profile · Free software
 
 [.nx-hero-visual]
 ====
-image::home-bearing-flange-pmi.png["A bearing flange in NX-Style with its datums, sizes, geometric tolerances and lengths in 3D",link="tutorials/bj.html"]
+image::tutorial-BJ-01-pmi.png["A bearing flange in NX-Style with its datums, sizes, geometric tolerances and lengths in 3D",link="tutorials/bj.html"]
 
 [.nx-caption]
 Real parts. Documented intent. The labels laid themselves out. +

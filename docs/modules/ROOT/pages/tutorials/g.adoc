@@ -18,6 +18,8 @@ image::tutorial-G-shaft-support.png[The Shaft Support assembly]
 . A change to the Bearing reaches the assembly. *Exploded View* lifts the Collar and a Cap-Screw, and *Restore Assembly* puts them back.
 . *Reports › Bill of Materials* lists the parts.
 
+image::tutorial-G-exploded.png[The Collar and a Cap-Screw lifted out of the Shaft Support]
+
 == Step by step
 
 include::partial$generated/tutorial-G.adoc[]

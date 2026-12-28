@@ -183,7 +183,7 @@ def finish(doc, finishes=None, keep=None):
         src = _source(obj)
         name = next((c for key, c in given.items() if obj.Label.startswith(key) or src.Label.startswith(key)), None)
         if name is None:
-            name = by_source.setdefault(src.Name, order[len(by_source) % len(order)])
+            name = by_source.setdefault((src.Document.Name, src.Name), order[len(by_source) % len(order)])
         for vo in _painted(src):
             if len(vo.ShapeAppearance) > 1:
                 continue
@@ -245,7 +245,7 @@ def window(path, fit=True, widget=None):
     mw = Gui.getMainWindow()
     view = getattr(Gui.ActiveDocument, "ActiveView", None)
     camera = None
-    if fit and widget is None and hasattr(view, "getCameraNode") and Gui.ActiveDocument.getInEdit() is None:
+    if fit and widget is None and hasattr(view, "getCameraNode") and not editing():
         cam, doc = view.getCameraNode(), App.ActiveDocument
         if hasattr(cam, "height"):
             pts = points(doc)
@@ -269,12 +269,18 @@ def window(path, fit=True, widget=None):
             pump()
 
 
+def editing():
+    """Whether something is being edited in the view; an active assembly is not, FreeCAD only keeps it open."""
+    inside = Gui.ActiveDocument.getInEdit()
+    return inside is not None and getattr(getattr(inside, "Object", None), "TypeId", "") != "Assembly::AssemblyObject"
+
+
 def is_result(doc=None):
     """Whether the window shows a finished state worth a part() picture: a model, no dialog, no sketch being edited."""
     doc = doc or App.ActiveDocument
     try:
         return doc is not None and Gui.Control.activeDialog() in (None, False) and \
-            Gui.ActiveDocument.getInEdit() is None and hasattr(Gui.ActiveDocument.ActiveView, "getCameraNode") and \
+            not editing() and hasattr(Gui.ActiveDocument.ActiveView, "getCameraNode") and \
             not Gui.Selection.getSelection() and bool(models(doc))
     except Exception:
         return False

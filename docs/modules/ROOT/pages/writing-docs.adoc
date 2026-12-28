@@ -98,7 +98,9 @@ python launch_nx.py --tutorial out --tutorials BH,BI
 python tools/pictures.py out
 ----
 
-`python tools/pictures.py --list` names the ones that no replay makes; the self-test (`--smoke-test`) and the example documents give those.
+`tools/ui_pictures.py` takes those of the user interface that no tutorial shows (its first lines say how).
+Use an output folder whose path names nobody: some reports print it.
+`python tools/pictures.py --list` names the few that none of them makes.
 Look at each new picture at full size before you commit it.
 
 The xref:tutorials/index.adoc[tutorial index] shows the last picture of every tutorial page, by the subjects in `GALLERY` (`tools/gen_docs.py`).

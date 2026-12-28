@@ -1268,8 +1268,21 @@ class PrecisionTutorials:
                                         subfolder="packages_reissued", state="Obsolete")
         self.wait = 400
 
+    def v_history_picture(self):
+        """The project's versions and releases beside the part, for the documentation."""
+        from .tutorial import qtest
+        try:
+            Gui.activateView("Gui::View3DInventor", True)
+            self.shell.ribbon.select("PLM")
+            self.v_panel().raise_()
+            qtest().qWait(800)
+            self.shot("V_history.png")
+        except Exception as e:
+            self.info["V_history.png"] = str(e)
+
     def v_done(self):
         import csv
+        self.v_history_picture()
         rows = {}
         for rev, folder in (("A", self._v_pkg_a2), ("B", self._v_pkg_b)):
             try:
