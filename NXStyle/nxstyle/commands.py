@@ -501,7 +501,17 @@ def information_size(widths, line, extra, main):
     wide = min(max(560, max(widths) + extra[0]), max(560, int(0.85 * main[0])))
     room = wide - extra[0]
     rows = sum(max(1, -(-w // room)) for w in widths)
-    return wide, min(max(240, rows * line + extra[1]), max(360, int(0.75 * main[1])))
+    return wide, min(max(150, rows * line + extra[1]), max(360, int(0.75 * main[1])))
+
+
+def information_line(box):
+    """The height (px) a line of the text box takes, as Qt lays it out."""
+    from .qt import QtWidgets
+    page, wrap = box.document(), box.lineWrapMode()
+    box.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)      # a first line wrapped in a box not shown yet counts as one
+    tall = page.documentLayout().blockBoundingRect(page.firstBlock()).height()
+    box.setLineWrapMode(wrap)
+    return int(-(-tall // 1))
 
 
 def show_information(text):
@@ -530,10 +540,12 @@ def show_information(text):
     box.setFont(font)
     lay.addWidget(box)
     metrics, edge = QtGui.QFontMetrics(font), lay.contentsMargins()
+    # the height a line really takes: the font's own line spacing is a pixel short, so the last line of a report was cut
+    line = information_line(box)
     lines = text.splitlines() or [""]
     main = Gui.getMainWindow().size()
     # room for the document's margins, the frame and a scroll bar
-    dlg.resize(*information_size([metrics.horizontalAdvance(s) for s in lines], metrics.lineSpacing(),
+    dlg.resize(*information_size([metrics.horizontalAdvance(s) for s in lines], line,
                                  (edge.left() + edge.right() + 44, edge.top() + edge.bottom() + 24),
                                  (main.width(), main.height())))
     dlg.show()

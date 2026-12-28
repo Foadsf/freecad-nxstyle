@@ -27,6 +27,7 @@ Four new tutorials with parts drawn for them: a xref:tutorials/bh.adoc[fan rotor
 The last three open from the *Examples* groups of the Assemblies, PMI and Motion tabs. The xref:tutorials/index.adoc[tutorial index] now shows every result as a picture.
 
 *Edit Exploded View* moves parts further in an exploded view, one move after the other.
+The Information window opens as tall as its text, so the last line of a report is no longer cut off.
 Lines and edges in the graphics window are drawn smoothly from the first start, and sketch colours follow the background, so that fully constrained curves can be read on a light one.
 == Machines that run live
 

@@ -25,7 +25,7 @@ class Information(unittest.TestCase):
         self.assertEqual(tall, 20 * 18 + 40)
 
     def test_short_texts_keep_a_window_that_can_be_read(self):
-        self.assertEqual(self.size([80], 18, (60, 40), (1920, 1040)), (560, 240))
+        self.assertEqual(self.size([80], 18, (60, 40), (1920, 1040)), (560, 150))
 
     def test_long_texts_stay_inside_the_main_window(self):
         wide, tall = self.size([5000] * 200, 18, (60, 40), (1000, 600))
@@ -33,7 +33,7 @@ class Information(unittest.TestCase):
 
     def test_a_line_that_wraps_gets_its_rows(self):
         _, tall = self.size([3000], 18, (50, 40), (1000, 2000))       # 800 of room: four rows, fewer than the least height
-        self.assertEqual(tall, 240)
+        self.assertEqual(tall, 150)
         _, tall = self.size([3000] * 5, 18, (50, 40), (1000, 2000))
         self.assertEqual(tall, 5 * 4 * 18 + 40)
 
