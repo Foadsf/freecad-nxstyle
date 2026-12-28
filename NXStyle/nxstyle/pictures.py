@@ -183,15 +183,20 @@ def unpainted(rgb, default):
     return all(abs(c - (default >> shift & 255) / 255) < 0.01 for c, shift in zip(rgb, (24, 16, 8)))
 
 
+FINE_PARTS = 40         # with more parts a finer mesh of each costs more memory than a replay may use, and shows less
+
+
 def finish(doc, finishes=None, keep=None, plain=False):
     """Colour the parts: finishes maps a label (or the start of one) to a finish; the others take ORDER's in turn, one
     colour for every copy of a part. A part whose faces have their own colours keeps them. plain: only colour the parts
     that nobody gave a colour, and leave the mesh."""
     keep = keep or _Kept()
+    parts = models(doc)
+    fine = not plain and len(parts) <= FINE_PARTS
     given, by_source = dict(finishes or {}), {}
     order = [c for c in ORDER if c not in given.values()] or list(ORDER)
     new = App.ParamGet("User parameter:BaseApp/Preferences/View").GetUnsigned("DefaultShapeColor", 0xCCCCCCFF)
-    for obj in models(doc):
+    for obj in parts:
         src = _source(obj)
         name = next((c for key, c in given.items() if obj.Label.startswith(key) or src.Label.startswith(key)), None)
         if name is None:
@@ -203,7 +208,7 @@ def finish(doc, finishes=None, keep=None, plain=False):
             keep.set(vo, "ShapeAppearance", (App.Material(
                 DiffuseColor=rgb, AmbientColor=tuple(0.6 * c for c in rgb), SpecularColor=(0.55, 0.55, 0.55),
                 Shininess=0.55),))
-            if not plain:
+            if fine:
                 keep.set(vo, "AngularDeflection", 5.0)
                 keep.set(vo, "Deviation", 0.05)
     return keep

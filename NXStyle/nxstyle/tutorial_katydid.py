@@ -801,7 +801,6 @@ class KatydidTutorials:
                   "Katydid previews everything in one colour (red, green when selected); per-component colours "
                   "are not there yet (asked for)")
         new, where = self.k_bake([c["ribs"]], "tutorial-P-09-baked.png", "ribs")
-        self.k_result("tutorial-P-10-canopy.png", finishes={o.Label: "blue" for o in new})
         self.step("Bake the ribs; Internalise the referenced curve", f"select Extrude + ribbon '{where} > Bake'",
                   SAME if len(new) == 13 else FAIL,
                   f"{len(new)} rib solids in the Part Navigator, {sum(o.Shape.Volume for o in new):.0f} mm^3. "

@@ -45,6 +45,25 @@ class Look(unittest.TestCase):
         for name in p.FINISHES:                                         # what a sample or a user chose stays
             self.assertFalse(p.unpainted(p.colour(name), new), name)
 
+    def test_a_picture_with_many_parts_keeps_their_mesh(self):
+        p = self.pictures
+
+        def changed(count):
+            keep, view = mock.Mock(), mock.Mock(ShapeAppearance=[mock.Mock(DiffuseColor=(0.8, 0.8, 0.8, 0.0))])
+            doc = types.SimpleNamespace(Name="D")
+            parts = [types.SimpleNamespace(Label=f"P{i}", Name=f"P{i}", Document=doc) for i in range(count)]
+            params = types.SimpleNamespace(GetUnsigned=lambda *_: 0xCCCCCCFF)
+            with mock.patch.object(p, "App", types.SimpleNamespace(ParamGet=lambda _: params, Material=dict)), \
+                    mock.patch.object(p, "models", lambda _: parts), mock.patch.object(p, "_source", lambda o: o), \
+                    mock.patch.object(p, "_painted", lambda _: [view]):
+                p.finish(doc, keep=keep)
+            return [c.args[1] for c in keep.set.call_args_list]
+
+        self.assertEqual(changed(p.FINE_PARTS).count("Deviation"), p.FINE_PARTS)
+        many = changed(p.FINE_PARTS + 1)
+        self.assertEqual(many.count("ShapeAppearance"), p.FINE_PARTS + 1)       # coloured all the same
+        self.assertNotIn("Deviation", many)
+        self.assertNotIn("AngularDeflection", many)
     def test_the_model_fills_the_picture(self):
         p = self.pictures
         points = [(x, y, z) for x in (0, 80) for y in (-5, 5) for z in (10, 40)]
