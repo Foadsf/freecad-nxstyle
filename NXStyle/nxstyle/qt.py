@@ -44,6 +44,13 @@ def mouse_event(kind, local, button, buttons, modifiers):
         return QtGui.QMouseEvent(kind, local, button, buttons, modifiers)
 
 
+def copy_text(text):
+    """Put text on the clipboard; False when another program is holding it."""
+    clip = QtWidgets.QApplication.clipboard()
+    clip.setText(text)
+    return clip.ownsClipboard()
+
+
 def color(hexstr):
     return QtGui.QColor(hexstr)
 

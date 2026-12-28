@@ -42,15 +42,15 @@ The Assembly Constraints group carries NX's names:
 |===
 | NX constraint | FreeCAD joint | Use
 
-| Touch/Align | Distance (offset 0) | Two planar faces against each other. Opposite normals Touch, the same normal Aligns; inferred from the picked faces.
-| Distance | Distance | Two planar faces at a distance.
+| Touch/Align | Distance (offset 0) | Two planar faces in one plane. *Orientation* chooses *Touch* (facing each other), *Align* (facing the same way) or whichever is nearer.
+| Distance | Distance | Two planar faces at a distance, with the same *Orientation*.
 | Concentric | Revolute | A hole on a pin: on one axis, faces together, free to turn.
-| Fit | Cylindrical + Distance | A pin in a hole: cylindrical faces centred, spin and slide left. With *Seat faces*, select also one flat face of each part, across its axis: those touch and spin only is left.
+| Fit | Cylindrical + Distance | A pin in a hole: cylindrical faces centred, spin and slide left. With *Select Seat Faces*, one flat face of each part across its axis: those touch and only spin is left.
 | Center | Distance at the centred offset | A component centred between two parallel faces.
 | Align Axes | Cylindrical | Two cylinders or holes on one axis; free to slide and turn.
 | Align/Lock | Slider | On one axis, free to slide, not to turn.
 | Fix | Ground | Holds a component where it is.
-| Bond | Fixed | Two components move as one.
+| Bond | Fixed | Two components move as one, welded where they stand. (FreeCAD's own Fixed joint first moves one onto the other.)
 | Parallel | Parallel | Two faces or edges parallel.
 | Perpendicular | Perpendicular | Two faces or edges at a right angle.
 | Angle | Angle | Two faces or edges at an angle.
@@ -58,8 +58,12 @@ The Assembly Constraints group carries NX's names:
 
 Ball, Rack and Pinion, Screw and Gear are FreeCAD joints with no NX counterpart on that group; their DOF removal is not asserted, so a component held only by one shows *DOF unknown* rather than a made-up number.
 
-Pick the faces, click the constraint, and press *MB2*.
-Two honest divergences: Touch/Align removes the normal separation only (1 DOF), where NX also removes the two tilts -- add *Parallel* for those; and Concentric also seats the faces, where NX leaves axial slide -- use *Align Axes* plus *Touch/Align*, which is what *Fit* builds.
+*Assembly Constraints* is one dialog for all of them except Align Axes and Align/Lock, which are FreeCAD's own joint dialogs. Touch/Align, Distance, Fit, Center and Bond on the ribbon open it at their type; the buttons for Concentric, Parallel, Perpendicular and Angle open FreeCAD's dialog.
+Start it with nothing selected or with the faces selected. The parts move to where they will be as soon as the picks are complete; change the type or a value and they follow. *OK* or *MB2* keeps the constraint as one undo step, *Apply* goes on to the next, *Cancel* leaves nothing.
+A pick the type cannot use, or a second one on the same component, is refused with the reason.
+
+Touch/Align leaves three degrees of freedom: sliding along the plane two ways, and turning in it. *Angle* is between the planes, so 180° minus the angle is the other way to stand.
+One divergence: Concentric also seats the faces, where NX leaves axial slide -- use *Fit* without seat faces for that.
 *Center* is a Distance joint at the centred offset, so it does not follow if a boundary later moves; run Center again after moving one.
 
 TIP: FreeCAD 1.1.4 drops a *Parallel* joint whose faces start exactly perpendicular: the part does not turn although the solver reports success.
@@ -67,15 +71,23 @@ The Constraint Navigator shows it *Conflicting*; delete the joint, turn the part
 
 == Pattern Component
 
-Select a component, then *Assembly › Pattern Component*: *Linear* (count, pitch, direction) or *Circular* (count, pitch angle, axis, centre).
-Instances are a link array of the component, so the quantity counts them; the parameters are stored on the component and reopening the command edits the same pattern.
+*Assembly › Pattern Component*: *Linear* (count, pitch) or *Circular* (count, pitch angle), along or about an axis of the assembly or an edge, flat face or round face you select, previewed as you change it.
+Instances are a link array of the component, so the quantity counts them; the parameters are stored on the component, and the command on a patterned component opens with its pattern, to be changed.
 Patterning a pattern, and following a feature pattern's occurrences, are not offered.
+
+== Mirror, replace, reference sets, arrangements
+
+* *Mirror Assembly* reflects components across a face, a datum plane or a plane of the assembly: the same part placed as its image when it is symmetric itself (*Reuse and Reposition*), or a part of the opposite hand that follows the original (*Associative Mirror*).
+* *Replace Component* shows another part, or one from a file, in a component's place; it keeps its position and, with *Maintain Relationships*, its constraints.
+* *Reference Sets*: what a component shows of its part -- *Model*, *Entire Part*, *Empty*, or a set of your own. Two components of the same part show the same set, except *Empty*.
+* *Arrangements* are named sets of positions and suppressions of the components, kept in the document.
+* *Show Degrees of Freedom* draws an arrow for every direction a component can still move in and a ring for every axis it can turn about, and follows the assembly while it is shown.
 
 == WAVE Geometry Linker
 
-Pick geometry in another component, then *Assembly › WAVE Geometry Linker*: choose the *Geometry Type* (Body, Face, Edge, Sketch, Datum) and the update behaviour.
-*Update automatically* follows the source; *Update on demand* keeps the copied geometry until you select the link in the dialog's list and press *Update WAVE Link*; *Detached* drops the link.
-The dialog lists the part's WAVE links and marks broken ones -- a link whose source element has vanished keeps its old shape in FreeCAD and still reports up to date, so the check resolves the source itself.
+*Assembly › WAVE Geometry Linker*: pick faces, edges, sketches or components; each becomes a link, or with *Link the Whole Part* the part it is on.
+*Update automatically* follows the source; *Update on demand* keeps the copied geometry until you choose the link under *Update Links*; *Detached* drops the link.
+*Update Links* lists the part's WAVE links and marks broken ones -- a link whose source element has vanished keeps its old shape in FreeCAD and still reports up to date, so the check resolves the source itself.
 There is no timestamp comparison against the source part's save time, and no interpart expressions or promotion.
 
 == Editing a part
@@ -85,13 +97,13 @@ NX's *Open in Window* is opening the part's own document; *Make Work Part* in th
 
 == Exploded views and parts lists
 
-* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, set the *Distance* (the longest step is scaled to it) and *Tracelines*. While exploded, the constraints are suppressed. Run the command again to work with a saved view: *Restore Assembly* moves the components back and restores the constraints, *Explode* applies it again, and *Place on Drawing* puts the exploded shape, tracelines included, on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
+* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, and they move apart while you set the *Direction* (away from the assembly's middle, or X, Y or Z), *Distance* and *Tracelines*. While exploded, the constraints are suppressed. Run the command again to work with a saved view: *Restore Assembly* moves the components back and restores the constraints, *Explode* applies it again, *Delete* removes it, and *Place on Drawing* puts the exploded shape, tracelines included, on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
 * *Reports › Bill of Materials* makes a spreadsheet with the parts and their quantities.
   NX puts the parts list on the drawing; a FreeCAD drawing can show the spreadsheet as a Tabular Note.
 
 == Not offered
 
-Arrangements, reference sets (Empty/Entire/Model/Simplified/user) and lightweight or partial loading have no equivalent in FreeCAD's document and link model: one assembly has one set of component placements, visibility and suppression are the only per-component states, and a component link loads its whole part.
+Lightweight or partial loading has no equivalent in FreeCAD's document and link model: a component link loads its whole part.
 Tangent, Path and symmetric assembly constraints are likewise not offered; the Assembly Navigator's *Not Offered* section names them in the dock.
 
 == Clearance and space

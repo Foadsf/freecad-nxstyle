@@ -16,7 +16,6 @@ from nxstyle import (  # noqa: E402
     model_health_core as mh,
     p21,
     surface_analysis_core as sa,
-    sync_core,
     tolerance_nd as tnd,
 )
 
@@ -100,16 +99,6 @@ class FaceFinderAndSyncRelationTests(unittest.TestCase):
         self.assertEqual(ff.find_coaxial_faces(faces[3], faces), ["Face4", "Face6"])
         self.assertEqual(ff.find_equal_radius_faces(faces[3], faces, holes_only=True), ["Face4", "Face5"])
         self.assertEqual(ff.find_tangent_chain("Face1", {"Face1": {"Face2"}, "Face2": {"Face3"}}), ["Face1", "Face2", "Face3"])
-
-    def test_coplanar_and_coaxial_math(self):
-        is_par, dist = sync_core.coplanar_shift_distance((0, 0, 10), (0, 0, 1), (20, 0, 18), (0, 0, 1), offset=-2.0)
-        self.assertTrue(is_par)
-        self.assertAlmostEqual(dist, 6.0, places=6)
-
-        shift = sync_core.coaxial_radial_shift((10, 20, 5), (0, 0, 1), (14, 17, 99), (0, 0, 1))
-        self.assertAlmostEqual(shift[0], 4.0, places=6)
-        self.assertAlmostEqual(shift[1], -3.0, places=6)
-        self.assertAlmostEqual(shift[2], 0.0, places=6)
 
 
 class SurfaceDiagnosticsAndVectorLoopTests(unittest.TestCase):

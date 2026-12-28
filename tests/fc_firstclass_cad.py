@@ -51,7 +51,7 @@ if "nxstyle.qt" not in sys.modules:
         Qt=_DummyMod("Qt"),
     )
 
-from nxstyle import feature_rec_occt, nx_prt_import, step_import, sync_ui  # noqa: E402
+from nxstyle import direct_feature, feature_rec_occt, nx_prt_import, step_import  # noqa: E402
 import test_nx_prt as synth  # noqa: E402
 
 OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_firstclass_cad"))
@@ -217,7 +217,7 @@ def main() -> None:
 
         # Live parametric Synchronous Pull Face on the .prt Body (Distance 5 mm -> 15 mm live recompute!)
         top_name = _find_top_face_name(pbodies[0].Shape)
-        pull = sync_ui.create_parametric_pull_face(doc_p, pbodies[0], [top_name], 5.0)
+        pull = direct_feature.create(direct_feature.PullFace, doc_p, pbodies[0], [top_name], Distance=5.0)
         vol_5 = pull.Shape.Volume
         pull.Distance = 15.0
         doc_p.recompute()

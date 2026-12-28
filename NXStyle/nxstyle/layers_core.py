@@ -2,7 +2,7 @@
 """Pure-Python Siemens NX 1-256 Layer Settings & Categories model (no FreeCAD).
 
 Standard NX layer convention (from the NX manuals, e.g. Datums/Sketches on Layer 61):
--   1..10 : Solids (work layer 1)
+-   1..20 : Solids (work layer 1)
 -  21..40 : Sketches
 -  41..60 : Curves & Wires
 -  61..80 : Datums (planes, axes, CSYS, points)
@@ -20,7 +20,7 @@ MAX_LAYER = 256
 STATES = ("work", "selectable", "visible_only", "invisible")
 
 DEFAULT_CATEGORIES = {
-    "Solids":    (1, 10),
+    "Solids":    (1, 20),
     "Sketches":  (21, 40),
     "Curves":    (41, 60),
     "Datums":    (61, 80),
@@ -106,6 +106,21 @@ class LayerManager:
             changed.append(lay)
         return changed
 
+    def add_category(self, name: str, low: int, high: int) -> None:
+        name = str(name).strip()
+        if not name:
+            raise ValueError("Give the category a name")
+        low, high = self._check_layer(low), self._check_layer(high)
+        self.categories[name] = (min(low, high), max(low, high))
+
+    def remove_category(self, name: str) -> None:
+        self.categories.pop(name, None)
+
+    def category_of(self, layer: int) -> str:
+        """The categories a layer is in, the narrowest first."""
+        own = [(hi - lo, name) for name, (lo, hi) in self.categories.items() if lo <= layer <= hi]
+        return ", ".join(name for _width, name in sorted(own))
+
     def is_visible(self, layer: int) -> bool:
         return self.state_of(layer) != "invisible"
 
@@ -116,6 +131,7 @@ class LayerManager:
         return json.dumps({
             "work_layer": self.work_layer,
             "states": {str(k): v for k, v in self.states.items()},
+            "categories": {k: list(v) for k, v in self.categories.items()},
         }, indent=2)
 
     @classmethod
@@ -128,4 +144,8 @@ class LayerManager:
             lay = int(k)
             if lay != mgr.work_layer and v in STATES and v != "work":
                 mgr.states[lay] = v
+        if isinstance(data.get("categories"), dict):
+            mgr.categories = {}
+            for name, span in data["categories"].items():
+                mgr.add_category(name, *span)
         return mgr

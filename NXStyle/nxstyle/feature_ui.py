@@ -153,6 +153,7 @@ class FeaturePanel:
     FEATURE_NAME = None          # object name for the created feature (default: NAME, no spaces)
     APPLY_CLEARS = ()            # collector keys emptied after Apply (None: all)
     EDITABLE_TYPES = ()
+    OBSERVE = ()                 # (0,): picks with their whole path, to tell the occurrences of a part apart
 
     def __init__(self, feature=None, initial=None, context=None):
         self.edit = feature is not None
@@ -200,12 +201,20 @@ class FeaturePanel:
         self.preview.setChecked(True)
         self.preview.toggled.connect(lambda _on: self._chosen())
         settings.add_widget(self.preview)
+        self.reset_button = QtWidgets.QToolButton()
+        self.reset_button.setObjectName("nxReset")
+        self.reset_button.setText("Reset")
+        self.reset_button.setToolTip("The feature's values as they were" if self.edit else
+                                     "Empty the selection and go back to the default values")
+        self.reset_button.clicked.connect(lambda: self.reset())
+        settings.add_widget(self.reset_button)
         dlg.finish(note=self.not_offered_note())
         if self.edit:
             for key, picks in (self.picks_from_feature(feature) or {}).items():
                 if key in self.picks:
                     self.picks[key] = list(picks)
-            self._load(self.params_from_feature(feature))
+            self.at_start = self.params_from_feature(feature), {k: list(v) for k, v in self.picks.items()}
+            self._load(self.at_start[0])
         else:
             self._distribute(initial if initial is not None else selection_picks())
             self._load(self.CORE.merged(remembered=_remembered.get(self.NAME)))
@@ -277,6 +286,7 @@ class FeaturePanel:
             block.rule_changed.connect(
                 lambda rule, k=key: self._rule_changed(k, rule))
         block.activated.connect(lambda _b, k=key: self.activate(k))
+        block.removed.connect(lambda rows, k=key: self.remove_items(k, rows))
         self.blocks[key] = block
         section.add_widget(block)
         return block
@@ -285,6 +295,35 @@ class FeaturePanel:
         if key in self.specs:
             self.active = key
             self._refresh_blocks()
+
+    def remove_items(self, key, rows):
+        """Take collected items out again, from the dialog's list."""
+        gone = [p for i, p in enumerate(self.picks[key]) if i in rows]
+        self.picks[key] = [p for i, p in enumerate(self.picks[key]) if i not in rows]
+        self.refused[key] = ""
+        self.active = key
+        self.busy = True
+        try:
+            for p in gone:
+                self._unselect(p.doc, p.top, p.sub)
+        finally:
+            self.busy = False
+        self._chosen()
+
+    def reset(self):
+        """NX's Reset: the values and picks the dialog starts from, not the last ones used."""
+        params, picks = getattr(self, "at_start", None) or (None, {})
+        self.busy = True
+        try:
+            Gui.Selection.clearSelection()
+        finally:
+            self.busy = False
+        for key in self.picks:
+            self.picks[key] = list(picks.get(key, ()))
+            self.refused[key] = ""
+        self._load(params)
+        self._advance()
+        self._chosen()
 
     def _rule_changed(self, key, rule):
         """A collector dropdown changed: remember it for this command and mirror it on
@@ -383,7 +422,28 @@ class FeaturePanel:
         """The selection gate while the panel is open: the active collector's verdict."""
         if self.active is None:
             return False, f"{self.NAME} takes no picks; finish or cancel the dialog to pick"
+        try:
+            pick = self._on_base(pick)
+        except ValueError as e:
+            return False, str(e)
         return self._verdict_for(self.active, pick)
+
+    def preview_base(self):
+        """The feature under the one this dialog makes or edits: what its picks are on."""
+        return getattr(self.feature(), "BaseFeature", None)
+
+    def _on_base(self, pick):
+        """While the preview stands in for the part, a pick lands on it: the same face or edge of the part itself.
+        ValueError when the part has none there."""
+        mine = self.feature()
+        base = self.preview_base() if mine is not None and getattr(pick, "leaf", None) is mine and pick.element else None
+        if base is None:
+            return pick
+        from . import direct_shape
+        found = direct_shape.find_again(mine.Shape.getElement(pick.element), base.Shape)
+        if found is None:
+            raise ValueError(f"{pick.element} is made by this {self.NAME}; turn Preview off to select on the part")
+        return make_pick(pick.doc, base, found)
 
     def addSelection(self, doc, obj, sub, _pnt=None):
         if self.busy or not self.open or self.active is None:
@@ -392,7 +452,15 @@ class FeaturePanel:
         if pick is None:
             return
         key = self.active
-        ok, why = self._verdict_for(key, pick)
+        seen = pick
+        try:
+            pick = self._on_base(seen)
+            ok, why = self._verdict_for(key, pick)
+        except ValueError as e:
+            ok, why = False, str(e)
+        if pick is not seen:                 # collected on the part, which the preview hides
+            QtCore.QTimer.singleShot(0, lambda d=doc, o=obj, s=sub: self._unselect(d, o, s))
+            doc, obj, sub = pick.doc, pick.top, pick.sub
         if not ok:
             self.refused[key] = f"Refused {pick.label}: {why}"
             self.busy = True
@@ -429,7 +497,7 @@ class FeaturePanel:
                     continue
                 if not any(q.key == p.key for q in self.picks[key]):
                     self.picks[key].append(p)
-                if s != sub:
+                if s != sub and pick is seen:
                     Gui.Selection.addSelection(doc, obj, s)
         finally:
             self.busy = False
@@ -563,24 +631,48 @@ class FeaturePanel:
         self.skipped = []
         self.warnings = []
         if self.error is None:
-            try:
-                f = self._ensure_feature(params)
-                self.setup_feature(f, self.picks, params)
-                self.skipped = self.apply_params(f, params, self.picks)
-                self.doc.recompute()
-                result = self.result() or f
-                if not result.isValid():
-                    self.error = (f"FreeCAD cannot build it: "
-                                  f"{result.getStatusString() or 'invalid parameters'}")
-                else:
-                    self.warnings = list(self.result_warnings(result, params, self.picks))
-                view = getattr(result, "ViewObject", None)
-                if view is not None:
-                    view.Visibility = bool(params.get("preview", True))
-            except Exception as e:
-                self.error = f"{type(e).__name__}: {e}"
+            self._build(params)
+        else:
+            self._unbuild()
+        self._show_part(params)
         self._refresh_blocks()
         self._show()
+
+    def _unbuild(self):
+        """The input is incomplete: what to do with an earlier preview (a feature stays; _show_part hides it)."""
+
+    def _build(self, params):
+        try:
+            f = self._ensure_feature(params)
+            self.setup_feature(f, self.picks, params)
+            self.skipped = self.apply_params(f, params, self.picks)
+            self.doc.recompute()
+            result = self.result() or f
+            if not result.isValid():
+                self.error = self.build_error(result)
+            else:
+                self.warnings = list(self.result_warnings(result, params, self.picks))
+            view = getattr(result, "ViewObject", None)
+            if view is not None:
+                view.Visibility = bool(params.get("preview", True))
+        except ValueError as e:
+            self.error = str(e)
+        except Exception as e:
+            self.error = f"{type(e).__name__}: {e}"
+
+    def build_error(self, result):
+        return f"FreeCAD cannot build it: {result.getStatusString() or 'invalid parameters'}"
+
+    def _show_part(self, params):
+        """The part as it was in place of a preview that is off or cannot be built: something to select on."""
+        mine, base = self.feature(), self.preview_base()
+        if getattr(mine, "ViewObject", None) is None or getattr(base, "ViewObject", None) is None:
+            return
+        previewed = self.error is None and bool(params.get("preview", True))
+        self.visibility.setdefault(base.Name, base.ViewObject.Visibility)
+        for view, shown in ((mine.ViewObject, previewed), (base.ViewObject, not previewed)):
+            if view.Visibility != shown:
+                view.Visibility = shown
 
     def _show(self):
         warnings = [f"{name}: {why}" for name, why in self.skipped] + list(self.warnings)
@@ -617,7 +709,7 @@ class FeaturePanel:
         self.esc = _EscFilter(self)
         QtWidgets.QApplication.instance().installEventFilter(self.esc)
         self.token = sf.manager().push(self.layer, own_dialog=True)
-        Gui.Selection.addObserver(self)
+        Gui.Selection.addObserver(self, *self.OBSERVE)
         self.busy = True        # the selection then shows what the collectors hold
         try:
             for item in self.unwanted:
@@ -625,6 +717,7 @@ class FeaturePanel:
         finally:
             self.busy = False
         self.undo_names = list(self.doc.UndoNames)
+        self.shown_before = self._shown() if self.edit else {}
         App.setActiveTransaction(self.name, True)
         self.transaction = App.getActiveTransaction()
         self.timer = QtCore.QTimer()
@@ -635,6 +728,14 @@ class FeaturePanel:
         _current["panel"] = self
         self._refresh_blocks()
         self._poll(force=True)
+
+    def _shown(self):
+        """{name: visible} of the edited feature and what is around it: an edit in the middle of a body changes the
+        part, not which of its features is on show."""
+        mine = self.feature()
+        body = body_of(mine)
+        around = [mine, self.preview_base(), *(getattr(body, "Group", None) or [])]
+        return {o.Name: o.ViewObject.Visibility for o in around if getattr(o, "ViewObject", None) is not None}
 
     def getStandardButtons(self):
         return BlockDialog.standard_buttons(apply=not self.edit)
@@ -715,10 +816,22 @@ class FeaturePanel:
         if result is not None:
             self.committed.append(result)
             view = getattr(result, "ViewObject", None)
-            if view is not None:
+            if view is not None and not self.edit:
                 view.Visibility = True
+            base = self.preview_base()
+            if not self.edit and getattr(base, "ViewObject", None) is not None:
+                base.ViewObject.Visibility = False
+        if self.edit:
+            self._show_again(self.shown_before)
         _remembered[self.NAME] = self._params()
         return True
+
+    def _show_again(self, shown):
+        """Hidden ones first: showing one feature of a body hides the others."""
+        for name, on in sorted(shown.items(), key=lambda item: item[1]):
+            o = self.doc.getObject(name)
+            if o is not None and getattr(o, "ViewObject", None) is not None and o.ViewObject.Visibility != on:
+                o.ViewObject.Visibility = on
 
     def _end(self, outcome, note="", abort=False):
         if not self.open:
@@ -736,6 +849,7 @@ class FeaturePanel:
                     note = (note + "; " if note else "") + "another transaction is active; left alone"
                 if self.doc.Name in App.listDocuments():
                     self.doc.recompute()
+                    self._show_again(self.shown_before if self.edit else self.visibility)
                 # the selection the command was started from comes back, as NX leaves it
                 self.busy = True
                 try:

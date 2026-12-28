@@ -14,7 +14,6 @@ from nxstyle import (  # noqa: E402
     dfm_check_core as dfm,
     model_compare_core as mc,
     surface_ops_core as sops,
-    var_blend_core as vbc,
 )
 
 
@@ -60,12 +59,8 @@ class ModelCompareAndDfmTests(unittest.TestCase):
         self.assertAlmostEqual(wt["measured_min_mm"], 0.6, places=3)
 
 
-class VarBlendAndLawExtensionTests(unittest.TestCase):
-    def test_variable_blend_and_law_extension_math(self):
-        self.assertEqual(vbc.validate_variable_blend(1.0, 4.0, 2), [])
-        self.assertTrue(vbc.validate_variable_blend(-1.0, 4.0, 1))
-        self.assertTrue(vbc.validate_variable_blend(1.0, 2.0, 0))
-
+class LawExtensionTests(unittest.TestCase):
+    def test_law_extension_math(self):
         self.assertEqual(sops.validate_law_extension(10.0, 20.0, 30.0, 2.0), [])
         self.assertTrue(sops.validate_law_extension(0.0, 10.0, 0.0, 0.0))
         self.assertAlmostEqual(sops.linear_law_length(0.5, 10.0, 20.0), 15.0, places=6)

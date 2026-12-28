@@ -42,6 +42,33 @@ class ToleranceAllocationTests(unittest.TestCase):
         t_cheap = res["components"][0]["allocated_tol_mm"]
         t_exp = res["components"][1]["allocated_tol_mm"]
         self.assertAlmostEqual(t_exp / t_cheap, 16.0 ** (1.0 / 3.0), places=4)
+        # Drake ch. 14, tables 14-2 and 14-3: a shaft in a housing, three contributors given
+        C, given = tol_alloc_core.CostComponent, tol_alloc_core.fixed
+        parts = [given("A", 0.0015), given("C", 0.0025), given("G", 0.0025)] + [
+            C(n, 1.0, "reciprocal_power", 1.0, b, k, 1e-5, 1.0)
+            for n, b, k in (("B", 0.15997, 0.43899), ("D", 0.07202, 0.46823), ("E", 0.12576, 0.46537), ("F", 0.07202, 0.46823))]
+        for mode, want, cost in (("wc", (0.00254, 0.001736, 0.002498, 0.001736), 11.07),
+                                 ("rss", (0.0081, 0.00637, 0.00792, 0.00637), 8.06)):
+            got = tol_alloc_core.allocate_minimum_cost(parts, 0.015, mode)
+            for row, t in zip(got["components"][3:], want):
+                self.assertAlmostEqual(row["allocated_tol_mm"], t, delta=2.5e-5)
+            self.assertAlmostEqual(got["optimal_total_cost"], cost, delta=0.02)
+            self.assertAlmostEqual(got["achieved_assembly_tol_mm"], 0.015, places=5)
+            self.assertGreaterEqual(got["cost_savings_pct"], 0.0)
+        # the one-way clutch, tables 14-8 and 14-9: with sensitivities, a given roller and process limits
+        def clutch(mode, limits):
+            lo_a, hi_a, lo_e, hi_e = limits
+            r = tol_alloc_core.allocate_minimum_cost(
+                [C("a", -2.6469, "reciprocal_power", 0.0, 0.1018696, 0.45008, lo_a, hi_a), given("c", 0.0004, -10.548),
+                 C("e", 2.62721, "reciprocal_power", 0.0, 0.0149227, 0.79093, lo_e, hi_e)], 0.01745, mode)
+            return [x["allocated_tol_mm"] for x in r["components"]]
+        free = (1e-5, 1.0, 1e-5, 1.0)
+        process = (0.0025, 0.006, 0.0005, 0.0012)
+        for got, want in ((clutch("wc", free), (0.00198, 0.0004, 0.00304)), (clutch("wc", process), (0.0038, 0.0004, 0.0012)),
+                          (clutch("rss", process), (0.006, 0.0004, 0.0012))):
+            for g, w in zip(got, want):
+                self.assertAlmostEqual(g, w, delta=6e-5)
+
         md = tol_alloc_core.format_allocation_markdown(res)
         self.assertIn("Minimum-Cost Tolerance Allocation (RSS)", md)
 

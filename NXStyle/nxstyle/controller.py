@@ -2499,7 +2499,7 @@ class ContextMenu:
     feature it can edit."""
 
     def modifyContextMenu(self, recipient):
-        from . import dressup_ui, hole_ui, pattern_ui, primitive_ui, rib_ui, thread_ui
+        from . import direct_ui, dressup_ui, hole_ui, pattern_ui, primitive_ui, rib_ui, thread_ui
         try:
             sel = Gui.Selection.getSelection()
         except Exception:
@@ -2507,6 +2507,7 @@ class ContextMenu:
         if len(sel) == 1 and (adapter_for(sel[0]) is not None or primitive_ui.editable(sel[0]) is not None
                               or thread_ui.editable(sel[0]) is not None or hole_ui.editable(sel[0]) is not None
                               or rib_ui.editable(sel[0]) is not None or dressup_ui.editable(sel[0]) is not None
+                              or direct_ui.editable(sel[0]) is not None
                               or pattern_ui.editable(sel[0]) is not None
                               or pattern_ui.mirror_editable(sel[0]) is not None) and not CONTROLLER.busy():
             return [{"insert": "NXStyle_EditParameters", "menuItem": "Std_ToggleVisibility"}]

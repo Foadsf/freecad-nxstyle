@@ -56,6 +56,7 @@ class PartFamilyTable:
     family_name: str
     parameters: list[str]
     members: list[FamilyMember] = dataclass_field(default_factory=list)
+    features: list[str] = dataclass_field(default_factory=list)      # the features a member may leave out
 
     def validate(self) -> list[str]:
         problems: list[str] = []
@@ -84,6 +85,7 @@ class PartFamilyTable:
             "family_name": self.family_name,
             "parameters": list(self.parameters),
             "members": [m.as_dict() for m in self.members],
+            "features": list(self.features),
         }, indent=2)
 
     @classmethod
@@ -93,6 +95,7 @@ class PartFamilyTable:
             family_name=str(data.get("family_name", "Family")),
             parameters=list(data.get("parameters") or []),
             members=[FamilyMember.from_dict(m) for m in (data.get("members") or [])],
+            features=list(data.get("features") or []),
         )
 
     def to_csv(self) -> str:
@@ -134,7 +137,8 @@ class PartFamilyTable:
             sup = [s.strip() for s in raw[sup_idx].split(";") if s.strip()] if sup_idx is not None and sup_idx < len(raw) else []
             desc = raw[desc_idx].strip() if desc_idx is not None and desc_idx < len(raw) else ""
             members.append(FamilyMember(pno, vals, sup, desc))
-        return cls(family_name, params, members)
+        features = sorted({s for m in members for s in m.suppressed})
+        return cls(family_name, params, members, features)
 
     def to_iso13584_p21(self) -> str:
         """Export the part family as ISO 13584-20 / ISO 10303-21 clear-text expressions."""
@@ -290,6 +294,27 @@ REUSE_CATEGORIES = [
     ("en10219", "EN 10219 Structural Hollow Tube (SHS/RHS)", EN_10219_SHS, True),
     ("en10056", "EN 10056 Equal Leg Angle (L-Profile)", EN_10056_ANGLE, True),
 ]
+
+
+def file_name(part_no: str) -> str:
+    """The file a member is written to: its part number, without what a file name cannot have."""
+    return "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in part_no).strip(" .") + ".FCStd"
+
+
+def size_for_hole(category: str, diameter: float) -> str | None:
+    """The size that belongs in a hole: a pin of that diameter, the largest screw that goes through with ordinary
+    clearance (up to ISO 273 coarse, about a fifth over the thread), and the nut or washer of that screw."""
+    tables = {"iso4762": ISO_4762_SHCS, "iso4017": ISO_4017_HEX_BOLT, "iso4032": ISO_4032_HEX_NUT,
+              "iso7089": ISO_7089_WASHER, "iso2338": ISO_2338_DOWEL}
+    if category not in tables:
+        return None
+    best = None
+    for size in tables[category]:
+        nominal = reuse_spec(category, size)["d"] if category == "iso2338" else float(size.upper().lstrip("M").split("X")[0])
+        fits = abs(nominal - diameter) < 0.02 if category == "iso2338" else nominal <= diameter + 1e-6 <= 1.35 * nominal + 0.2
+        if fits and (best is None or nominal > best[0]):
+            best = (nominal, size)
+    return best[1] if best else None
 
 
 def reuse_spec(category: str, size: str, length: float = 20.0) -> dict:

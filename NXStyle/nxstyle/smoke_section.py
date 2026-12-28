@@ -774,7 +774,9 @@ def attachment_first(smoke, name="SmokeAttachFirst", planted=False):
             cancelled = b is not None
             if b is not None:
                 b.click()                                    # the user's Cancel, not closeDialog()
-            ended = run.wait(lambda: not run.ctl.busy(), 4000)
+            # long, here and for the box below: while the clipboard cannot be read (another program holds it, the screen
+            # is locked), FreeCAD's check of Paste blocks the event loop for about 5 s
+            ended = run.wait(lambda: not run.ctl.busy(), 20000)
             qwait(300)
             last = run.ctl.history[-1] if run.ctl.history else {}
             names, undo = sorted(o.Name for o in doc.Objects), list(doc.UndoNames)
@@ -814,7 +816,7 @@ def attachment_first(smoke, name="SmokeAttachFirst", planted=False):
                     new.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]), False)
                 doc.recompute()
                 gdoc.resetEdit()
-            box = run.opened(None)
+            box = run.opened(None, 20000)
             s = run.session()
             took = s is not None and s.sketch is new
             report(smoke, "FreeCAD 26.3's sketch flow: OK in the Attachment panel opens that sketch with Extrude "

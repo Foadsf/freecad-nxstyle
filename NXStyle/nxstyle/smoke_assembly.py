@@ -7,9 +7,9 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 from . import assembly_host as host
-from .qt import QtWidgets
+from . import feature_ui
+from .qt import QtWidgets, dialog_button
 from .ribbon import trigger
-from .smoke_modal import answering, button
 from .smoke_selection import qwait
 
 OK = QtWidgets.QDialogButtonBox.Ok
@@ -22,17 +22,42 @@ def pick(doc, asm, *paths):
     qwait(200)
 
 
-def accept(dialog):
-    ok = button(dialog, OK)
-    if not ok.isEnabled():
-        return "OK is disabled"
+def accept(panel):
+    qwait(300)
+    ok = dialog_button(OK, panel.form)
+    if ok is None or not ok.isEnabled():
+        return f"OK is disabled: {panel.error}"
     ok.click()
     return "OK"
 
 
 def command(smoke, name, act, shot):
+    """Open the command's dialog on the selection, call act(panel), and close it if act did not."""
     qwait(400)                                  # command states follow the selection on a timer
-    return answering(smoke, lambda: trigger(name), act, shot)
+    trigger(name)
+    qwait(300)
+    panel = feature_ui.current()
+    if panel is None:
+        return {}
+    try:
+        if shot:
+            smoke.shot(shot)
+        return {"result": act(panel)}
+    finally:
+        if panel.open:
+            panel.cancel()
+
+
+def choose(panel, prop, value):
+    panel.fields[prop].setCurrentIndex(panel.fields[prop].findData(value))
+    panel._chosen()
+
+
+def saved(panel, act):
+    panel.type_list.setCurrentIndex(panel.type_list.findData("Saved Exploded View"))
+    panel._type_chosen("Saved Exploded View")
+    choose(panel, "Act", act)
+    return accept(panel)
 
 
 def build(doc):
@@ -65,7 +90,8 @@ def run(smoke):
     doc.UndoMode = 1
     try:
         asm, (plate, pin, block) = build(doc)
-        view = Gui.ActiveDocument.ActiveView
+        qwait(300)
+        view = Gui.getDocument(doc.Name).mdiViewsOfType("Gui::View3DInventor")[0]
         view.viewAxonometric()
         view.fitAll()
         qwait(500)
@@ -81,11 +107,11 @@ def run(smoke):
 
         pick(doc, asm, "Plate.Face6", "Block.Face5")
         got = command(smoke, "NXStyle_TouchAlign",
-                      lambda d: (d.picks_list.count(), accept(d)), "asm_touch_dialog.png")
+                      lambda d: (len(d.picks["pair"]), accept(d)), "asm_touch_dialog.png")
         qwait(900)
         status = [(nav.constraint_tree.topLevelItem(i).text(1), nav.constraint_tree.topLevelItem(i).text(2))
                   for i in range(nav.constraint_tree.topLevelItemCount())]
-        smoke.check("Touch/Align on two picked faces: the dialog lists both, OK seats the block on the plate and "
+        smoke.check("Touch/Align on two picked faces: the dialog takes both, OK seats the block on the plate and "
                     "the Constraint Navigator shows it satisfied",
                     got.get("result") == (2, "OK") and abs(block.Placement.Base.z - 5) < 1e-6
                     and len(status) == 2 and all("atisf" in s for _n, s in status),
@@ -111,8 +137,9 @@ def run(smoke):
 
         pick(doc, asm, "Pin.")
         def pattern(d):
-            d.count.setValue(3)
-            d.pitch.setValue(12)
+            d.fields["Count"].setValue(3)
+            d.fields["Pitch"].set_value_mm(12)
+            choose(d, "Along", "X")
             return accept(d)
         got = command(smoke, "NXStyle_PatternComponent", pattern, "asm_pattern_dialog.png")
         qwait(700)
@@ -124,16 +151,16 @@ def run(smoke):
         names = {o.Name for o in doc.Objects}
         pick(doc, asm, "Block.Face6")
         got = command(smoke, "NXStyle_WaveLinker",
-                      lambda d: (d.type_combo.currentData(), accept(d)), "asm_wave_dialog.png")
+                      accept, "asm_wave_dialog.png")
         qwait(700)
         made = [o for o in doc.Objects if o.Name not in names and "Binder" in o.TypeId]
         links = host.wave_links(doc)
         smoke.check("WAVE Geometry Linker: a picked face is linked as a face",
-                    got.get("result", ("", ""))[1] == "OK" and len(made) == 1 and len(links) == 1
+                    got.get("result") == "OK" and len(made) == 1 and len(links) == 1
                     and len(made[0].Shape.Faces) == 1 and abs(made[0].Shape.Area - 100) < 1e-6,
                     f"{got}, made {[o.Name for o in made]}, links {links}")
         pick(doc, asm)
-        got = command(smoke, "NXStyle_WaveLinker", lambda d: d.links_list.item(0).text(), "asm_wave_list.png")
+        got = command(smoke, "NXStyle_WaveLinker", lambda d: d.fields["Link"].itemText(0), "asm_wave_list.png")
         smoke.check("WAVE Geometry Linker lists the link of this part", "Block" in str(got.get("result")), got)
 
         # where the shapes are: a link array keeps its own Placement at the origin
@@ -142,7 +169,8 @@ def run(smoke):
         pick(doc, asm, "Block.", "Pin.")
 
         def explode(d):
-            d.distance.setValue(30)
+            choose(d, "Way", "")
+            d.fields["Distance"].set_value_mm(30)
             return accept(d)
         got = command(smoke, "NXStyle_ExplodedView", explode, "asm_explode_dialog.png")
         qwait(700)
@@ -157,15 +185,14 @@ def run(smoke):
 
         pick(doc, asm)
         got = command(smoke, "NXStyle_ExplodedView",
-                      lambda d: (d.view_buttons["restore"].isEnabled(), d.view_buttons["restore"].click()),
-                      "asm_explode_saved.png")
+                      lambda d: (d.kind, accept(d)), "asm_explode_saved.png")
         qwait(700)
         back = {c.Name: round((centre(c) - home[c.Name]).Length, 1) for c in (pin, block)}
         smoke.check("Exploded View, Restore Assembly: components are back",
-                    got.get("result", (False,))[0] and max(back.values()) == 0, f"{got}, off by {back}")
+                    got.get("result") == ("Saved Exploded View", "OK") and max(back.values()) == 0, f"{got}, off by {back}")
 
         got = command(smoke, "NXStyle_ExplodedView",
-                      lambda d: d.view_buttons["drawing"].click(), None)
+                      lambda d: saved(d, "drawing"), None)
         qwait(1500)
         pages = [o for o in doc.Objects if o.isDerivedFrom("TechDraw::DrawPage")]
         drawn = [v for p in pages for v in p.Views if v.isDerivedFrom("TechDraw::DrawViewPart")]

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import ast
 import math
+import operator
 
-from . import hole_core, tolerance_nd
+from . import hole_core, modeless, qt, tolerance_nd
+from .calc_table import Calculator, ValueTable
 from .qt import QtWidgets
 
 _SAFE_MATH = {
@@ -32,143 +34,237 @@ _SAFE_MATH = {
 
 _SAFE_BINOPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)
 _SAFE_UNARYOPS = (ast.UAdd, ast.USub)
+_WORK = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
+
+
+_ARRAY_NAMES = {"asin": "arcsin", "acos": "arccos", "atan": "arctan", "atan2": "arctan2"}
+
+
+def compile_formula(expr: str):
+    """A mathematical formula as a function of {name: value}, read once. Only numbers, names, + - * / ^ and the
+    functions above are allowed. Values may be numpy arrays: all are worked out together then."""
+    tree = ast.parse(expr.replace("^", "**").strip(), mode="eval").body
+
+    def build(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            value = float(node.value)
+            return lambda env: value
+        if isinstance(node, ast.Name):
+            name = node.id
+
+            def read(env):
+                if name in env:
+                    return env[name]
+                if isinstance(_SAFE_MATH.get(name), float):
+                    return _SAFE_MATH[name]
+                raise ValueError(f"Unknown variable {name!r}")
+            return read
+        if isinstance(node, ast.BinOp) and isinstance(node.op, _SAFE_BINOPS):
+            work, a, b = _WORK[type(node.op)], build(node.left), build(node.right)
+            return lambda env: work(a(env), b(env))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, _SAFE_UNARYOPS):
+            a = build(node.operand)
+            return a if isinstance(node.op, ast.UAdd) else lambda env: -a(env)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            name, args = node.func.id, [build(x) for x in node.args]
+            if node.keywords or not callable(_SAFE_MATH.get(name)):
+                raise ValueError(f"Unsupported function {name!r}")
+
+            def call(env):
+                values = [a(env) for a in args]
+                if any(hasattr(v, "shape") for v in values):
+                    import numpy
+                    return getattr(numpy, _ARRAY_NAMES.get(name, name))(*values)
+                return _SAFE_MATH[name](*values)
+            return call
+        raise ValueError(f"Disallowed expression syntax: {type(node).__name__}")
+    return build(tree)
 
 
 def safe_eval_formula(expr: str, env: dict[str, float]) -> float:
-    """Evaluate a pure mathematical formula over ``env`` without exposing Python builtins."""
-    tree = ast.parse(expr, mode="eval")
+    """The value of a formula."""
+    return float(compile_formula(expr)(env))
 
-    def _eval(node):
-        if isinstance(node, ast.Expression):
-            return _eval(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return float(node.value)
-        if isinstance(node, ast.Name):
-            if node.id in env:
-                return float(env[node.id])
-            if node.id in _SAFE_MATH and isinstance(_SAFE_MATH[node.id], float):
-                return _SAFE_MATH[node.id]
-            raise ValueError(f"Unknown variable {node.id!r}")
-        if isinstance(node, ast.BinOp) and isinstance(node.op, _SAFE_BINOPS):
-            a, b = _eval(node.left), _eval(node.right)
-            if isinstance(node.op, ast.Add):
-                return a + b
-            if isinstance(node.op, ast.Sub):
-                return a - b
-            if isinstance(node.op, ast.Mult):
-                return a * b
-            if isinstance(node.op, ast.Div):
-                return a / b
-            return a ** b
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, _SAFE_UNARYOPS):
-            val = _eval(node.operand)
-            return val if isinstance(node.op, ast.UAdd) else -val
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            fn = _SAFE_MATH.get(node.func.id)
-            if callable(fn):
-                return float(fn(*(_eval(arg) for arg in node.args)))
-            raise ValueError(f"Unsupported function {node.func.id!r}")
-        raise ValueError(f"Disallowed expression syntax: {type(node).__name__}")
-
-    return float(_eval(tree))
+KINDS = (("normal", "normal"), ("uniform", "uniform"), ("triangular", "triangular"), ("skewed", "skewed"))
 
 
-class ToleranceNDDialog(QtWidgets.QDialog):
-    """2D/3D nonlinear vector-loop tolerance & robust-design sensitivity dialog."""
+def loop_equations(text: str) -> list[str]:
+    """One equation a line, as "left = right" or as an expression that is zero, turned into expressions that are zero."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        sides = line.split("=")
+        if len(sides) > 2:
+            raise ValueError(f"More than one = in {line!r}")
+        out.append(f"({sides[0]}) - ({sides[1]})" if len(sides) == 2 else line)
+    if not out:
+        raise ValueError("Write at least one equation")
+    return out
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("NXToleranceNDDialog")
-        self.setWindowTitle("2D/3D Nonlinear Tolerance & Sensitivity")
-        self.resize(680, 480)
 
-        lay = QtWidgets.QVBoxLayout(self)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("Response y ="))
-        self.formula = QtWidgets.QLineEdit("L1 * cos(radians(theta)) + L2 * sin(radians(theta))")
-        self.formula.setObjectName("nxToleranceNDFormula")
-        row.addWidget(self.formula)
-        lay.addLayout(row)
-
-        self.table = QtWidgets.QTableWidget(3, 4)
-        self.table.setObjectName("nxToleranceNDTable")
-        self.table.setHorizontalHeaderLabels(["Name", "Nominal", "+/- Tol", "Distribution"])
-        defaults = [
-            ("L1", "50.0", "0.10", "normal"),
-            ("L2", "20.0", "0.08", "normal"),
-            ("theta", "30.0", "0.50", "normal"),
-        ]
-        for r, (nm, nom, tol, dist) in enumerate(defaults):
-            for c, txt in enumerate((nm, nom, tol, dist)):
-                self.table.setItem(r, c, QtWidgets.QTableWidgetItem(txt))
-        lay.addWidget(self.table)
-
-        ctrl = QtWidgets.QHBoxLayout()
-        ctrl.addWidget(QtWidgets.QLabel("Samples:"))
-        self.samples = QtWidgets.QSpinBox()
-        self.samples.setRange(0, 200000)
-        self.samples.setValue(5000)
-        ctrl.addWidget(self.samples)
-        add_btn = QtWidgets.QPushButton("Add Variable")
-        add_btn.clicked.connect(lambda: self.table.insertRow(self.table.rowCount()))
-        ctrl.addWidget(add_btn)
-        run_btn = QtWidgets.QPushButton("Compute Sensitivity & Monte Carlo")
-        run_btn.setObjectName("nxToleranceNDRun")
-        run_btn.clicked.connect(self.compute)
-        ctrl.addWidget(run_btn)
-        lay.addLayout(ctrl)
-
-        self.output = QtWidgets.QPlainTextEdit()
-        self.output.setObjectName("nxToleranceNDOutput")
-        self.output.setReadOnly(True)
-        lay.addWidget(self.output)
-        self.compute()
-
-    def compute(self) -> dict | None:
-        variables = []
-        names = []
-        for r in range(self.table.rowCount()):
-            nm_item = self.table.item(r, 0)
-            if nm_item is None or not nm_item.text().strip():
-                continue
-            nm = nm_item.text().strip()
-            nom = float(self.table.item(r, 1).text())
-            tol = float(self.table.item(r, 2).text())
-            dist_item = self.table.item(r, 3)
-            dist = (dist_item.text().strip() if dist_item else "normal") or "normal"
-            variables.append(tolerance_nd.Variable(nm, nom, tol, distribution=dist))
-            names.append(nm)
-        expr = self.formula.text().strip()
+def loop_unknowns(text: str) -> tuple[list[str], list[float]]:
+    """The unknowns with a first guess: "gap = 2, phi = 0.1"."""
+    names, guess = [], []
+    for part in text.replace(";", ",").split(","):
+        if not part.strip():
+            continue
+        name, _, value = part.partition("=")
+        names.append(name.strip())
         try:
-            res = tolerance_nd.analyse_nonlinear(
-                variables,
-                lambda xs: safe_eval_formula(expr, dict(zip(names, xs))),
-                samples=self.samples.value(),
-                seed=1,
-            )
-        except Exception as exc:
-            self.output.setPlainText(f"Error: {exc}")
-            return None
+            guess.append(float(value) if value.strip() else 0.0)
+        except ValueError:
+            raise ValueError(f"The first guess of {name.strip()} is not a number") from None
+    if not names:
+        raise ValueError("Name the unknowns, each with a first guess: gap = 2, phi = 0.1")
+    return names, guess
 
-        lines = [
-            f"Nominal y = {res['nominal']:.6f}   Mean y = {res['mean']:.6f}",
-            f"Linearized WC +/- {res['t_wc']:.6f}   RSS +/- {res['t_rss']:.6f}   MRSS +/- {res['t_mrss']:.6f}",
-            f"Linearized sigma = {res['stat']['sd']:.6f}",
-        ]
-        if res["mc"]:
-            mc = res["mc"]
-            lines.append(
-                f"Monte Carlo ({mc['samples']} runs): mean = {mc['mean']:.6f}, sigma = {mc['sd']:.6f}, "
-                f"range [{mc['min']:.6f}, {mc['max']:.6f}]"
-            )
-        lines.append("\nRobust-Design Variance Ranking (Ullman):")
-        for item in res["ranked_contributors"]:
-            lines.append(
-                f"  {item['name']:<12} df/dx = {item['sensitivity']:+10.5f}   "
-                f"tol = {item['tolerance']:.4f}   variance share = {item['variance_pct']:5.1f}%"
-            )
-        self.output.setPlainText("\n".join(lines))
-        return res
+
+class ToleranceNDDialog(Calculator):
+    """What tolerances do to a size that follows from others by a formula, or that is only fixed by a closed loop of
+    dimensions, which is solved for its unknowns."""
+
+    NAME, TITLE = "NXToleranceNDDialog", "2D/3D Tolerance Sensitivity"
+    EXAMPLE = {"how": "formula", "formula": "L1 * cos(radians(theta)) + L2 * sin(radians(theta))",
+               "equations": "R2 + R1 * cos(phi) = L * cos(psi)\nR1 * sin(phi) + H = L * sin(psi)",
+               "unknowns": "phi = 0.5, psi = 0.5",
+               "lsl": "", "usl": "", "samples": 20000, "rows": [
+                   {"name": "L1", "nominal": 50.0, "plus": 0.10, "minus": "", "kind": "normal"},
+                   {"name": "L2", "nominal": 20.0, "plus": 0.08, "minus": "", "kind": "normal"},
+                   {"name": "theta", "nominal": 30.0, "plus": 0.50, "minus": "", "kind": "normal"}]}
+
+    def form(self, lay):
+        form = QtWidgets.QFormLayout()
+        self.how = QtWidgets.QComboBox(self)
+        self.how.addItem("A formula", "formula")
+        self.how.addItem("A closed loop of equations", "loop")
+        self.how.currentIndexChanged.connect(self._shown)
+        form.addRow("The result comes from", self.how)
+        self.formula = QtWidgets.QLineEdit(self)
+        self.formula.setObjectName("nxToleranceNDFormula")
+        self.formula.textChanged.connect(self.later)
+        self.formula_label = QtWidgets.QLabel("Result =", self)
+        form.addRow(self.formula_label, self.formula)
+        self.equations = QtWidgets.QPlainTextEdit(self)
+        self.equations.setObjectName("nxToleranceNDEquations")
+        self.equations.setMaximumHeight(78)
+        self.equations.textChanged.connect(self.later)
+        self.equations_label = QtWidgets.QLabel("Equations, one a line", self)
+        form.addRow(self.equations_label, self.equations)
+        self.unknowns = QtWidgets.QLineEdit(self)
+        self.unknowns.setObjectName("nxToleranceNDUnknowns")
+        self.unknowns.textChanged.connect(self.later)
+        self.unknowns_label = QtWidgets.QLabel("Unknowns, with a first guess", self)
+        form.addRow(self.unknowns_label, self.unknowns)
+        row = QtWidgets.QHBoxLayout()
+        self.lsl, self.usl = QtWidgets.QLineEdit(self), QtWidgets.QLineEdit(self)
+        self.lsl.setPlaceholderText("least")
+        self.usl.setPlaceholderText("most")
+        for w in (self.lsl, self.usl):
+            w.textChanged.connect(self.later)
+            row.addWidget(w)
+        self.limits_label = QtWidgets.QLabel("Allowed", self)
+        form.addRow(self.limits_label, row)
+        self.samples = QtWidgets.QSpinBox(self)
+        self.samples.setRange(0, 200000)
+        self.samples.setSingleStep(5000)
+        self.samples.valueChanged.connect(self.later)
+        form.addRow("Simulated parts", self.samples)
+        lay.addLayout(form)
+        self.table = ValueTable((("name", "Name", "text", ""), ("nominal", "Nominal", "number", 0.0), ("plus", "+", "number", 0.1),
+                                 ("minus", "\u2212 (blank: same)", "number", ""), ("kind", "Spread", KINDS, "normal")), self)
+        self.table.setObjectName("nxToleranceNDTable")
+        lay.addWidget(self.table, 1)
+
+    def _shown(self, *_):
+        loop = self.how.currentData() == "loop"
+        for w in (self.formula, self.formula_label, self.lsl, self.usl, self.limits_label):
+            w.setVisible(not loop)
+        for w in (self.equations, self.equations_label, self.unknowns, self.unknowns_label):
+            w.setVisible(loop)
+        self.later()
+
+    def values(self):
+        return {"how": self.how.currentData(), "formula": self.formula.text(), "equations": self.equations.toPlainText(),
+                "unknowns": self.unknowns.text(), "lsl": self.lsl.text(), "usl": self.usl.text(),
+                "samples": self.samples.value(), "rows": self.table.raw()}
+
+    def use(self, v):
+        self.how.setCurrentIndex(self.how.findData(v["how"]))
+        self.formula.setText(v["formula"])
+        self.equations.setPlainText(v["equations"])
+        self.unknowns.setText(v["unknowns"])
+        self.lsl.setText(v["lsl"])
+        self.usl.setText(v["usl"])
+        self.samples.setValue(v["samples"])
+        self.table.load(v["rows"])
+        self._shown()
+
+    def _limit(self, box, name):
+        text = box.text().strip().replace(",", ".")
+        if not text:
+            return None
+        try:
+            return float(text)
+        except ValueError:
+            raise ValueError(f"Allowed, {name}: {box.text()!r} is not a number") from None
+
+    def solve(self):
+        variables = [tolerance_nd.Variable(r["name"], r["nominal"], r["plus"], r["minus"], distribution=r["kind"])
+                     for r in self.table.rows() if r["name"]]
+        if not variables:
+            raise ValueError("Add the dimensions the result depends on")
+        names = [v.name for v in variables]
+        if self.how.currentData() == "loop":
+            return self._loop(variables, names)
+        expr = self.formula.text().strip()
+        if not expr:
+            raise ValueError("Write the formula of the result")
+        lsl, usl = self._limit(self.lsl, "least"), self._limit(self.usl, "most")
+        f = compile_formula(expr)
+
+        def many(columns):
+            import numpy
+            return numpy.broadcast_to(f(dict(zip(names, columns))), columns[0].shape)
+        res = tolerance_nd.analyse_nonlinear(
+            variables, lambda xs: float(f(dict(zip(names, xs)))), response_vec=many,
+            lsl=lsl, usl=usl, samples=self.samples.value(), seed=1)
+        lines = [f"Nominal {res['nominal']:.6f}   Mean {res['mean']:.6f}",
+                 f"Worst case \u00b1{res['t_wc']:.6f}   RSS \u00b1{res['t_rss']:.6f}   Modified RSS \u00b1{res['t_mrss']:.6f}"]
+        stat, mc = res["stat"], res["mc"]
+        if "ppm" in stat:
+            lines.append(f"Outside the limits: {stat['ppm']:.1f} per million"
+                         + (f", Cp {stat['cp']:.2f}" if "cp" in stat else "") + (f", Cpk {stat['cpk']:.2f}" if "cpk" in stat else ""))
+        if mc:
+            lines.append(f"Simulated ({mc['samples']} parts): mean {mc['mean']:.6f}, sigma {mc['sd']:.6f}, "
+                         f"from {mc['min']:.6f} to {mc['max']:.6f}"
+                         + (f", {mc['ppm']:.0f} per million outside" if "ppm" in stat else ""))
+        return res, "\n".join(lines + self._shares(res["ranked_contributors"]))
+
+    def _loop(self, variables, names):
+        equations = loop_equations(self.equations.toPlainText())
+        unknowns, guess = loop_unknowns(self.unknowns.text())
+        if len(equations) != len(unknowns):
+            raise ValueError(f"{len(equations)} equations cannot fix {len(unknowns)} unknowns: there must be as many of each")
+
+        zero = [compile_formula(e) for e in equations]
+
+        def residual(xs, us):
+            env = {**dict(zip(names, xs)), **dict(zip(unknowns, us))}
+            return [float(f(env)) for f in zero]
+        res = tolerance_nd.solve_vector_loop(variables, unknowns, guess, residual, samples=self.samples.value())
+        lines = []
+        for d in res["dependents"]:
+            lines += [f"{d['name']} = {d['mean']:.6f}   worst case \u00b1{d['t_wc']:.6f}   RSS \u00b1{d['t_rss']:.6f}   "
+                      f"Modified RSS \u00b1{d['t_mrss']:.6f}", *self._shares(d["ranked_contributors"]), ""]
+        return res, "\n".join(lines)
+
+    @staticmethod
+    def _shares(ranked):
+        return ["What it comes from:"] + [
+            f"  {x['name']:<12} sensitivity {x['sensitivity']:+10.5f}   \u00b1{x['tolerance']:.4f}   {x['variance_pct']:5.1f} % of the variation"
+            for x in ranked]
 
 
 class FastenerJointDialog(QtWidgets.QDialog):
@@ -216,6 +312,15 @@ class FastenerJointDialog(QtWidgets.QDialog):
         self.output = QtWidgets.QPlainTextEdit()
         self.output.setReadOnly(True)
         lay.addWidget(self.output)
+        row = QtWidgets.QHBoxLayout()
+        row.addStretch(1)
+        for text, act in (("Copy Report", lambda: qt.copy_text(self.output.toPlainText())),
+                          ("Close", self.close)):
+            btn = QtWidgets.QPushButton(text, self)
+            btn.setAutoDefault(False)
+            btn.clicked.connect(lambda _on=False, a=act: a())
+            row.addWidget(btn)
+        lay.addLayout(row)
 
         for w in (self.joint_type, self.iso_size):
             w.currentIndexChanged.connect(self._recalc)
@@ -274,9 +379,7 @@ class ToleranceNDCommand:
         return True
 
     def Activated(self):
-        import FreeCADGui as Gui
-        dlg = ToleranceNDDialog(parent=Gui.getMainWindow())
-        dlg.exec()
+        return modeless.show(ToleranceNDDialog.NAME, ToleranceNDDialog)
 
 
 class FastenerJointCommand:
@@ -291,9 +394,7 @@ class FastenerJointCommand:
         return True
 
     def Activated(self):
-        import FreeCADGui as Gui
-        dlg = FastenerJointDialog(parent=Gui.getMainWindow())
-        dlg.exec()
+        return modeless.show("NXFastenerJointDialog", FastenerJointDialog)
 
 
 COMMANDS = {

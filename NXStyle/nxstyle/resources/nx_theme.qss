@@ -167,6 +167,7 @@ QDialog QListWidget, QDialog QTreeWidget, QDialog QTableWidget, QDialog QPlainTe
 }
 QDialog QListWidget::item, QDialog QTreeWidget::item, QDialog QTableWidget::item { padding: 3px 4px; }
 QDialog QListWidget::item:hover, QDialog QTreeWidget::item:hover { background: @nx-tint; }
+QDialog QTableWidget::item:selected { background: @nx-tint2; color: @nx-text; }
 QDialog QHeaderView::section {
     background: @nx-panel-alt; color: @nx-muted; border: none;
     border-bottom: 1px solid @nx-line; border-right: 1px solid @nx-line-faint; padding: 5px 8px;

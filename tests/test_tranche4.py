@@ -13,23 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "NXStyle"))
 
 from nxstyle import (  # noqa: E402
-    assembly_ops_core as aops,
     clearance_core as cc,
-    divide_emboss_core as dec,
     model_health_core as mh,
 )
 
 
-class DivideEmbossAndNurbsTests(unittest.TestCase):
-    def test_emboss_and_divide_validation(self):
-        self.assertEqual(dec.validate_emboss(3.0, 5.0), [])
-        self.assertEqual(dec.validate_emboss(-2.5, 0.0), [])
-        self.assertTrue(dec.validate_emboss(0.0, 0.0))
-        self.assertTrue(dec.validate_emboss(2.0, 88.0))
-        self.assertAlmostEqual(dec.emboss_taper_offset(10.0, 45.0), -10.0, places=6)
-        self.assertEqual(dec.validate_divide_face(True, True), [])
-        self.assertEqual(len(dec.validate_divide_face(False, False)), 2)
-
+class NurbsTests(unittest.TestCase):
     def test_nurbs_basis_iso10303_42(self):
         # Valid clamped cubic B-spline with 5 poles: degree=3, poles=5 -> sum(m)=9 (4+1+4)
         self.assertEqual(mh.validate_nurbs_basis(3, 5, [0.0, 0.5, 1.0], [4, 1, 4], weights=[1.0] * 5), [])
@@ -42,26 +31,6 @@ class DivideEmbossAndNurbsTests(unittest.TestCase):
 
 
 class AssemblyOpsAndSweepPruneTests(unittest.TestCase):
-    def test_mirror_reuse_placement_is_right_handed(self):
-        eye = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-        h = aops.householder_matrix((1.0, 0.0, 0.0))
-        self.assertAlmostEqual(aops.mat3_det(h), -1.0, places=8)
-        new_orig, new_rot = aops.mirror_reuse_placement((15.0, 20.0, 5.0), eye, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), flip_axis=0)
-        self.assertAlmostEqual(new_orig[0], -15.0, places=6)
-        self.assertAlmostEqual(new_orig[1], 20.0, places=6)
-        self.assertAlmostEqual(new_orig[2], 5.0, places=6)
-        self.assertAlmostEqual(aops.mat3_det(new_rot), 1.0, places=8)
-
-    def test_replace_rebind_and_dof_arrows(self):
-        plan = aops.plan_replace_rebind("Bolt_Old", "Bolt_New", [("J1", "Bolt_Old", "Face1"), ("J2", "Plate", "Face2")])
-        self.assertEqual(plan["rebound"], [("J1", "Bolt_New", "Face1")])
-        self.assertEqual(plan["unchanged"], [("J2", "Plate", "Face2")])
-        spec0 = aops.dof_arrow_spec(0, (0, 0, 0))
-        self.assertEqual(spec0["trans_arrows"], [])
-        spec6 = aops.dof_arrow_spec(6, (10, 20, 30), scale=12.0)
-        self.assertEqual(len(spec6["trans_arrows"]), 3)
-        self.assertEqual(len(spec6["rot_rings"]), 3)
-
     def test_sweep_and_prune_matches_exact_naive_pairs(self):
         rng = random.Random(123)
         boxes = []

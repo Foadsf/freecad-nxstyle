@@ -1,114 +1,93 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""NX Minimum-Cost Tolerance Allocation interactive dialog (Lagrange multiplier CATS optimizer)."""
+"""The cheapest tolerances that still meet an assembly's: a table of dimensions with what tightening each one costs."""
 
 from __future__ import annotations
 
-import FreeCAD as App
-import FreeCADGui as Gui
-
+from . import modeless
 from . import tol_alloc_core as core
+from .calc_table import Calculator, ValueTable
 from .qt import QtWidgets
 
+MODELS = (("reciprocal_power", "A + B / t^k"), ("exponential", "A + B e^(-k t)"), ("fixed", "given"))
 
-class ToleranceAllocationDialog(QtWidgets.QDialog):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("NXToleranceAllocationDialog")
-        self.setWindowTitle("Minimum-Cost Tolerance Allocation (Lagrange Multiplier Optimizer)")
-        self.resize(680, 480)
-        self._last = None
 
-        lay = QtWidgets.QVBoxLayout(self)
+class ToleranceAllocationDialog(Calculator):
+    NAME, TITLE = "NXToleranceAllocationDialog", "Cost-Optimal Tolerance Allocation"
+    EXAMPLE = {"target": 0.15, "mode": "rss", "rows": [
+        {"name": "Shaft", "sens": 1.0, "model": "reciprocal_power", "a": 1.0, "b": 0.16, "k": 0.44, "low": 0.01, "high": 0.5},
+        {"name": "Housing bore", "sens": 1.0, "model": "reciprocal_power", "a": 1.0, "b": 0.126, "k": 0.465, "low": 0.015, "high": 0.5},
+        {"name": "Bearing (bought)", "sens": 1.0, "model": "fixed", "a": 0.0, "b": "", "k": "", "low": 0.025, "high": ""}]}
+
+    def form(self, lay):
         top = QtWidgets.QHBoxLayout()
-        top.addWidget(QtWidgets.QLabel("Assembly Tol Budget (mm):"))
-        self.sp_target = QtWidgets.QDoubleSpinBox()
-        self.sp_target.setRange(0.001, 100.0)
-        self.sp_target.setDecimals(4)
-        self.sp_target.setValue(0.150)
-        top.addWidget(self.sp_target)
-        top.addWidget(QtWidgets.QLabel("Stackup Mode:"))
-        self.cb_mode = QtWidgets.QComboBox()
-        self.cb_mode.addItem("Statistical RSS", "rss")
-        self.cb_mode.addItem("Worst-Case (WC)", "wc")
-        top.addWidget(self.cb_mode)
-        btn_solve = QtWidgets.QPushButton("Optimize Cost")
-        btn_solve.clicked.connect(self._solve)
-        top.addWidget(btn_solve)
+        top.addWidget(QtWidgets.QLabel("Assembly tolerance \u00b1"))
+        self.target = QtWidgets.QDoubleSpinBox(self)
+        self.target.setRange(0.00001, 1000.0)
+        self.target.setDecimals(5)
+        self.target.valueChanged.connect(self.later)
+        top.addWidget(self.target)
+        top.addWidget(QtWidgets.QLabel("Stack-up"))
+        self.mode = QtWidgets.QComboBox(self)
+        self.mode.addItem("Statistical (RSS)", "rss")
+        self.mode.addItem("Worst case", "wc")
+        self.mode.currentIndexChanged.connect(self.later)
+        top.addWidget(self.mode)
+        top.addStretch(1)
         lay.addLayout(top)
+        self.table = ValueTable((
+            ("name", "Dimension", "text", ""), ("sens", "Sensitivity", "number", 1.0), ("model", "Cost for tolerance t", MODELS, "reciprocal_power"),
+            ("a", "A", "number", 0.0), ("b", "B", "number", ""), ("k", "k", "number", ""), ("low", "Least t", "number", 0.01),
+            ("high", "Most t", "number", ""), ("t", "Best \u00b1", "result", ""), ("cost", "Costs", "result", "")), self)
+        self.table.setObjectName("nxToleranceAllocationTable")
+        self.table.setColumnWidth(2, 150)
+        for c in (1, 3, 4, 5, 6, 7, 8, 9):
+            self.table.setColumnWidth(c, 74)
+        lay.addWidget(self.table, 2)
 
-        self.table = QtWidgets.QTableWidget(3, 6)
-        self.table.setHorizontalHeaderLabels(["Component", "Sens |a|", "Model", "Cost Scale B", "Exponent k", "Min/Max Tol"])
-        defaults = [
-            ("Shaft_OD", "1.0", "reciprocal_power", "2.0", "1.2", "0.01,0.5"),
-            ("Housing_Bore", "1.0", "reciprocal_power", "5.0", "1.5", "0.015,0.5"),
-            ("Spacer_Len", "1.0", "reciprocal_power", "1.0", "1.0", "0.02,0.5"),
-        ]
-        for r, row in enumerate(defaults):
-            for c, val in enumerate(row):
-                self.table.setItem(r, c, QtWidgets.QTableWidgetItem(val))
-        lay.addWidget(self.table, 1)
+    def values(self):
+        return {"target": self.target.value(), "mode": self.mode.currentData(), "rows": self.table.raw()}
 
-        self.output = QtWidgets.QPlainTextEdit()
-        self.output.setReadOnly(True)
-        lay.addWidget(self.output, 1)
+    def use(self, v):
+        self.target.setValue(v["target"])
+        self.mode.setCurrentIndex(self.mode.findData(v["mode"]))
+        self.table.load(v["rows"])
 
-        btns = QtWidgets.QHBoxLayout()
-        btn_add = QtWidgets.QPushButton("+ Row")
-        btn_add.clicked.connect(self._add_row)
-        btns.addWidget(btn_add)
-        btn_copy = QtWidgets.QPushButton("Copy Markdown")
-        btn_copy.clicked.connect(self._copy)
-        btns.addWidget(btn_copy)
-        btns.addStretch()
-        btn_close = QtWidgets.QPushButton("Close")
-        btn_close.clicked.connect(self.accept)
-        btns.addWidget(btn_close)
-        lay.addLayout(btns)
-        self._solve()
+    def components(self):
+        out = []
+        for i, r in enumerate(self.table.rows(), 1):
+            name = r["name"] or f"Row {i}"
+            if r["model"] == "fixed":
+                out.append(core.fixed(name, r["low"], r["sens"], r["a"]))
+                continue
+            for key, title in (("b", "B"), ("k", "k")):
+                if r[key] is None:
+                    raise ValueError(f"Row {i}, {title}: a number is missing")
+            out.append(core.CostComponent(name, r["sens"], r["model"], r["a"], r["b"], r["k"], r["low"],
+                                          r["high"] if r["high"] is not None else max(self.target.value() * 10, r["low"])))
+        return out
 
-    def _add_row(self):
-        r = self.table.rowCount()
-        self.table.insertRow(r)
-        for c, val in enumerate((f"Dim_{r + 1}", "1.0", "reciprocal_power", "2.0", "1.0", "0.01,0.5")):
-            self.table.setItem(r, c, QtWidgets.QTableWidgetItem(val))
-
-    def _solve(self):
-        try:
-            comps = []
-            for r in range(self.table.rowCount()):
-                name = (self.table.item(r, 0).text() if self.table.item(r, 0) else f"C{r + 1}").strip()
-                sens = float(self.table.item(r, 1).text())
-                model = self.table.item(r, 2).text().strip()
-                b = float(self.table.item(r, 3).text())
-                k = float(self.table.item(r, 4).text())
-                bnds = [float(x) for x in self.table.item(r, 5).text().split(",")]
-                comps.append(core.CostComponent(name, sens, model, 0.0, b, k, bnds[0], bnds[1]))
-            res = core.allocate_minimum_cost(comps, self.sp_target.value(), mode=self.cb_mode.currentData())
-            self._last = res
-            self.output.setPlainText(core.format_allocation_markdown(res))
-        except Exception as exc:
-            self.output.setPlainText(f"Allocation error: {exc}")
-
-    def _copy(self):
-        if self._last:
-            QtWidgets.QApplication.clipboard().setText(core.format_allocation_markdown(self._last))
+    def solve(self):
+        for key in ("t", "cost"):
+            self.table.show_results(key, [])
+        r = core.allocate_minimum_cost(self.components(), self.target.value(), mode=self.mode.currentData())
+        self.table.show_results("t", [f"{c['allocated_tol_mm']:.5f}" for c in r["components"]])
+        self.table.show_results("cost", [f"{c['cost']:.3f}" for c in r["components"]])
+        return r, core.format_allocation_markdown(r)
 
 
 class ToleranceAllocationCommand:
     def GetResources(self):
         return {
             "MenuText": "Cost-Optimal Tolerance Allocation",
-            "ToolTip": "Allocate minimum-cost component tolerances via Lagrange multipliers subject to WC/RSS budget and process bounds",
+            "ToolTip": "Find the cheapest tolerance for every dimension that still meets the assembly tolerance, from what tightening each one costs",
             "Pixmap": "",
         }
 
     def IsActive(self):
-        return App.ActiveDocument is not None
+        return True
 
     def Activated(self):
-        dlg = ToleranceAllocationDialog(parent=Gui.getMainWindow())
-        dlg.exec()
-        return dlg
+        return modeless.show(ToleranceAllocationDialog.NAME, ToleranceAllocationDialog)
 
 
 COMMANDS = {

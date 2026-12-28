@@ -1,12 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Pure-Python Assembly Reference Sets and Arrangements (no FreeCAD).
-
-Closes two core Siemens NX assembly workflows taught in the NX manuals:
-- Reference Sets: Model (solids only), Entire Part (solids + datums + sketches),
-  and Empty (hidden), per component or assembly-wide.
-- Arrangements: named multi-configuration component placements and joint values
-  stored inside one assembly document (e.g. Default, Open, Closed, Service).
-"""
+"""Reference Sets and Arrangements without FreeCAD: what belongs to which set, and the store of named arrangements."""
 
 from __future__ import annotations
 
@@ -14,41 +7,39 @@ import json
 
 REFERENCE_SETS = ("Model", "Entire Part", "Empty")
 
-_SOLID_TYPES = ("PartDesign::Body", "Part::Feature", "App::Link", "App::Part")
-_NON_MODEL_PREFIXES = (
+_NOT_MODEL = (
     "Sketcher::",
     "PartDesign::Plane",
     "PartDesign::Line",
     "PartDesign::Point",
     "PartDesign::CoordinateSystem",
     "Part::Datum",
+    "Part::LocalCoordinateSystem",
     "App::Plane",
     "App::Line",
+    "App::Point",
     "App::Origin",
 )
 
 
 def classify_for_reference_set(type_id: str, ref_set: str) -> bool:
-    """Return whether an object of ``type_id`` should be visible under ``ref_set``."""
+    """Whether an object of this type shows in one of the sets every part has: Model is the solids without sketches
+    and datums, Entire Part everything, Empty nothing."""
     if ref_set not in REFERENCE_SETS:
         raise ValueError(f"Unknown reference set {ref_set!r}; expected one of {REFERENCE_SETS}")
     if ref_set == "Empty":
         return False
-    if ref_set == "Entire Part":
-        return True
-    # "Model": hide sketches, datums, and origin features; keep solid bodies/parts
-    for prefix in _NON_MODEL_PREFIXES:
-        if type_id.startswith(prefix):
-            return False
-    return True
+    return ref_set == "Entire Part" or not type_id.startswith(_NOT_MODEL)
 
 
 class ArrangementStore:
-    """In-memory / JSON-serializable store of named Assembly Arrangements."""
+    """The named arrangements of an assembly: for each, component placements, constraint values and what is
+    suppressed; which one is active, and which one is the default."""
 
     def __init__(self, data: dict | None = None) -> None:
         raw = dict(data or {})
         self.active: str = str(raw.get("active") or "Default")
+        self.default: str = str(raw.get("default") or "")
         self.arrangements: dict[str, dict] = {
             str(k): {
                 "placements": dict(v.get("placements") or {}),
@@ -57,58 +48,53 @@ class ArrangementStore:
             }
             for k, v in (raw.get("arrangements") or {}).items()
         }
+        if self.default not in self.arrangements and self.arrangements:
+            self.default = "Default" if "Default" in self.arrangements else next(iter(self.arrangements))
 
     def names(self) -> list[str]:
-        return sorted(self.arrangements)
+        return sorted(self.arrangements, key=str.lower)
 
-    def save(
-        self,
-        name: str,
-        placements: dict[str, list[float]],
-        joints: dict[str, float] | None = None,
-        suppressed: list[str] | None = None,
-    ) -> None:
+    def save(self, name: str, placements: dict, joints: dict | None = None, suppressed: list | None = None) -> None:
         clean = name.strip()
         if not clean:
             raise ValueError("Arrangement name cannot be empty")
         self.arrangements[clean] = {
             "placements": {str(k): [float(x) for x in v] for k, v in placements.items()},
-            "joints": {str(k): float(v) for k, v in (joints or {}).items()},
+            "joints": dict(joints or {}),
             "suppressed": [str(s) for s in (suppressed or [])],
         }
         self.active = clean
+        self.default = self.default or clean
 
     def get(self, name: str) -> dict:
         if name not in self.arrangements:
             raise KeyError(f"Arrangement {name!r} does not exist")
         return self.arrangements[name]
 
-    def delete(self, name: str) -> None:
-        if name not in self.arrangements:
-            raise KeyError(f"Arrangement {name!r} does not exist")
-        del self.arrangements[name]
-        if self.active == name:
-            self.active = self.names()[0] if self.arrangements else "Default"
+    def rename(self, name: str, new: str) -> None:
+        new = new.strip()
+        if not new:
+            raise ValueError("Arrangement name cannot be empty")
+        if new == name:
+            return
+        if new in self.arrangements:
+            raise ValueError(f"there is an arrangement {new} already")
+        entry = self.get(name)
+        self.arrangements = {new if k == name else k: v for k, v in self.arrangements.items()}
+        assert self.arrangements[new] is entry
+        self.active = new if self.active == name else self.active
+        self.default = new if self.default == name else self.default
 
-    def diff(self, name_a: str, name_b: str) -> dict:
-        """Compare component placements and joint values between two arrangements."""
-        a, b = self.get(name_a), self.get(name_b)
-        moved = {}
-        all_parts = sorted(set(a["placements"]) | set(b["placements"]))
-        for part in all_parts:
-            pa = a["placements"].get(part)
-            pb = b["placements"].get(part)
-            if pa != pb:
-                moved[part] = {"from": pa, "to": pb}
-        joints_diff = {}
-        for j in sorted(set(a["joints"]) | set(b["joints"])):
-            ja, jb = a["joints"].get(j), b["joints"].get(j)
-            if ja != jb:
-                joints_diff[j] = {"from": ja, "to": jb}
-        return {"moved_components": moved, "changed_joints": joints_diff}
+    def delete(self, name: str) -> None:
+        self.get(name)
+        if name == self.active:
+            raise ValueError(f"{name} is the active arrangement; make another one active first")
+        del self.arrangements[name]
+        if self.default == name:
+            self.default = self.active
 
     def to_json(self) -> str:
-        return json.dumps({"active": self.active, "arrangements": self.arrangements}, indent=2)
+        return json.dumps({"active": self.active, "default": self.default, "arrangements": self.arrangements})
 
     @classmethod
     def from_json(cls, text: str) -> ArrangementStore:

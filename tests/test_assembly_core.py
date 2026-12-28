@@ -228,8 +228,10 @@ class PatternExplodedWaveTest(unittest.TestCase):
 
     def test_not_offered_named(self):
         note = core.not_offered_note()
-        for name in ("Arrangements", "Reference sets", "Lightweight"):
+        for name in ("Lightweight", "Interpart expressions"):
             self.assertIn(name, note)
+        for name in ("Arrangements", "Reference sets"):          # there are such commands
+            self.assertNotIn(name, note)
 
     def test_nx_names(self):
         self.assertEqual(core.nx_name("Distance", 0), "Touch/Align")
