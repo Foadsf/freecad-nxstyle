@@ -36,6 +36,8 @@ Rev A is obsolete and is not offered as the default.
 * the native file, the drawing as PDF, the PMI tables, the stack-up, the mass properties and the manifest as the item's documents;
 * an inspection plan with one characteristic for each row of the PMI inspection plan.
 
+image::tutorial-BC-02-review.png[Publish to Manufacturing: release BUSH-100 rev B and the review of what Carbon would get]
+
 === 3. Publish
 
 OK (or MB2).

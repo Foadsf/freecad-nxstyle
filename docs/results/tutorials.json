@@ -2710,7 +2710,7 @@
    "nx": "The bush with its PMI in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.3% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "4.5% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2718,7 +2718,7 @@
    "nx": "PMI > STEP with PMI: the bush and its PMI as STEP AP242 data",
    "replay": "ribbon 'PMI › Exchange > STEP with PMI', the file name typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; read back by OpenCASCADE: {'datums': 2, 'dimensions': 4, 'geometric_tolerances': 2}. NX writes PMI to STEP AP242 too; FreeCAD's own STEP export drops it. The envelope Ⓔ and the ISO 2768 note have no semantic AP242 form in OpenCASCADE and are listed as not written"
+   "detail": "schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; read back by OpenCASCADE: {'datums': 2, 'dimensions': 4, 'geometric_tolerances': 2}. NX writes PMI to STEP AP242 too; FreeCAD's own STEP export drops it. The envelope Ⓔ and the ISO 2768 note have no semantic AP242 form in OpenCASCADE and are listed as not written"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2870,7 +2870,7 @@
    "nx": "Publish the release package of rev A",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev A (Released)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2894,7 +2894,7 @@
    "nx": "Compare V1 with V2",
    "replay": "ribbon 'PLM › Versions > Compare', From V1, To V2",
    "outcome": "same",
-   "detail": "1 document changed · 7 feature changes: GuideBush | Dimension004: Added · DrawViewDimension | Dimension001: Deleted · DrawViewDimension | Diameter 16.000: 2 parameters |   Callout: Ø16.000 H7 (+0.018/0) Ⓔ  →  Ø16.000 F7 (+0.034/+0.016) Ⓔ |   Fit: H7  →  F7 | ToleranceStackup: 8 parameters |   AdjustedMax: 0.0363213  →  0.0523213 |   AdjustedMin: 0.00467873  →  0.0206787 |   Nominal: 0.0205  →  0.0365 |   RSSMax: 0.0310475  →  0.0470475 "
+   "detail": "1 document changed · 5 feature changes: GuideBush | Dimension004: Added · DrawViewDimension | Dimension001: Deleted · DrawViewDimension | Diameter 16.000: 2 parameters |   Callout: Ø16.000 H7 (+0.018/0) Ⓔ  →  Ø16.000 F7 (+0.034/+0.016) Ⓔ |   Fit: H7  →  F7 | ToleranceStackup: 8 parameters |   AdjustedMax: 0.0363213  →  0.0523213 |   AdjustedMin: 0.00467873  →  0.0206787 |   Nominal: 0.0205  →  0.0365 |   RSSMax: 0.0310475  →  0.0470475 "
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2908,9 +2908,9 @@
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
    "n": 10,
    "nx": "Releases: rev A marked obsolete",
-   "replay": "ribbon 'PLM › Release > Releases', row A, 'Mark obsolete', Yes",
+   "replay": "ribbon 'PLM › Release > Releases', row A, 'Obsolete...', reason 'Replaced by rev B', Obsolete",
    "outcome": "same",
-   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]"
+   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; reason 'Replaced by rev B'"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2918,7 +2918,7 @@
    "nx": "Publish the release package of rev B",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev B (Released)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_B.FCStd, model/BUSH-100_B.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: F7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_B.FCStd, model/BUSH-100_B.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: F7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2926,7 +2926,7 @@
    "nx": "Publish rev A again (now obsolete), after the change",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev A (Obsolete)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -3350,7 +3350,7 @@
    "nx": "Drafting > Populate Title Block: from release B, the revision block from the releases",
    "replay": "ribbon 'Home › Drawing > Populate Title Block'; the fields come filled; 'Revision block' ticked; OK button",
    "outcome": "differs",
-   "detail": "dialog: {'drawing_number': 'BUSH-100', 'revision_index': 'B', 'title': 'Guide bush', 'general_tolerances': 'ISO 2768-mK'}; sheet: number BUSH-100, rev B, Released, by NX-Style replay, tolerancing 'ISO 2768-mK'; revision block rows [('A', 'Guide bush', '2026-10-26', 'NX-Style replay'), ('B', 'ECO-001: bore F7', '2026-10-26', 'NX-Style replay')]. NX: Populate Title Block from DB_PART_NO and DB_PART_REV (Teamcenter); here from Strata"
+   "detail": "dialog: {'drawing_number': 'BUSH-100', 'revision_index': 'B', 'title': 'Guide bush', 'general_tolerances': 'ISO 2768-mK'}; sheet: number BUSH-100, rev B, Released, by NX-Style replay, tolerancing 'ISO 2768-mK'; revision block rows [('A', 'Guide bush', '2026-12-28', 'NX-Style replay'), ('B', 'ECO-001: bore F7', '2026-12-28', 'NX-Style replay')]. NX: Populate Title Block from DB_PART_NO and DB_PART_REV (Teamcenter); here from Strata"
   },
   {
    "tutorial": "AD: A laser-cut tray with tabs and slots (LCInterlocking)",
@@ -5878,7 +5878,7 @@
    "nx": "The guide bush, released in tutorial V as BUSH-100 rev B (rev A obsolete); a Carbon to send it to",
    "replay": "the replay's Carbon: the stand-in server of the unit tests, on this computer",
    "outcome": "differs",
-   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; server http://127.0.0.1:62613. A user connects to Carbon Cloud (app.carbon.ms) or their own Carbon instead"
+   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; server http://127.0.0.1:51338. A user connects to Carbon Cloud (app.carbon.ms) or their own Carbon instead"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5886,7 +5886,7 @@
    "nx": "Manufacturing Connection: server and API key, Test Connection, Save",
    "replay": "ribbon 'PLM › Manufacturing > Manufacturing Connection', server and key typed, 'Test Connection', 'Save'",
    "outcome": "same",
-   "detail": "'Connected to http://127.0.0.1:62613: Test Precision BV.'; the server goes into nxstyle.json, the key into carbon.key (mode 0o666), never into nxstyle.json"
+   "detail": "'Connected to http://127.0.0.1:51338: Test Precision BV.'; the server goes into nxstyle.json, the key into carbon.key (mode 0o666), never into nxstyle.json"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5894,7 +5894,7 @@
    "nx": "Publish to Manufacturing: the newest Released revision, Review",
    "replay": "ribbon 'PLM › Manufacturing > Publish to Manufacturing', release 'BUSH-100 rev B (Released)', 'Review'",
    "outcome": "same",
-   "detail": "nothing written yet (0 writes); the review lists part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (12623 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1509 bytes); document analysis_mass_properties.csv (160 bytes); document drawings_Page.pdf (44544 bytes); document model_BUSH-100_B.FCStd (45165 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_373fdca35af0.json (3419 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added,"
+   "detail": "nothing written yet (0 writes); the review lists part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (14104 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1551 bytes); document analysis_mass_properties.csv (128 bytes); document drawings_Page.pdf (70016 bytes); document model_BUSH-100_B.FCStd (39061 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_0d6f66a09124.json (3735 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added,"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5902,7 +5902,7 @@
    "nx": "OK: Carbon gets the release",
    "replay": "MB2 = OK",
    "outcome": "same",
-   "detail": "13 writes: part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (12623 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1509 bytes); document analysis_mass_properties.csv (160 bytes); document drawings_Page.pdf (44544 bytes); document model_BUSH-100_B.FCStd (45165 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_373fdca35af0.json (3419 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added, 0 changed"
+   "detail": "13 writes: part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (14104 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1551 bytes); document analysis_mass_properties.csv (128 bytes); document drawings_Page.pdf (70016 bytes); document model_BUSH-100_B.FCStd (39061 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_0d6f66a09124.json (3735 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added, 0 changed"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5910,7 +5910,7 @@
    "nx": "In Carbon: the part at rev B, its CAD model, documents and inspection plan",
    "replay": "what the replay's Carbon holds",
    "outcome": "same",
-   "detail": "item BUSH-100 rev B (active); CAD model BUSH-100_B.step; documents ['BUSH-100_B_manifest_373fdca35af0.json', 'analysis_ToleranceStackup.csv', 'analysis_ToleranceStackup.txt', 'analysis_mass_properties.csv', 'drawings_Page.pdf', 'model_BUSH-100_B.FCStd', 'pmi_checks.txt', 'pmi_inspection_plan.csv', 'pmi_pmi.json']; 6 characteristics for 6 plan rows; the bore Ø16 F7 as nominal 16 +0.034 -(-0.016) mm, i.e. 16.016 to 16.034; requests outside Carbon's published schemas: 0"
+   "detail": "item BUSH-100 rev B (active); CAD model BUSH-100_B.step; documents ['BUSH-100_B_manifest_0d6f66a09124.json', 'analysis_ToleranceStackup.csv', 'analysis_ToleranceStackup.txt', 'analysis_mass_properties.csv', 'drawings_Page.pdf', 'model_BUSH-100_B.FCStd', 'pmi_checks.txt', 'pmi_inspection_plan.csv', 'pmi_pmi.json']; 6 characteristics for 6 plan rows; the bore Ø16 F7 as nominal 16 +0.034 -(-0.016) mm, i.e. 16.016 to 16.034; requests outside Carbon's published schemas: 0"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
