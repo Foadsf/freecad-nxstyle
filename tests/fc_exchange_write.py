@@ -30,13 +30,19 @@ from nxstyle.exchange_model import ExchangeError  # noqa: E402
 
 OUT = os.environ.get("NXSTYLE_OUT") or tempfile.mkdtemp()
 os.makedirs(OUT, exist_ok=True)
+RESULTS = os.path.join(OUT, "results.txt")          # what tools/verify.py believes
+if os.path.exists(RESULTS):
+    os.remove(RESULTS)
 REAL = os.path.join(HERE, "data", "nx")
 failures, passed = [], 0
 
 
 def check(ok, what, detail=""):
     global passed
-    print(("PASS " if ok else "FAIL ") + what + (f": {detail}" if detail != "" and not ok else ""), flush=True)
+    line = ("PASS " if ok else "FAIL ") + what + (f": {detail}" if detail != "" and not ok else "")
+    print(line, flush=True)
+    with open(RESULTS, "a", encoding="utf-8") as file:
+        file.write(line + "\n")
     passed += bool(ok)
     if not ok:
         failures.append(what)

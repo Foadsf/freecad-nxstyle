@@ -147,6 +147,7 @@ class FcScripts(unittest.TestCase):
                 self.assertTrue(guarded, f"{path.name}: main() is not wrapped in try/except")
                 self.assertIn("os._exit(1 if failures else 0)", text)
                 self.assertNotIn("sys.exit(", text)
+                self.assertIn("results.txt", text, f"{path.name}: tools/verify.py fails a script without its results file")
 
 
 class CatalogueCounts(unittest.TestCase):
