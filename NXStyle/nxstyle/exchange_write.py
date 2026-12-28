@@ -390,7 +390,7 @@ class _Writer:
             try:
                 got = self.bodies(part)
                 xt = xt_write.binary(got[0] if len(got) == 1 else got)
-            except ExchangeError as err:
+            except (ExchangeError, xt_write.XTWriteError) as err:
                 self.plain.add(id(part))
                 self.report.leave(f"{part.name}: its exact geometry, so that the file has only facets of it ({err})")
         groups: dict = {}
@@ -421,10 +421,14 @@ def _facets(leaf: Leaf, fine: float, groups: dict) -> None:
     import MeshPart
 
     # one net for the whole shape first, so that neighbouring faces share the points on their edges
-    MeshPart.meshFromShape(Shape=leaf.shape, LinearDeflection=fine, AngularDeflection=math.radians(ANGLE), Relative=False)
+    try:
+        MeshPart.meshFromShape(Shape=leaf.shape, LinearDeflection=fine, AngularDeflection=math.radians(ANGLE), Relative=False)
+        nets = [(face.tessellate(1e6), face.getUVNodes()) for face in leaf.shape.Faces]
+    except Exception as err:
+        raise ExchangeError(f"{leaf.name} cannot be shown as facets, which JT needs ({str(err).strip().rstrip('.')}). "
+                            "Part > Check geometry lists the errors in its shape.") from err
     for i, face in enumerate(leaf.shape.Faces):
-        places, triangles = face.tessellate(1e6)
-        nodes = face.getUVNodes()
+        (places, triangles), nodes = nets[i]
         if len(nodes) != len(places):
             nodes = None
         points, normals = groups.setdefault(leaf.colors[i] if leaf.colors else leaf.color, ([], []))

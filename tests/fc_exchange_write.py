@@ -339,6 +339,22 @@ def careful():
     App.closeDocument(doc.Name)
 
 
+def broken_shape():
+    """A face without facets is a reason and not a Python error, and nothing is left behind."""
+    doc = App.newDocument("Broken")
+    doc.addObject("Part::Feature", "Fine").Shape = Part.makeBox(10, 10, 10)
+    line = Part.makeLine(V(0, 0, 0), V(10, 0, 0))
+    doc.addObject("Part::Feature", "Torn").Shape = Part.Face(Part.makePlane(10, 10).Surface, Part.Wire([line]))
+    before = set(os.listdir(OUT))
+    for ext in (".jt", ".plmxml"):
+        try:
+            exchange_write.write(path("torn" + ext), doc)
+            check(False, f"torn{ext}: refused", "it was written")
+        except ExchangeError as err:
+            check("Torn" in str(err) and "Check geometry" in str(err), f"torn{ext}: refused with the reason", err)
+    check(set(os.listdir(OUT)) == before, "and no file is left behind", set(os.listdir(OUT)) - before)
+
+
 def export_menu():
     """What File > Export calls, with one object of several, inside a moved part."""
     doc = App.newDocument("Menu")
@@ -358,7 +374,7 @@ def export_menu():
 
 
 def main():
-    for part in (every_shape, far_axes, what_cannot_be, edit_and_save_back, changed_meanwhile, assemblies, coloured_meshes, careful, export_menu):
+    for part in (every_shape, far_axes, what_cannot_be, edit_and_save_back, changed_meanwhile, assemblies, coloured_meshes, careful, broken_shape, export_menu):
         try:
             part()
         except Exception as err:
