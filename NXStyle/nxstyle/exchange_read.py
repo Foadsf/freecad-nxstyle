@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import struct
 
-from . import jt_core, jt_read, nx_container, nx_part, plmxml_read, xt_core, xt_read
+from . import jt_core, nx_container, plmxml_read, xt_core
 from .exchange_model import ExchangeError, Result
 
 NX, PARASOLID, JT, PLMXML = "Siemens NX part", "Parasolid XT", "JT", "PLM XML"
@@ -79,6 +79,8 @@ def _read(path: str, _depth: int) -> Result:
         raise ExchangeError(f"{os.path.basename(path)} is {other}.")
     if _depth > 4:
         raise ExchangeError(f"{os.path.basename(path)}: the files refer to each other too many times.")
+    from . import jt_read, nx_part, xt_read     # these need numpy, which comes with FreeCAD; the dialogs do not
+
     try:
         if kind == NX:
             return nx_part.read(path)
