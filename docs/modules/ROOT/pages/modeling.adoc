@@ -446,6 +446,27 @@ FreeCAD 1.1 also applies the material's appearance, so a steel body renders near
 
 * *WAVE Linker*, *Extract Geometry* and *Clone Body* are FreeCAD's sub-shape binder, shape binder and clone.
 * The *Surface* tab holds Through Curves, Swept, N-Sided Surface and the sheet operations from FreeCAD's Part and Surface workbenches.
-* *Synchronous Modeling* is limited to *Delete Face* (FreeCAD's Defeaturing).
+* *Synchronous Modeling* changes the faces of a solid whatever made it: *Pull Face*, *Move Face*, *Offset Region*, *Replace Face*, *Resize Face*, *Resize Blend*, *Make Coplanar*, *Make Coaxial* and *Delete Face*.
+  Each is a feature of the Body: it is previewed, can be edited, and follows when the part before it changes. A replacement face must be flat, and NX's relations between the moved and the other faces are not kept.
+
+[#checks]
+== Checking a part
+
+These are on the *Analysis* tab. Each opens a window beside the model that does not block it: pick a body in the model, in the tree or inside an assembly, turn and change the part while the window is open, and the result follows.
+The colours are drawn in the view only; nothing is added to the part. A row of the table outlines its place in the model, a click on the model finds its row, and *Copy Report* takes the result along as Markdown.
+
+* *Face Analysis*: _draft_ against a pull direction (an axis, or a face you pick), telling a face that leans the wrong way from one the mould cannot reach because the part itself is in the way; _curvature_ and the smallest radius; _Zebra_ reflection; and curvature combs along the edges.
+* *CNC / Molding DFM Check*: the wall thickness all over the body, holes against drills, pocket corners against cutters, internal corners that no cutter reaches, and the share of the stock cut away.
+* *Model Compare*: a body against another one, or against an earlier revision in a file (FreeCAD, STEP, IGES, BREP), each in its own coordinates if you like: the material added and removed, and the faces changed.
+* *Model Health Doctor*: whether the body is one closed solid, edges that are nearly but not quite tangent, slivers and very short edges, references that will break, and which features take the time.
+* *Principal Inertia, FEA & DFA*: principal moments and axes, whether to calculate the part as a beam, a shell or a solid, and how it is symmetric for assembly.
+* *2D/3D Tolerance Sensitivity*, *Fastener Joint GD&T* and *Cost-Optimal Allocation* calculate from what you type, and the tables are kept in the document.
+
+Draft, curvature and wall thickness are sampled on a fine mesh of the shape, so a wall thinner than its surroundings only over a tiny spot can be missed. On a large part the window waits for *Update* instead of following every change.
+
+== Part Families and the Reuse Library
+
+*Tools › Part Families* is a table of variants of the part's expressions, kept in the part: it can check that every member can be made, give the part a member's values, and write the members as files.
+*Reuse Library* places standard screws, nuts, washers, pins and bearings; pick a hole or its edge, and it proposes the size that fits, puts the part there, and in an assembly constrains it.
 
 The full list of buttons is in xref:nx-to-freecad.adoc[].

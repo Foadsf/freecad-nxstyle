@@ -52,8 +52,7 @@ import Part  # noqa: E402
 from nxstyle import (  # noqa: E402
     dfm_check_ui,
     model_compare_ui,
-    surface_ops_ui,
-    var_blend_ui,
+    direct_feature,
 )
 
 OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_tranche5"))
@@ -127,7 +126,7 @@ def main():
         f"Edge{i}" for i, e in enumerate(vb_base.Shape.Edges, 1)
         if abs(e.CenterOfMass.z - 20.0) < 1e-3 and abs(e.CenterOfMass.y - 30.0) < 1e-3
     )
-    vb = var_blend_ui.create_parametric_variable_blend(doc, vb_base, [top_edge], 1.0, 5.0)
+    vb = direct_feature.create(direct_feature.VariableBlend, doc, vb_base, [top_edge], StartRadius=1.0, EndRadius=5.0)
     v_1_5 = vb.Shape.Volume
     has_blend_1_5 = any(f.Surface.__class__.__name__ == "BSplineSurface" for f in vb.Shape.Faces)
     vb.StartRadius = 2.0
@@ -147,9 +146,9 @@ def main():
 
     # 4. Live parametric Surface Law Extension (10->20 mm linear law at 30 deg on 30 mm edge -> trapezoid area 450 mm^2; then Thicken=2.0 -> 900 mm^3)
     top_face = next(f"Face{i}" for i, f in enumerate(vb_base.Shape.Faces, 1) if abs(f.CenterOfMass.z - 20.0) < 1e-3)
-    le = surface_ops_ui.create_parametric_law_extension(
-        doc, vb_base, top_face, top_edge, length_start=10.0, length_end=20.0, angle_deg=30.0, thickness=0.0
-    )
+    le = direct_feature.create(
+        direct_feature.LawExtension, doc, refs={"Curve": [(vb_base, top_edge)], "Face": [(vb_base, top_face)]},
+        StartLength=10.0, EndLength=20.0, Angle=30.0)
     sheet_area = le.Shape.Area  # trapezoid of width 30, heights 10..20 = 450.0 mm^2
     le.Thickness = 2.0
     doc.recompute()

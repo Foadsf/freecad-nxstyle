@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later; original NXStyle artwork. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#354d63" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#d9ebf5"/><stop offset="1" stop-color="#91bad4"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6695b5"/><stop offset="1" stop-color="#3f7399"/></linearGradient>
+    <linearGradient id="feature" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#fff0b9"/><stop offset="1" stop-color="#d5a448"/></linearGradient>
+  </defs>
+  <g>
+    <polygon points="4,17 14,12 24,17 14,22" fill="url(#top)" stroke-dasharray="2 1.6" />
+    <polygon points="4,17 14,22 14,29 4,24" fill="url(#right)" />
+    <polygon points="14,22 24,17 24,24 14,29" fill="url(#right)" />
+    <polygon points="9,9 18,4.5 28,9 18,14" fill="url(#feature)" />
+    <path d="M14 17l5-6m-3.6.6L19 11l.2 3.6" stroke="#b58a2e" stroke-width="1.6" />
+  </g>
+</svg>

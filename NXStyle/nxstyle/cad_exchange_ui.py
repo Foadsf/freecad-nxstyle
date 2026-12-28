@@ -75,7 +75,7 @@ class FeatureRecognitionDialog(QtWidgets.QDialog):
             )
             self.rebuild_btn.setEnabled(False)
         except Exception as exc:
-            QtWidgets.QMessageBox.warning(self, "Recognize Features", str(exc))
+            self.report.appendPlainText(f"\nNot rebuilt: {exc}")
 
 
 class OpenCADFileCommand:
@@ -161,41 +161,23 @@ class RecognizeFeaturesCommand:
 
     def Activated(self):
         import FreeCAD as App
-        import FreeCADGui as Gui
-        from . import feature_rec_occt
+        from . import body_dialog, feature_rec_occt, modeless
+        from .commands import show_information
 
         doc = App.ActiveDocument
-        parent = Gui.getMainWindow()
-        sel = Gui.Selection.getSelection()
-        target = None
-        for obj in sel:
-            if hasattr(obj, "Shape") and not obj.Shape.isNull() and obj.Shape.Solids:
-                target = obj
-                break
-        if target is None:
-            for obj in reversed(doc.Objects):
-                if (
-                    hasattr(obj, "Shape")
-                    and not obj.Shape.isNull()
-                    and obj.Shape.Solids
-                    and (getattr(obj, "ViewObject", None) is None or obj.ViewObject.Visibility)
-                ):
-                    target = obj
-                    break
-        if target is None:
-            QtWidgets.QMessageBox.information(parent, "Recognize Features", "No solid body found in the active document.")
+        chosen = body_dialog.picked() or body_dialog.bodies(doc)
+        if len(chosen) != 1:
+            show_information("Recognize Features: " + (
+                "select the body to recognize; this part shows several." if chosen else "there is no solid body in this part."))
             return None
-
-        plan = feature_rec_occt.analyze_shape(target.Shape)
-        dlg = FeatureRecognitionDialog(
-            target.Label,
-            plan,
-            on_rebuild=lambda: feature_rec_occt.rebuild_parametric_body(doc, target, plan),
-            parent=parent,
-        )
-        dlg.exec()
-        return dlg.rebuilt_result
-
+        target = chosen[0]
+        plan = feature_rec_occt.analyze_shape(target.obj.Shape)
+        old = modeless.current("NXFeatureRecognitionDialog")
+        if old is not None:
+            old.close()
+        return modeless.show("NXFeatureRecognitionDialog", lambda parent: FeatureRecognitionDialog(
+            target.label, plan, parent=parent,
+            on_rebuild=lambda: feature_rec_occt.rebuild_parametric_body(doc, target.obj, plan)), doc.Name)
 
 COMMANDS = {
     "NXStyle_OpenCADFile": OpenCADFileCommand(),

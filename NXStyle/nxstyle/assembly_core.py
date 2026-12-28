@@ -51,21 +51,12 @@ NX_CONSTRAINTS = ["Touch/Align", "Concentric", "Distance", "Angle", "Parallel",
                   "Perpendicular", "Center", "Fit", "Bond", "Fix"]
 
 NOT_OFFERED = [
-    ("Arrangements",
-     "the host has no arrangement concept: one assembly, one set of component "
-     "placements; exploded views are the nearest saved alternative"),
-    ("Reference sets (Empty/Entire/Model/Simplified/user)",
-     "the host document model has visibility and suppression only; there is no "
-     "per-component representation set to switch"),
     ("Lightweight / partial loading",
      "blocked by the host document/link architecture: a component link loads "
      "its whole part; there is no faceted lightweight representation"),
     ("Tangent, Path and symmetric assembly constraints",
      "no host joint removes exactly those freedoms; Fit and Center cover the "
      "pin/hole and centred cases"),
-    ("NX Touch/Align tilt removal",
-     "the host Distance joint removes the normal separation only (1 DOF); "
-     "add Parallel to remove the two tilts as NX Touch would"),
     ("NX Concentric axial freedom",
      "the host Revolute joint also seats the faces; use Align Axes "
      "(Cylindrical) plus Touch/Align when axial position must stay free, "
@@ -251,8 +242,8 @@ def infer_touch_align(face1, face2):
         mode = "Touch" if angle > 90 else "Align"
         return {"ok": True, "mode": mode, "host_type": "Distance", "distance": 0.0,
                 "note": f"{mode}: planar faces, normals {angle:.1f} degrees apart. "
-                        "The host joint removes the normal separation only; add "
-                        "Parallel to remove the tilts as NX Touch/Align would."}
+                        "The faces lie in one plane afterwards; sliding along it and "
+                        "turning in it are left."}
     if "cylinder" in kinds:
         return {"ok": False,
                 "reason": "a cylindrical face is centred with Fit (pin in hole) "

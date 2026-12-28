@@ -20,7 +20,7 @@ block order or naming is not documented in the gap analysis sources, the kit fol
 conventions the existing NXStyle dialogs already established.
 """
 
-from .qt import Qt, QtCore, QtWidgets
+from .qt import Qt, QtCore, QtGui, QtWidgets
 
 ACTIVE_STYLE = "background-color: #FBE7A1; border-radius: 3px;"
 STYLE = {"error": "color: #B00020;", "warning": "color: #8A5A00;", "ok": "color: #0B6E79;",
@@ -89,6 +89,7 @@ class SelectionBlock(QtWidgets.QFrame):
 
     activated = QtCore.Signal(object)      # the block, when its button is clicked
     rule_changed = QtCore.Signal(object)   # the rule key, when the dropdown changes
+    removed = QtCore.Signal(object)        # the row numbers taken out of the list (Delete, or its menu)
 
     def __init__(self, key, label, parent=None, minimum=1, rules=None, rule_label="Rule",
                  rules_not_offered=None):
@@ -140,6 +141,17 @@ class SelectionBlock(QtWidgets.QFrame):
         self.items_list.setObjectName(f"{key}Items")
         self.items_list.setMaximumHeight(90)
         self.items_list.setVisible(False)
+        self.items_list.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
+        self.items_list.setToolTip("Delete takes the marked items out of the selection")
+        self.items_list.setContextMenuPolicy(Qt.ActionsContextMenu)
+        action = QtGui.QAction if hasattr(QtGui, "QAction") else QtWidgets.QAction
+        for text, key, everything in (("Remove", "Del", False), ("Remove All", "", True)):
+            act = action(text, self.items_list)
+            if key:
+                act.setShortcut(QtGui.QKeySequence(key))
+                act.setShortcutContext(Qt.WidgetShortcut)
+            act.triggered.connect(lambda _on=False, a=everything: self.remove_items(a))
+            self.items_list.addAction(act)
         lay.addWidget(self.items_list)
         self.message = QtWidgets.QLabel(self)
         self.message.setObjectName(f"{key}Message")
@@ -162,6 +174,12 @@ class SelectionBlock(QtWidgets.QFrame):
 
     def set_active(self, on):
         self.setStyleSheet(f"#{self.objectName()} {{ {ACTIVE_STYLE} }}" if on else "")
+
+    def remove_items(self, everything=False):
+        rows = range(self.items_list.count()) if everything else \
+            {self.items_list.row(i) for i in self.items_list.selectedItems()}
+        if rows:
+            self.removed.emit(set(rows))
 
     def rule_key(self):
         return self.rule.currentData() if self.rule is not None else None

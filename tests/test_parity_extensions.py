@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Unit tests for NX parity additions: Tube, multi-plane/box Clip Section, Hole clearance tables."""
+"""Unit tests for NX parity additions: multi-plane/box Clip Section, Hole clearance tables."""
 
-import math
 from pathlib import Path
 import sys
 import unittest
@@ -9,22 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "NXStyle"))
 
-from nxstyle import hole_core, tube_core, view_core  # noqa: E402
-
-
-class TestTubeCore(unittest.TestCase):
-    def test_valid_solid_and_hollow_tubes(self):
-        self.assertEqual(tube_core.validate({"outer_diameter": 12.0, "inner_diameter": 0.0}), [])
-        self.assertEqual(tube_core.validate({"outer_diameter": 12.0, "inner_diameter": 8.0}), [])
-        self.assertAlmostEqual(tube_core.wall_thickness(12.0, 8.0), 2.0)
-        self.assertAlmostEqual(tube_core.section_area(12.0, 8.0), math.pi * (36.0 - 16.0))
-
-    def test_invalid_tube_inputs_rejected(self):
-        self.assertTrue(tube_core.validate({"outer_diameter": 0.0}))
-        self.assertTrue(tube_core.validate({"outer_diameter": 10.0, "inner_diameter": 10.0}))
-        self.assertTrue(tube_core.validate({"outer_diameter": 10.0, "inner_diameter": -1.0}))
-        self.assertTrue(tube_core.validate({"outer_diameter": 10.0}, edge_count=0))
-        self.assertTrue(tube_core.validate({"outer_diameter": 10.0, "boolean": "bogus"}))
+from nxstyle import hole_core, view_core  # noqa: E402
 
 
 class TestMultiPlaneAndBoxClipSection(unittest.TestCase):

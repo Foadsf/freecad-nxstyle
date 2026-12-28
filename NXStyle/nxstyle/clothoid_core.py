@@ -96,8 +96,9 @@ def sample_clothoid_points(
         y = scale * s_u
         pts.append((x, y, 0.0))
         if abs(d) > 1e-9:
-            # Exact tangent angle theta(s) = s^2 / (2 * A^2); orthogonal_complement(tx, ty) = (-ty, tx)
-            theta = (s * s) / (2.0 * a * a) if s >= 0 else -(s * s) / (2.0 * a * a)
+            # Tangent angle theta(s) = s^2 / (2 A^2) on both branches (x' = cos, y' = sin of it, both even in s);
+            # orthogonal_complement(tx, ty) = (-ty, tx)
+            theta = (s * s) / (2.0 * a * a)
             tx, ty = math.cos(theta), math.sin(theta)
             nx, ny = -ty, tx
             off_pts.append((x + d * nx, y + d * ny, 0.0))

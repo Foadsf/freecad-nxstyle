@@ -24,7 +24,7 @@ sys.path.insert(0, HERE)
 import FreeCAD as App  # noqa: E402
 import Part  # noqa: E402
 
-from nxstyle import nx_prt_core as core, nx_prt_import, nx_prt_occt as occt, tube_ui  # noqa: E402
+from nxstyle import design_shape, nx_prt_core as core, nx_prt_import, nx_prt_occt as occt  # noqa: E402
 import test_nx_prt as synth  # noqa: E402
 
 OUT = os.environ.get("NXSTYLE_OUT") or tempfile.mkdtemp()
@@ -97,14 +97,14 @@ def main():
 
         # Real OCCT Tube sweep (solid and hollow)
         line_edge = Part.LineSegment(App.Vector(0, 0, 0), App.Vector(0, 0, 50)).toShape()
-        rod = tube_ui.build_tube_shape([line_edge], outer_diameter=10.0, inner_diameter=0.0)
+        rod = design_shape.tube([line_edge], 10.0, 0.0)
         want_rod = math.pi * 5.0 * 5.0 * 50.0
         check(
             rod.isValid() and abs(rod.Volume - want_rod) / want_rod < 1e-4,
             "Tube solid rod volume matches pi*R^2*L",
             f"{rod.Volume:.3f} vs {want_rod:.3f}",
         )
-        pipe = tube_ui.build_tube_shape([line_edge], outer_diameter=10.0, inner_diameter=6.0)
+        pipe = design_shape.tube([line_edge], 10.0, 6.0)
         want_pipe = math.pi * (5.0 * 5.0 - 3.0 * 3.0) * 50.0
         check(
             pipe.isValid() and abs(pipe.Volume - want_pipe) / want_pipe < 1e-4,

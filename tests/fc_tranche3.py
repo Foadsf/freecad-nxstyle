@@ -57,7 +57,8 @@ from nxstyle import (  # noqa: E402
     model_health_ui,
     navigator_core,
     surface_analysis_ui,
-    sync_ui,
+    direct_feature,
+    face_finder_core,
 )
 
 OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_tranche3"))
@@ -193,7 +194,8 @@ def main():
                     if f.Surface.__class__.__name__ == "Plane" and abs(f.CenterOfMass.z - 10.0) < 1e-3 and f.CenterOfMass.x > 25.0)
     top_face = next(f"Face{i}" for i, f in enumerate(step_obj.Shape.Faces, 1)
                     if f.Surface.__class__.__name__ == "Plane" and abs(f.CenterOfMass.z - 20.0) < 1e-3)
-    mc = sync_ui.create_parametric_make_coplanar(doc_s, step_obj, low_face, step_obj, top_face, offset=0.0)
+    mc = direct_feature.create(direct_feature.MakeCoplanar, doc_s, step_obj, [low_face],
+                               {"Replacement": [(step_obj, top_face)]})
     vol_0 = mc.Shape.Volume  # full 40*20*20 = 16000
     mc.Offset = -3.0
     doc_s.recompute()
@@ -217,7 +219,8 @@ def main():
                     if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - 3.0) < 1e-2)
     ref_cyl = next(f"Face{i}" for i, f in enumerate(coax_obj.Shape.Faces, 1)
                    if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - 5.0) < 1e-2)
-    coax_feat = sync_ui.create_parametric_make_coaxial(doc_s, coax_obj, move_cyl, coax_obj, ref_cyl)
+    coax_feat = direct_feature.create(direct_feature.MakeCoaxial, doc_s, coax_obj, [move_cyl],
+                                      {"Stationary": [(coax_obj, ref_cyl)]})
     r3_faces = [f for f in coax_feat.Shape.Faces if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - 3.0) < 1e-2]
     radial_err = math.hypot(r3_faces[0].Surface.Center.x - 25.0, r3_faces[0].Surface.Center.y - 25.0) if r3_faces else 999.0
     check(
@@ -233,8 +236,12 @@ def main():
     plate = plate.cut(Part.makeCylinder(5.0, 12.0, App.Vector(40.0, 30.0, -1.0))).removeSplitter()
     seed_m6 = next(f"Face{i}" for i, f in enumerate(plate.Faces, 1)
                    if f.Surface.__class__.__name__ == "Cylinder" and abs(f.Surface.Radius - 3.0) < 1e-2)
-    matched = sync_ui.find_similar_faces(plate, seed_m6, mode="equal_radius_holes")
-    resized, count = sync_ui.apply_resize_equal_holes(plate, seed_m6, target_diameter=8.0)
+    descs = face_finder_core.extract_face_descriptors_occt(plate)
+    seed = next(d for d in descs if d.name == seed_m6)
+    matched = face_finder_core.find_equal_radius_faces(seed, descs, match_concavity=True, holes_only=True)
+    plate_obj = doc_s.addObject("Part::Feature", "Plate")
+    plate_obj.Shape = plate
+    resized, count = direct_feature.create(direct_feature.ResizeFace, doc_s, plate_obj, matched, Diameter=8.0).Shape, len(matched)
     exp_plate_v = 80.0 * 60.0 * 10.0 - (4.0 * math.pi * 4.0**2 + math.pi * 5.0**2) * 10.0
     check(
         "face_finder_batch_resize_equal_holes",

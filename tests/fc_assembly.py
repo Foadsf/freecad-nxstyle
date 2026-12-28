@@ -145,8 +145,9 @@ def main():
           "Touch inference seats the block on the plate (z=5)",
           (block.Placement.Base, notes))
     diag = host.diagnose(doc, asm)
-    check(diag["dof"]["Block"] == 5,
-          "DOF: Touch (host Distance) removes 1, block has 5 left", diag["dof"])
+    # measured: tilted by 10 degrees the solver lays it flat again, so a Touch holds two turns as well as the distance
+    check(diag["dof"]["Block"] == 3,
+          "DOF: Touch leaves the block two slides and a turn", diag["dof"])
     row = [r for r in diag["constraints"] if r["name"] == joint.Name][0]
     check(row["status"] == "satisfied" and row["nx_name"] == "Touch/Align"
           and row["label"].startswith("Touch "),

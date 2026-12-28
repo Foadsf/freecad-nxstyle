@@ -1429,10 +1429,12 @@ class EditParameters:
         """A dress-up (Edge Blend, Chamfer, Draft, Shell), Pattern, Mirror or Rib feature:
         (module, feature) for its NX dialog. Rib is checked before the controller, whose
         Extrude adapter would otherwise claim its Pad."""
-        from . import dressup_ui, pattern_ui, rib_ui
+        from . import direct_ui, dressup_ui, pattern_ui, rib_ui
         sel = Gui.Selection.getSelection()
         if len(sel) != 1:
             return None
+        if direct_ui.editable(sel[0]) is not None:
+            return "direct", sel[0]
         if rib_ui.editable(sel[0]) is not None:
             return "rib", sel[0]
         if dressup_ui.editable(sel[0]) is not None:
@@ -1445,7 +1447,9 @@ class EditParameters:
 
     @staticmethod
     def _open_modelling(kind, feature):
-        from . import dressup_ui, pattern_ui, rib_ui
+        from . import direct_ui, dressup_ui, pattern_ui, rib_ui
+        if kind == "direct":
+            return direct_ui.edit(feature)
         if kind == "rib":
             return rib_ui.start(feature=feature)
         if kind == "dressup":
@@ -1458,7 +1462,7 @@ class EditParameters:
         return {"MenuText": "Edit Parameters",
                 "ToolTip": "Reopen the selected feature's dialog; an Extrude or a Revolve opens in the NX command "
                            "panel, a Block, Cylinder, Cone, Sphere, Thread, Hole, Edge Blend, Chamfer, Draft, "
-                           "Shell, Rib, Pattern or Mirror in its NX dialog",
+                           "Shell, Rib, Pattern, Mirror, synchronous or design feature in its NX dialog",
                 "Pixmap": _pixmap("Std_Edit", "Std_DlgParameter")}
 
     def IsActive(self):
@@ -1596,23 +1600,16 @@ def register(apps):
                                   "(thickness, draft)", "PartDesign_Pad"),
         "NXStyle_EditWithRollback": EditWithRollbackCommand(),
     }
-    from . import (alignment_ui, assembly_config_ui, assembly_ops_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims,
-                   clearance, clothoid_ui, collector_ui, derived_curves_ui, dfm_check_ui, divide_emboss_ui, drafting_ui,
-                   dressup_ui, gdt_ui, inertia_dfa_ui, layers_ui, model_compare_ui, model_health_ui, motion_ui, move_ui,
+    from . import (alignment_ui, assembly_config_ui, assembly_constraint_ui, assembly_ops_ui, assembly_ui, cad_exchange_ui, carbon_ui, claims,
+                   clearance, collector_ui, dfm_check_ui, direct_ui, drafting_ui, dressup_ui, gdt_ui, inertia_dfa_ui, layers_ui, model_compare_ui, model_health_ui, motion_ui, move_ui,
                    msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
-                   primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, surface_ops_ui, sync_ui,
-                   thread_ui, titleblock_ui, tol_alloc_ui, tolerance_nd_ui, tube_ui, var_blend_ui)
+                   primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, thread_ui,
+                   titleblock_ui, tol_alloc_ui, tolerance_nd_ui)
     table.update(collector_ui.COMMANDS)
     table.update(cad_exchange_ui.COMMANDS)
     table.update(nx_prt_ui.COMMANDS)
-    table.update(tube_ui.COMMANDS)
-    table.update(divide_emboss_ui.COMMANDS)
-    table.update(var_blend_ui.COMMANDS)
-    table.update(surface_ops_ui.COMMANDS)
-    table.update(derived_curves_ui.COMMANDS)
-    table.update(clothoid_ui.COMMANDS)
+    table.update(direct_ui.COMMANDS)
     table.update(assembly_ops_ui.COMMANDS)
-    table.update(sync_ui.COMMANDS)
     table.update(surface_analysis_ui.COMMANDS)
     table.update(model_health_ui.COMMANDS)
     table.update(model_compare_ui.COMMANDS)
@@ -1644,6 +1641,7 @@ def register(apps):
     table.update(claims.COMMANDS)
     table.update(clearance.COMMANDS)
     table.update(assembly_ui.COMMANDS)
+    table.update(assembly_constraint_ui.COMMANDS)
     table.update(sheetmetal_ui.COMMANDS)
     from . import journal_ui
     table.update(journal_ui.COMMANDS)
@@ -1674,6 +1672,7 @@ def register(apps):
     from . import sketch_profile, sketch_typed
     sketch_typed.install()
     sketch_profile.install()
+    layers_ui.install()
     sketch_parity_ui.install()
     # FreeCAD 1.0 creates a Python command's QAction only when the command is
     # placed in a toolbar or menu. A global custom toolbar (hidden by the shell)

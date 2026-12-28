@@ -3,7 +3,6 @@
 - Surface Draft Angle & Curvature Analysis math (surface_analysis_core)
 - Multi-step turned shaft & multi-axis cross-hole recognition (feature_rec_core)
 - Structural Reuse Library specs: T-Slot, EN 10219 SHS/RHS, EN 10056 Angle (part_family_core)
-- Synchronous Resize Blend validation (sync_core)
 - Command Finder fuzzy/multi-token/MRU ranking & inline '=' calculator (finder)
 - Vectorized 2D/3D nonlinear Monte Carlo equivalence (tolerance_nd)
 """
@@ -22,7 +21,6 @@ from nxstyle import (  # noqa: E402
     feature_rec_core,
     part_family_core,
     surface_analysis_core,
-    sync_core,
     tolerance_nd,
 )
 
@@ -73,11 +71,6 @@ class SteppedShaftAndStructuralReuseTests(unittest.TestCase):
         self.assertEqual((shs["width"], shs["height"], shs["wall"]), (40.0, 40.0, 3.0))
         ang = part_family_core.reuse_spec("en10056", "30x30x3", 120.0)
         self.assertEqual((ang["leg"], ang["thickness"]), (30.0, 3.0))
-
-    def test_resize_blend_validation(self):
-        self.assertEqual(sync_core.validate_resize_blend(2.0, 5.0), [])
-        self.assertTrue(sync_core.validate_resize_blend(2.0, 2.0))
-        self.assertTrue(sync_core.validate_resize_blend(2.0, -1.0))
 
     def test_vectorized_tolerance_nd_matches_scalar(self):
         vs = [

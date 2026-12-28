@@ -228,7 +228,8 @@
     "Part_Scale"
   ],
   "delete-face": [
-    "Part_Defeaturing"
+    "Part_Defeaturing",
+    "NXStyle_DeleteFace"
   ],
   "edit-parameters": [
     "NXStyle_EditParameters"
@@ -273,7 +274,8 @@
     "Std_DrawStylePoints"
   ],
   "touch-align": [
-    "NXStyle_TouchAlign"
+    "NXStyle_TouchAlign",
+    "NXStyle_AssemblyConstraints"
   ],
   "fit": [
     "NXStyle_Fit"
@@ -301,13 +303,15 @@
     "NXStyle_PatternComponent"
   ],
   "distance-constraint": [
-    "Assembly_CreateJointDistance"
+    "Assembly_CreateJointDistance",
+    "NXStyle_ConstraintDistance"
   ],
   "fix": [
     "Assembly_ToggleGrounded"
   ],
   "bond": [
-    "Assembly_CreateJointFixed"
+    "Assembly_CreateJointFixed",
+    "NXStyle_Bond"
   ],
   "projected-view": [
     "NXStyle_ProjectedView"
@@ -370,6 +374,9 @@
     "NXStyle_PullFace",
     "NXStyle_OffsetRegion"
   ],
+  "move-face": [
+    "NXStyle_MoveFace"
+  ],
   "replace-face": [
     "NXStyle_ReplaceFace"
   ],
@@ -392,6 +399,9 @@
   ],
   "layers": [
     "NXStyle_LayerSettings"
+  ],
+  "move-to-layer": [
+    "NXStyle_MoveToLayer"
   ],
   "recognize-features": [
     "NXStyle_RecognizeFeatures"
