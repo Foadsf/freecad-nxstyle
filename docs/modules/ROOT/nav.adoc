@@ -13,6 +13,7 @@
 * xref:sketching.adoc[Sketching]
 * xref:modeling.adoc[Modeling]
 * xref:assemblies.adoc[Assemblies]
+* xref:file-formats.adoc[NX, JT and Parasolid files]
 * xref:drafting.adoc[Drafting and GD&T]
 * xref:sheet-metal.adoc[Sheet Metal]
 * xref:motion.adoc[Motion]
