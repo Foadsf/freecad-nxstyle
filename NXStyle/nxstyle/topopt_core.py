@@ -449,27 +449,25 @@ class _Solver:
         r = p.filter_radius_mm
         rx = int(math.ceil(r / p.hx))
         ry = int(math.ceil(r / p.hy))
-        rows, cols, vals = [], [], []
         active_idx = -np.ones((nely, nelx), dtype=int)
-        active_idx[self.active] = np.arange(int(self.active.sum()))
-        self.active_idx = active_idx
-        for ey in range(nely):
-            for ex in range(nelx):
-                if not self.active[ey, ex]:
-                    continue
-                i = active_idx[ey, ex]
-                for jy in range(max(0, ey - ry), min(nely, ey + ry + 1)):
-                    for jx in range(max(0, ex - rx), min(nelx, ex + rx + 1)):
-                        if not self.active[jy, jx]:
-                            continue
-                        dist = math.hypot((ex - jx) * p.hx, (ey - jy) * p.hy)
-                        w = r - dist
-                        if w > 0:
-                            rows.append(i)
-                            cols.append(active_idx[jy, jx])
-                            vals.append(w)
         n = int(self.active.sum())
-        self.H = sparse.csc_matrix((vals, (rows, cols)), shape=(n, n))
+        active_idx[self.active] = np.arange(n)
+        self.active_idx = active_idx
+        rows, cols, vals = [], [], []
+        # one neighbour offset at a time, for all cells at once
+        for dy in range(-min(ry, nely - 1), min(ry, nely - 1) + 1):
+            for dx in range(-min(rx, nelx - 1), min(rx, nelx - 1) + 1):
+                w = r - math.hypot(dx * p.hx, dy * p.hy)
+                if w <= 0:
+                    continue
+                here = active_idx[max(0, -dy):nely - max(0, dy), max(0, -dx):nelx - max(0, dx)]
+                there = active_idx[max(0, dy):nely - max(0, -dy), max(0, dx):nelx - max(0, -dx)]
+                both = (here >= 0) & (there >= 0)
+                rows.append(here[both])
+                cols.append(there[both])
+                vals.append(np.full(int(both.sum()), w))
+        self.H = sparse.csc_matrix(
+            (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n))
         self.Hs = np.asarray(self.H.sum(axis=1)).ravel()
         self.Hs[self.Hs == 0] = 1.0
 
@@ -542,13 +540,12 @@ class _Solver:
         """dCompliance/dDesign and dVolume/dDesign through the density filter."""
         dc = np.zeros_like(dc_dphys)
         dv = np.zeros_like(dc_dphys)
-        dc[self.active] = self.H.T @ (dc_dphys[self.active] / self.Hs)
-        dv[self.active] = self.H.T @ (np.ones(int(self.active.sum())) / self.Hs)
-        # passive-solid rows of phys are pinned at 1, so their filter output is
-        # not a function of the design; zeroing via designable mask below is
-        # the whole correction because solid cells are never design variables
-        # and their contribution enters only through neighbours' filter rows,
-        # which the transpose already accounts for.
+        # Protected cells stay at 1 whatever the design does, so neither their
+        # compliance nor their volume passes through the filter to the cells
+        # beside them.
+        follows = (~self.solid)[self.active].astype(float)
+        dc[self.active] = self.H.T @ (follows * dc_dphys[self.active] / self.Hs)
+        dv[self.active] = self.H.T @ (follows / self.Hs)
         return dc, dv
 
 
@@ -691,43 +688,45 @@ def marching_squares(field_values, threshold):
 
     Returns a list of (points, depth) where points is an (n, 2) array in
     cell-centre coordinates (x = column, y = row) and depth is the nesting
-    depth (0 = outer boundary, 1 = hole, ...). The field is padded with a
-    zero border so every loop closes inside the padded lattice.
+    depth (0 = outer boundary, 1 = hole, ...). The border added around the
+    field closes every loop, exactly on the edge of the grid (half a cell
+    beyond the outermost centres) where material reaches it.
     """
-    f = np.pad(np.asarray(field_values, dtype=float), 1, mode="constant")
+    f = np.pad(np.asarray(field_values, dtype=float), 1, mode="edge")
+    ring = np.ones(f.shape, dtype=bool)
+    ring[1:-1, 1:-1] = False
+    f[ring] = np.minimum(2.0 * threshold - f[ring], threshold - 1e-9)
     segments = []          # ((x1, y1), (x2, y2)) in padded coordinates
-    nrows, ncols = f.shape
-    for j in range(nrows - 1):
-        for i in range(ncols - 1):
-            corners = [f[j, i], f[j, i + 1], f[j + 1, i + 1], f[j + 1, i]]  # BL BR TR TL
-            case = sum((1 << k) for k in range(4) if corners[k] >= threshold)
-            if case in (0, 15):
-                continue
-            # edge crossing points: bottom, right, top, left
-            def interp(pa, pb, va, vb):
-                t = 0.5 if vb == va else (threshold - va) / (vb - va)
-                return (pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1]))
-            pts = {
-                "B": interp((i, j), (i + 1, j), corners[0], corners[1]),
-                "R": interp((i + 1, j), (i + 1, j + 1), corners[1], corners[2]),
-                "T": interp((i, j + 1), (i + 1, j + 1), corners[3], corners[2]),
-                "L": interp((i, j), (i, j + 1), corners[0], corners[3]),
-            }
-            table = {
-                1: [("L", "B")], 2: [("B", "R")], 3: [("L", "R")], 4: [("R", "T")],
-                6: [("B", "T")], 7: [("L", "T")], 8: [("T", "L")], 9: [("B", "T")],
-                11: [("R", "T")], 12: [("R", "L")], 13: [("B", "R")], 14: [("L", "B")],
-            }
-            if case == 5:      # saddle BL+TR
-                pairs = [("L", "T"), ("B", "R")] if np.mean(corners) >= threshold \
-                    else [("L", "B"), ("R", "T")]
-            elif case == 10:   # saddle BR+TL
-                pairs = [("L", "B"), ("R", "T")] if np.mean(corners) >= threshold \
-                    else [("L", "T"), ("B", "R")]
-            else:
-                pairs = table[case]
-            for a, b in pairs:
-                segments.append((pts[a], pts[b]))
+    above = (f >= threshold).astype(int)
+    cases = above[:-1, :-1] + 2 * above[:-1, 1:] + 4 * above[1:, 1:] + 8 * above[1:, :-1]
+    for j, i in np.argwhere((cases > 0) & (cases < 15)).tolist():
+        corners = [float(v) for v in (f[j, i], f[j, i + 1], f[j + 1, i + 1], f[j + 1, i])]  # BL BR TR TL
+        case = int(cases[j, i])
+        # edge crossing points: bottom, right, top, left
+        def interp(pa, pb, va, vb):
+            t = 0.5 if vb == va else (threshold - va) / (vb - va)
+            return (pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1]))
+        pts = {
+            "B": interp((i, j), (i + 1, j), corners[0], corners[1]),
+            "R": interp((i + 1, j), (i + 1, j + 1), corners[1], corners[2]),
+            "T": interp((i, j + 1), (i + 1, j + 1), corners[3], corners[2]),
+            "L": interp((i, j), (i, j + 1), corners[0], corners[3]),
+        }
+        table = {
+            1: [("L", "B")], 2: [("B", "R")], 3: [("L", "R")], 4: [("R", "T")],
+            6: [("B", "T")], 7: [("L", "T")], 8: [("T", "L")], 9: [("B", "T")],
+            11: [("R", "T")], 12: [("R", "L")], 13: [("B", "R")], 14: [("L", "B")],
+        }
+        if case == 5:      # saddle BL+TR
+            pairs = [("L", "T"), ("B", "R")] if np.mean(corners) >= threshold \
+                else [("L", "B"), ("R", "T")]
+        elif case == 10:   # saddle BR+TL
+            pairs = [("L", "B"), ("R", "T")] if np.mean(corners) >= threshold \
+                else [("L", "T"), ("B", "R")]
+        else:
+            pairs = table[case]
+        for a, b in pairs:
+            segments.append((pts[a], pts[b]))
     loops = _stitch(segments)
     # back to unpadded cell-centre coordinates
     loops = [pts - 1.0 for pts in loops if len(pts) >= 3]
@@ -811,7 +810,7 @@ def simplify_polygon(points, tol=0.15):
             if norm == 0:
                 dists.append(np.hypot(*(np.array(p) - a)))
             else:
-                dists.append(abs(np.cross(ab, np.array(p) - a)) / norm)
+                dists.append(abs(ab[0] * (p[1] - a[1]) - ab[1] * (p[0] - a[0])) / norm)
         if not dists or max(dists) <= tol:
             return [chain[0], chain[-1]]
         k = int(np.argmax(dists)) + 1

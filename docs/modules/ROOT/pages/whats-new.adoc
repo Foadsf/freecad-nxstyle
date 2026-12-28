@@ -24,6 +24,12 @@ image::machine-running.png[The motorised arm running, with its signals in the di
 xref:machines.adoc[Read about motors, sensors and running machines].
 It is a virtual twin, not real time and not hardware in the loop.
 
+== Topology optimization of plates
+
+*Topology Optimization* on the Pre/Post ribbon takes a plate with its bores, locks and loads, and finds where the material is needed.
+The design grows on the plate while it is computed, and OK makes a body that you can edit, re-run and export as checked STEP.
+xref:topology-optimization.adoc[Read about topology optimization].
+
 == NX journals
 
 Play Python journals written for NX Open with kbd:[Alt+F8], or without a window with `launch_nx.py --journal`.

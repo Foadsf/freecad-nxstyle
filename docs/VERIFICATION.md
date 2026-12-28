@@ -56,7 +56,7 @@ The `freecad` stage looks for its command in this order:
    because you pointed at a specific one.
 2. `freecadcmd` / `FreeCADCmd` on `PATH`.
 
-A script that needs the window says `launch_nx.py --run` in its header and is not part of this stage; run it that way (for the dialogs: `fc_direct_ui.py`, `fc_assembly_panels.py` and `fc_analysis_dialogs.py`; `--env NXSTYLE_ONLY=compare` runs only the parts of one whose name contains that). Each `tests/fc_*.py` script documents its own invocation in its header
+A script that needs the window says `launch_nx.py --run` in its header and is not part of this stage; run it that way (for the dialogs: `fc_direct_ui.py`, `fc_assembly_panels.py`, `fc_analysis_dialogs.py` and `fc_topopt_ui.py`; `--env NXSTYLE_ONLY=compare` runs only the parts of one whose name contains that). Each `tests/fc_*.py` script documents its own invocation in its header
 (`NXSTYLE_OUT=folder freecadcmd tests/fc_<name>.py`); the harness mirrors
 that, with a fresh `NXSTYLE_OUT` directory per script (some scripts do not
 create it, and their `results.txt` files must not clobber each other).

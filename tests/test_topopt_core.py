@@ -70,6 +70,38 @@ class Sensitivity(unittest.TestCase):
             self.assertAlmostEqual(fd, dc[ey, ex], delta=1e-4 * max(1.0, abs(fd)),
                                    msg=f"cell {(ey, ex)}")
 
+    def test_sensitivities_beside_protected_collars(self):
+        """Collars stay solid whatever the design does: beside them the gradient was 69% off, volume 58%."""
+        problem = tc.bore_plate_problem(60, 40)
+        solver = tc._Solver(problem)
+        x = np.where(solver.designable, 0.3 + 0.4 * np.random.default_rng(1).random((40, 60)), 0.0)
+        x[solver.solid] = 1.0
+        dc, dv = solver.chain_rule(solver.analyse(solver.physical(x), 3.0)[1])
+        solid = np.pad(solver.solid, 1)
+        beside = (solid[2:, 1:-1] | solid[:-2, 1:-1] | solid[1:-1, 2:] | solid[1:-1, :-2]) & solver.designable
+        cells = np.argwhere(beside)
+        self.assertGreater(len(cells), 20)
+        for ey, ex in cells[::len(cells) // 6].tolist():
+            compliance, volume = [], []
+            for step in (1e-5, -1e-5):
+                moved = x.copy()
+                moved[ey, ex] += step
+                field = solver.physical(moved)
+                compliance.append(solver.analyse(field, 3.0)[0])
+                volume.append(field.sum())
+            self.assertAlmostEqual((compliance[0] - compliance[1]) / 2e-5 / dc[ey, ex], 1.0, delta=1e-3)
+            self.assertAlmostEqual((volume[0] - volume[1]) / 2e-5 / dv[ey, ex], 1.0, delta=1e-6)
+
+    def test_filter_weights_are_the_cone_over_the_neighbours(self):
+        problem = tc.cantilever_problem(9, 6, hx=2.0, hy=1.5, passive_void=np.arange(54).reshape(6, 9) % 11 == 5)
+        problem.filter_radius_mm = 4.0
+        solver = tc._Solver(problem)
+        cells = np.argwhere(solver.active)
+        self.assertEqual(solver.H.shape, (len(cells), len(cells)))
+        apart = cells[:, None, :] - cells[None, :, :]
+        weights = np.maximum(0.0, 4.0 - np.hypot(apart[..., 1] * 2.0, apart[..., 0] * 1.5))
+        self.assertLess(float(np.abs(solver.H.toarray() - weights).max()), 1e-12)
+
 
 class Benchmarks(unittest.TestCase):
     def test_mbb_beam_improves_far_below_uniform_at_equal_volume(self):
@@ -202,6 +234,15 @@ class Extraction(unittest.TestCase):
         area = abs(tc.polygon_area(loops[0][0]))
         # level set radius sqrt(50 ln 2) -> area pi * 50 * ln 2
         self.assertAlmostEqual(area, np.pi * 50 * np.log(2), delta=3.0)
+
+    def test_material_ends_on_the_edge_of_the_grid(self):
+        """At any threshold: the body stuck out of the plate by a part of a cell, or fell short of it."""
+        for threshold in (0.2, 0.5, 0.9):
+            loops = tc.marching_squares(np.ones((6, 10)), threshold)
+            self.assertEqual(len(loops), 1)
+            points = loops[0][0]
+            for got, want in zip((*points.min(axis=0), *points.max(axis=0)), (-0.5, -0.5, 9.5, 5.5)):
+                self.assertAlmostEqual(got, want, delta=1e-6, msg=f"threshold {threshold}")
 
 
 class Validation(unittest.TestCase):
