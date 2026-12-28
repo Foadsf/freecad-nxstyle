@@ -203,7 +203,7 @@ class ExtrudeTutorials:
 
     def ae_sketch_in_edit(self, what):
         self.wait_for(f"{what}: sketch in edit", lambda: self.edited_sketch() is not None)
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.info[f"AE {what}: no sketch"] = {"controller busy": self.ae_ctl().busy(),
                                                   "dialog": bool(Gui.Control.activeDialog()),

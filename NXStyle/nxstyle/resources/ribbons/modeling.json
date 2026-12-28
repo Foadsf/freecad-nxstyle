@@ -137,6 +137,9 @@
       {"name": "Volume Claims", "items": [
         {"cmd": "NXStyle_VolumeClaim", "label": "Volume Claim", "size": "large"},
         {"cmd": "NXStyle_CheckVolumeClaims", "label": "Check Volume Claims", "size": "large"}
+      ]},
+      {"name": "Examples", "items": [
+        {"cmd": "NXStyle_ExampleGuideWheel", "label": "Guide Wheel Parts"}
       ]}
     ]},
     {"name": "Curve", "groups": [
@@ -270,6 +273,9 @@
         {"cmd": "NXStyle_ImportParametricSTEP", "label": "Import STEP with Parameters"},
         {"cmd": "NXStyle_CheckSTEP", "label": "Check STEP"},
         {"cmd": "NXStyle_PublishPackage", "label": "Publish Release Package", "size": "large"}
+      ]},
+      {"name": "Examples", "items": [
+        {"cmd": "NXStyle_ExampleFlange", "label": "Bearing Flange"}
       ]}
     ]},
     {"include": "common:View"},

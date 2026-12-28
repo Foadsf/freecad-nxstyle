@@ -65,6 +65,20 @@ class ApplyTests(unittest.TestCase):
         self.assertIs(view.GetBool("CornerCoordSystem", None), False)     # NXStyle draws the triad lower-left
         self.assertIsNone(view.GetBool("ShowNaviCube", None))             # left to the profile's user.cfg
 
+    def test_sketch_curves_can_be_seen_on_the_background(self):
+        # FreeCAD's default is white, which NX-Style's light background swallows
+        tree = {VIEW: Group()}
+        tree[VIEW].SetUnsigned("EditedEdgeColor", 0x112233FF)              # chosen by the user
+        self.apply(tree)
+        self.assertEqual(tree[VIEW].GetUnsigned("SketchEdgeColor", 0), 0x212529FF)
+        self.assertEqual(tree[VIEW].GetUnsigned("EditedEdgeColor", 0), 0x112233FF)
+        with mock.patch.dict(sys.modules, freecad(tree)):
+            sys.modules.pop("nxstyle.prefs", None)
+            importlib.import_module("nxstyle.prefs").set_background("dark")
+        sys.modules.pop("nxstyle.prefs", None)
+        self.assertEqual(tree[VIEW].GetUnsigned("SketchEdgeColor", 0), 0xF1F3F5FF)
+        self.assertEqual(tree[VIEW].GetUnsigned("EditedEdgeColor", 0), 0x112233FF)
+
     def test_smooth_edges_unless_the_user_chose(self):
         tree = {}
         self.apply(tree)

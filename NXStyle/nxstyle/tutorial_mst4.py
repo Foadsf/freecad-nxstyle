@@ -1497,7 +1497,7 @@ class MstFastenerTutorials:
 
     def aq_polygon(self):
         self.wait_for("aq: sketch in edit", lambda: self.edited_sketch() is not None)
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Polygon: centre at the top circle's centre, 6 sides, Side Length 0.246",
                       f"{self._aq_top} selected + ribbon '{self._fs_where} > Sketch'", FAIL, "no sketch in edit")
@@ -2066,7 +2066,7 @@ class MstArborPressTutorials:
 
     def at_pocket_rectangle(self):
         self.wait_for("at: pocket sketch in edit", lambda: self.edited_sketch() is not None)
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Pocket: Rectangular, on the top face", f"{self._at_top} + Sketch", FAIL, "no sketch in edit")
             raise RuntimeError("no sketch; tutorial AT cannot continue")
@@ -2530,7 +2530,7 @@ class MstUpperCasingTutorials:
 
     def ax_squares(self):
         self.wait_for("ax: sketch in edit", lambda: self.edited_sketch() is not None)
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Sketch the manhole on the datum plane", f"ribbon '{self._fs_where} > Sketch'", FAIL,
                       "no sketch in edit")
@@ -3396,7 +3396,7 @@ class MstHolderSolidTutorials:
 
     def aw_lugs(self):
         self.wait_for("aw: lug sketch in edit", lambda: self.edited_sketch() is not None)
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Sketch the lugs on the datum plane", f"ribbon '{self._fs_where} > Sketch'", FAIL,
                       "no sketch in edit")
@@ -3824,7 +3824,7 @@ class MstRockerArmTutorials:
         self.wait = 1500
 
     def av_hole_point(self, global_p, label):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step(label, f"{self._av_face} + ribbon '{self._av_where} > Hole'", FAIL, "no hole sketch")
             raise RuntimeError("no hole sketch; tutorial AV cannot continue")

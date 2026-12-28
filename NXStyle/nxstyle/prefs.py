@@ -127,7 +127,37 @@ def set_background(name):
         p.SetBool("Gradient", False)
         p.SetBool("RadialGradient", False)
         p.SetUnsigned("BackgroundColor", packed(top))
+    seed_sketch_colours(dark=max(int(c[i:i + 2], 16) for c in (top, bottom or top) for i in (1, 3, 5)) < 0x90)
     return label
+
+
+# FreeCAD's own sketch colours for its light and its dark theme (its preference packs). Its default, white curves for
+# a dark background, cannot be seen on NX-Style's light one: name -> (light, dark).
+SKETCH_COLOURS = {
+    "SketchEdgeColor": ("#212529", "#F1F3F5"), "SketchVertexColor": ("#212529", "#F1F3F5"),
+    "EditedEdgeColor": ("#495057", "#F1F3F5"), "EditedVertexColor": ("#212529", "#FA5252"),
+    "ConstructionColor": ("#3B5BDB", "#339AF0"), "InternalAlignedGeoColor": ("#3B5BDB", "#339AF0"),
+    "ExternalColor": ("#AE3EC9", "#CC5DE8"), "InvalidSketchColor": ("#FD7E14", "#FD7E14"),
+    "FullyConstrainedColor": ("#2F9E44", "#74B816"), "FullyConstraintElementColor": ("#2F9E44", "#00AA7F"),
+    "FullyConstraintConstructionElementColor": ("#91A7FF", "#92C6F0"),
+    "FullyConstraintConstructionPointColor": ("#2B8A3E", "#FAA7A7"),
+    "FullyConstraintInternalAlignmentColor": ("#91A7FF", "#92C6F0"),
+    "ConstrainedIcoColor": ("#E03131", "#FA5252"), "ConstrainedDimColor": ("#E03131", "#FA5252"),
+    "ExprBasedConstrDimColor": ("#E03131", "#FD7E14"), "NonDrivingConstrDimColor": ("#868E96", "#339AF0"),
+    "CursorTextColor": ("#212529", "#ADB5BD"), "CursorCrosshairColor": ("#212529", "#F1F3F5"),
+}
+
+
+def seed_sketch_colours(dark=False):
+    """Sketch colours that can be read on the background. A colour chosen in FreeCAD's Preferences is kept. Returns the
+    names written."""
+    p, out = App.ParamGet(VIEW), []
+    for name, pair in SKETCH_COLOURS.items():
+        now, wanted = p.GetUnsigned(name, 0), packed(pair[1 if dark else 0])
+        if now != wanted and now in (None, 0, *map(packed, pair)):
+            p.SetUnsigned(name, wanted)
+            out.append(name)
+    return out
 
 
 def unit_schemas():

@@ -1649,6 +1649,8 @@ def register(apps):
     table["NXStyle_DatumFeatureSymbol"] = gdt_ui.DatumFeatureSymbol()
     table["NXStyle_ToleranceStackup"] = stackup_ui.ToleranceStackup()
     table.update(pmi_ui.COMMANDS)
+    from . import samples
+    table.update(samples.COMMANDS)
     table.update(parametric_ui.COMMANDS)
     table["NXStyle_PublishPackage"] = package_ui.PublishPackage()
     table.update(carbon_ui.commands())

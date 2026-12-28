@@ -235,7 +235,7 @@ class PrecisionTutorials:
     def s_profile(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         pts = self.S_PROFILE + [self.S_PROFILE[0]]
