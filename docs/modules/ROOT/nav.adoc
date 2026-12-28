@@ -95,6 +95,10 @@
 * xref:tutorials/be.adoc[BE: Teaching a robot arm (Robotics)]
 * xref:tutorials/bf.adoc[BF: Accuracy of a linkage (Tolerances)]
 * xref:tutorials/bg.adoc[BG: The lightest linkage (Optimization)]
+* xref:tutorials/bh.adoc[BH: A fan rotor with twisted blades]
+* xref:tutorials/bi.adoc[BI: A guide wheel, assembled and exploded]
+* xref:tutorials/bj.adoc[BJ: A bearing flange with 3D PMI]
+* xref:tutorials/bk.adoc[BK: A piston engine at 3000 rpm]
 
 .Reference
 * xref:nx-to-freecad.adoc[NX commands and their FreeCAD equivalents]

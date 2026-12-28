@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Assemblies to try the Motion application on: a crank-rocker linkage whose lengths are in a spreadsheet, and
-a six-axis robot arm. They are ordinary assemblies, made with FreeCAD's own bodies, links and joints; the
+"""Assemblies to try the Motion application on: a crank-rocker linkage whose lengths are in a spreadsheet, a piston
+engine cut open, and a six-axis robot arm. They are ordinary assemblies, made with FreeCAD's own bodies, links and joints; the
 tutorials and the tests start from them."""
 
 import math
@@ -191,6 +191,78 @@ def fourbar(doc=None, crank=60.0, coupler=150.0, rocker=120.0, base=180.0, angle
                          ("Rocker", (0.45, 0.60, 0.35))):
         _paint(bodies[name], colour)
     return asm, links, joints
+
+
+# --------------------------------------------------------------------------
+# The piston engine: crank radius, rod length between the pins, piston diameter; mm
+ENGINE = {"crank": 25.0, "rod": 88.0, "bore": 44.0}
+
+
+def piston_height(angle, crank=ENGINE["crank"], rod=ENGINE["rod"]):
+    """The gudgeon pin's height over the crankshaft, with the crank at angle (radians) from the level."""
+    return crank * math.sin(angle) + math.sqrt(rod ** 2 - (crank * math.cos(angle)) ** 2)
+
+
+def engine(doc=None, angle=55.0):
+    """A single-cylinder engine, its cylinder cut open: crankcase, crankshaft with its flywheel, connecting rod and
+    piston. The crankshaft turns about Y, the piston moves along Z. Returns (assembly, parts by name, joints by name)."""
+    doc = doc or App.newDocument("PistonEngine")
+    asm = new_assembly(doc, "Piston engine")
+    r, long, bore = ENGINE["crank"], ENGINE["rod"], ENGINE["bore"] / 2
+    a = math.radians(angle)
+    px, pz, top = r * math.cos(a), r * math.sin(a), piston_height(a)
+    y = lambda radius, y0, length, x=0.0, z=0.0: _cylinder(radius, length, (x, y0, z), (0, 1, 0))         # noqa: E731
+    up = lambda radius, z0, height: _cylinder(radius, height, (0, 0, z0), (0, 0, 1))                      # noqa: E731
+    crown, low = long + r + 21, 52.0                # the cylinder's roof, and where it begins
+    case = up(bore + 7, low, crown + 9 - low)
+    for k in range(6):
+        case = case.fuse(up(bore + 19, low + 14 + 11.5 * k, 4))
+    case = case.fuse([up(bore + 12, low, 7), up(9, crown + 9, 12), Part.makeBox(96, 10, low + 62, V(-48, 24, -62)),
+                      Part.makeBox(120, 74, 10, V(-60, -28, -62)), y(19, 24, 26)])
+    case = case.cut([up(bore, low - 1, crown - low + 1), up(4, crown, 30), y(9, 0, 80),
+                     Part.makeBox(200, 100, 200, V(-100, -100, low - 0.01))])
+    case = case.cut([_cylinder(4.5, 20, (x, -14, -70), (0, 0, 1)) for x in (-46, 46)])
+    turn = lambda shape: shape.rotate(V(), V(0, 1, 0), -angle) or shape                                   # noqa: E731
+    web = y(15, 10, 9, r).fuse([y(17, 10, 9), Part.makeBox(r, 9, 28, V(0, 10, -14))])
+    weight = y(38, 10, 9).common(Part.makeBox(60, 40, 90, V(-68, 0, -45)))
+    wheel = y(56, 54, 14).cut([y(44, 53, 5), y(44, 63, 6)]).fuse(y(16, 52, 18))
+    wheel = wheel.cut([y(8, 40, 40, 30 * math.cos(math.radians(60 * k)), 30 * math.sin(math.radians(60 * k)))
+                       for k in range(6)])
+    shaft = web.fuse([weight, y(8.9, 10, 62), wheel, y(6.5, -11, 24, r)])
+    slope = math.degrees(math.atan2(top - pz, -px))
+    rod = y(14, -8, 14).fuse([y(10, -8, 14, long), Part.makeBox(long - 16, 8, 13, V(8, -5, -6.5))])
+    rod = rod.cut([y(6.6, -20, 40), y(5.1, -20, 40, long), Part.makeBox(long - 40, 2.5, 7, V(19, -6, -3.5)),
+                   Part.makeBox(long - 40, 2.5, 7, V(19, 1.5, -3.5))])
+    rod.rotate(V(), V(0, 1, 0), -slope)
+    rod.translate(V(px, 0, pz))
+    piston = up(bore - 0.1, top - 14, 32)
+    for z in (8, 12.5):
+        piston = piston.cut(up(bore + 1, top + z, 2).cut(up(bore - 1.6, top + z, 2)))
+    piston = piston.cut([up(bore - 4, top - 15, 26), Part.makeBox(60, 60, 14, V(-30, -60 - bore + 10, top - 15))])
+    piston = piston.fuse(y(5, -bore + 3, 2 * bore - 6, 0, top))
+    shapes = {"Crankcase": case, "Crankshaft": turn(shaft), "Rod": rod, "Piston": piston}
+    colours = {"Crankcase": (0.36, 0.58, 0.74), "Crankshaft": (0.76, 0.79, 0.82), "Rod": (0.88, 0.57, 0.23),
+               "Piston": (0.82, 0.67, 0.35)}
+    steel, parts = material(STEEL), {}
+    for name, shape in shapes.items():
+        o = asm.newObject("Part::Feature", name)
+        o.Shape = shape.removeSplitter()
+        o.ShapeMaterial = steel
+        parts[name] = o
+    doc.recompute()
+    ground(asm, parts["Crankcase"])
+    pin = lambda x, z: P(V(x, 0, z), R(V(0, 0, 1), V(0, 1, 0)))                                             # noqa: E731
+    upright = P(V(0, 0, top), R())
+    joints = {}
+    for name, kind, one, two, frame in (("Main", "Revolute", "Crankcase", "Crankshaft", pin(0, 0)),
+                                        ("BigEnd", "Revolute", "Crankshaft", "Rod", pin(px, pz)),
+                                        ("SmallEnd", "Revolute", "Rod", "Piston", pin(0, top)),
+                                        ("Cylinder", "Slider", "Crankcase", "Piston", upright)):
+        joints[name] = joint(asm, name, kind, (parts[one], frame), (parts[two], frame))
+    doc.recompute()
+    for name, o in parts.items():
+        _paint(o, colours[name])
+    return asm, parts, joints
 
 
 # --------------------------------------------------------------------------

@@ -97,9 +97,11 @@ NX's *Open in Window* is opening the part's own document; *Make Work Part* in th
 
 == Exploded views and parts lists
 
-* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, and they move apart while you set the *Direction* (away from the assembly's middle, or X, Y or Z), *Distance* and *Tracelines*. While exploded, the constraints are suppressed. Run the command again to work with a saved view: *Restore Assembly* moves the components back and restores the constraints, *Explode* applies it again, *Delete* removes it, and *Place on Drawing* puts the exploded shape, tracelines included, on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
+* *Exploded Views › Exploded View* saves an exploded view in the assembly: select components, and they move apart while you set the *Direction* (away from the assembly's middle, or X, Y or Z), *Distance* and *Tracelines*. While exploded, the constraints are suppressed. Select parts and run the command again, and *Edit Exploded View* moves them further in the same view, with a traceline for each move: that way a wheel comes up out of its bracket before its bushes come out of the wheel. Run it with nothing selected to work with a saved view: *Restore Assembly* moves the components back and restores the constraints, *Explode* applies it again, *Delete* removes it, and *Place on Drawing* puts the exploded shape, tracelines included, on a drawing page as a view of a saved shape; it is not a live NX explosion there. *New Explosion (drag)* is FreeCAD's drag-handle explosion.
 * *Reports › Bill of Materials* makes a spreadsheet with the parts and their quantities.
   NX puts the parts list on the drawing; a FreeCAD drawing can show the spreadsheet as a Tabular Note.
+
+image::tutorial-BI-04-exploded.png[A guide wheel taken apart in five moves, with tracelines]
 
 == Not offered
 
@@ -112,6 +114,7 @@ Tangent, Path and symmetric assembly constraints are likewise not offered; the A
 
 == See also
 
+* xref:tutorials/bi.adoc[Tutorial BI] -- a guide wheel from loose parts (*Assemblies › Examples*): Fit, Touch, parts list, exploded view.
 * xref:tutorials/g.adoc[Tutorial G] -- the Shaft Support, from Add Component to the parts list.
 * xref:tutorials/u.adoc[Tutorial U] -- volume claims and assembly clearance in a system layout.
 * xref:data-management.adoc[] -- Strata versions an assembly and its parts together.

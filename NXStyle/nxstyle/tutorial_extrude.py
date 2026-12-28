@@ -203,7 +203,7 @@ class ExtrudeTutorials:
 
     def ae_sketch_in_edit(self, what):
         self.wait_for(f"{what}: sketch in edit", lambda: self.edited_sketch() is not None)
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.info[f"AE {what}: no sketch"] = {"controller busy": self.ae_ctl().busy(),
                                                   "dialog": bool(Gui.Control.activeDialog()),
@@ -457,11 +457,13 @@ class ExtrudeTutorials:
     def ae_edit_cancel(self):
         doc = App.ActiveDocument
         pad = self.ae_pad()
-        cancel = None
-        for bb in self.tasks_dock().findChildren(QtWidgets.QDialogButtonBox):
-            b = bb.button(QtWidgets.QDialogButtonBox.Cancel)
-            if b is not None and b.isVisible():
-                cancel = b
+
+        def cancel_button():
+            found = [bb.button(QtWidgets.QDialogButtonBox.Cancel)
+                     for bb in self.tasks_dock().findChildren(QtWidgets.QDialogButtonBox)]
+            return next((b for b in found if b is not None and b.isVisible()), None)
+        self.wait_for("ae_finder_cancel: the button", lambda: cancel_button() is not None, timeout_ms=8000)
+        cancel = cancel_button()
         if cancel is not None:
             from .tutorial import qtest
             qtest().mouseClick(cancel, Qt.LeftButton)
@@ -545,11 +547,13 @@ class ExtrudeTutorials:
         from .tutorial import qtest
         doc = App.ActiveDocument
         started = self.ae_ctl().busy() and bool(Gui.Control.activeDialog())
-        cancel = None
-        for bb in self.tasks_dock().findChildren(QtWidgets.QDialogButtonBox):
-            b = bb.button(QtWidgets.QDialogButtonBox.Cancel)
-            if b is not None and b.isVisible():
-                cancel = b
+
+        def cancel_button():
+            found = [bb.button(QtWidgets.QDialogButtonBox.Cancel)
+                     for bb in self.tasks_dock().findChildren(QtWidgets.QDialogButtonBox)]
+            return next((b for b in found if b is not None and b.isVisible()), None)
+        self.wait_for("ae_finder_cancel: the button", lambda: cancel_button() is not None, timeout_ms=8000)
+        cancel = cancel_button()
         if cancel is not None:
             qtest().mouseClick(cancel, Qt.LeftButton)
         ended = self.wait_for("ae_finder_cancel", lambda: not self.ae_ctl().busy(), timeout_ms=8000)

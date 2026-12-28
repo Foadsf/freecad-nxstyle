@@ -134,6 +134,7 @@ class LaserCutTutorials:
 
     def ad_join(self):
         Gui.Selection.clearSelection()
+        self.shot("AD_panels.png")
         b, where = self.click_ribbon("Tabs and Slots")
         self.info["AD Tabs and Slots"] = where
         self.wait = 1500

@@ -6,20 +6,26 @@ Build a part, try an engineering workflow, or explore parametric design.
 The tutorials pair textbook and practical exercises with NX-Style steps and recorded replay outcomes.
 They explain what works the same way, what differs and where FreeCAD reaches a limit.
 
+The pictures below show what each one ends with; click one to start.
+Not sure? xref:#which[Choose by subject], or follow one of these paths:
+
 [.nx-learning-paths]
 * *Start with solid modeling* +
 xref:tutorials/a.adoc[The Adjuster] for a first sketch and extrude, xref:tutorials/ae.adoc[One Extrude, every way] for the command workflow, or the xref:tutorials/an.adoc[Arbor Press Plate] and xref:tutorials/ap.adoc[Impeller Shaft] for primitives, datums and holes.
 * *Develop your sketching skills* +
 Try the xref:tutorials/af.adoc[Arbor Press Base], xref:tutorials/ah.adoc[Impeller blade] and xref:tutorials/ak.adoc[Holder] for coordinates, tangent arcs and copied curves.
 * *Document and inspect a part* +
-Follow the xref:tutorials/t.adoc[guide bush to ISO GPS], xref:tutorials/aa.adoc[composite position evaluation] and xref:tutorials/ab.adoc[measurement capability] exercises.
+Put PMI on a xref:tutorials/bj.adoc[bearing flange], follow the xref:tutorials/t.adoc[guide bush to ISO GPS], xref:tutorials/aa.adoc[composite position evaluation] and xref:tutorials/ab.adoc[measurement capability] exercises.
 * *Work with assemblies and fabrication* +
-Make the xref:tutorials/g.adoc[Shaft Support assembly], check xref:tutorials/u.adoc[volume claims and clearance], then try a xref:tutorials/w.adoc[sheet-metal bracket] or xref:tutorials/ad.adoc[laser-cut tray].
+Assemble and explode a xref:tutorials/bi.adoc[guide wheel], make the xref:tutorials/g.adoc[Shaft Support assembly], check xref:tutorials/u.adoc[volume claims and clearance], then try a xref:tutorials/w.adoc[sheet-metal bracket] or xref:tutorials/ad.adoc[laser-cut tray].
 * *Explore algorithmic design* +
 Start with xref:tutorials/o.adoc[Katydid basics], then build a xref:tutorials/p.adoc[waffle canopy], xref:tutorials/q.adoc[faceted planter] or xref:tutorials/r.adoc[attractor-driven frames].
 * *Exchange and release the design* +
 Send xref:tutorials/al.adoc[design intent through STEP], inspect xref:tutorials/am.adoc[incoming STEP], follow a xref:tutorials/v.adoc[release and engineering change], or hand the release to xref:tutorials/bc.adoc[manufacturing in Carbon].
 
+== Every tutorial, by result
+
+include::partial$generated/tutorial-gallery.adoc[]
 == How to read the results
 
 The step tables are not written by hand.
@@ -32,6 +38,7 @@ The tables show its last runs on FreeCAD {replay-freecad}: {replay-steps} steps.
 * Parts are metric. The books work in inches; their sizes are typed in millimetres (2.5 in = 63.5 mm).
 * Where a book gives a size only in a figure, the tutorial page says so and gives the size used here.
 
+[#which]
 == Which one to start with
 
 [cols="1,3",options="header"]
@@ -53,14 +60,16 @@ The tables show its last runs on FreeCAD {replay-freecad}: {replay-steps} steps.
 | Formulas and expressions | xref:tutorials/j.adoc[J], xref:tutorials/k.adoc[K]
 | Design changes, parent/child, suppress | xref:tutorials/e.adoc[E], xref:tutorials/m.adoc[M]
 | Materials and mass | xref:tutorials/e.adoc[E]
-| Assemblies | xref:tutorials/g.adoc[G]
+| Blades and other skinned shapes: Through Curves | xref:tutorials/bh.adoc[BH]
+| Assemblies | xref:tutorials/bi.adoc[BI], xref:tutorials/g.adoc[G]
+| Exploded views | xref:tutorials/bi.adoc[BI]
 | Drawings | xref:tutorials/d.adoc[D], xref:tutorials/n.adoc[N], xref:tutorials/az.adoc[AZ], xref:tutorials/bb.adoc[BB]
 | GD&T | xref:tutorials/h.adoc[H]
 | Algorithmic modelling (a Grasshopper-style canvas) | xref:tutorials/o.adoc[O], xref:tutorials/p.adoc[P], xref:tutorials/q.adoc[Q], xref:tutorials/r.adoc[R]
 | Data trees: Graft, Flatten, lists that pair up | xref:tutorials/q.adoc[Q], xref:tutorials/p.adoc[P]
 | Attractors | xref:tutorials/r.adoc[R]
 | Tolerance stack-ups: worst case, RSS, Monte Carlo | xref:tutorials/s.adoc[S], xref:tutorials/t.adoc[T]
-| ISO GPS documentation: fits, the envelope, ISO 2768, 3D PMI, inspection plan | xref:tutorials/t.adoc[T]
+| ISO GPS documentation: fits, the envelope, ISO 2768, 3D PMI, inspection plan | xref:tutorials/bj.adoc[BJ], xref:tutorials/t.adoc[T]
 | Drawings made from the PMI | xref:tutorials/t.adoc[T], xref:tutorials/ba.adoc[BA]
 | Volume claims, assembly clearance and interference | xref:tutorials/u.adoc[U]
 | Release, engineering change, release packages | xref:tutorials/v.adoc[V]
@@ -77,7 +86,7 @@ The tables show its last runs on FreeCAD {replay-freecad}: {replay-steps} steps.
 | Checking a STEP file against ISO 10303 and its application protocol's schema | xref:tutorials/al.adoc[AL], xref:tutorials/am.adoc[AM]
 | The bill of materials in a STEP file | xref:tutorials/am.adoc[AM]
 | Sketches sent as ISO 10303-112 commands | xref:tutorials/am.adoc[AM]
-| Mechanisms: drivers, driver torque, joint reactions, animation, graphs | xref:tutorials/bd.adoc[BD]
+| Mechanisms: drivers, driver torque, joint reactions, animation, graphs | xref:tutorials/bd.adoc[BD], xref:tutorials/bk.adoc[BK]
 | Robot arms: inverse kinematics, moves, joint torques, payload, workspace, URDF | xref:tutorials/be.adoc[BE]
 | A mechanism's accuracy from tolerances and play; clearance over a motion | xref:tutorials/bf.adoc[BF]
 | Dimensions found for the least mass; a swept volume, and Volume Claims over a motion | xref:tutorials/bg.adoc[BG]
@@ -109,6 +118,7 @@ include::partial$outcome-legend.adoc[]
 * Tutorial AM is ours: the fixture and the bracket profile; the commands follow ISO 10303-112 clause 4.2.2 (selection by ISO 10303-55).
 * Tutorial BC is ours: tutorial V's guide bush handed to manufacturing; the records are Carbon's (https://docs.carbon.ms[Carbon's documentation]).
 * Tutorial BD is ours; its swing angle follows from two triangles.
+* Tutorials BH, BI, BJ and BK are ours, with parts drawn for them; BK's piston is checked against the closed form of the slider-crank.
 * Ming C. Leu, Wenjin Tao, Amir Ghazanfari and Krishna Kolan, _NX 12 for Engineering Design_ (Missouri University of Science and Technology), sections 3.5 and 3.6: tutorials AF, AG, AH, AJ and AK; sections 4.2.1, 4.3 and 4.5.1: tutorial AN; section 4.2.2: tutorial AP; section 4.4: tutorial AO; sections 4.7.1 and 4.7.2: tutorials AQ and AR; sections 4.7.3, 4.7.4 and 4.7.5: tutorials AS, AT and AU; exercise 4.10.1: tutorial AV; exercise 4.10.2: tutorial AW; exercise 4.10.3: tutorial AX; exercise 4.10.4: tutorial AY; sections 5.2 to 5.4: tutorial AZ; section 5.5: tutorial BA; section 5.6: tutorial BB (exercise 5.7 is not replayed).
 * ISO values (ISO 286 limits, ISO 2768 general tolerances) were checked against two published tables each; the unit tests also compare them with the ISO 286-1 formulas.
 

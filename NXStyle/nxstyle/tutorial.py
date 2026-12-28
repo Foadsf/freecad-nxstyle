@@ -44,6 +44,7 @@ from .tutorial_mst4 import (MstArborPressTutorials, MstDieCavityTutorials, MstFa
                             MstShaftTutorials, MstUpperCasingTutorials)
 from .tutorial_mst5 import MstBoltDrawingTutorials, MstImpellerPMITutorials, MstRackDrawingTutorials
 from .tutorial_precision import PrecisionTutorials
+from .tutorial_showcase import ShowcaseTutorials
 from . import harness_result
 from .widget_click import click_check_box
 
@@ -156,7 +157,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
              MstPlateTutorials, MstLowerCasingTutorials, MstShaftTutorials, MstFastenerTutorials,
              MstArborPressTutorials, MstImpellerSolidTutorials, MstUpperCasingTutorials, MstDieCavityTutorials,
              MstRockerArmTutorials, MstHolderSolidTutorials, MstRackDrawingTutorials, MstImpellerPMITutorials,
-             MstBoltDrawingTutorials):
+             MstBoltDrawingTutorials, ShowcaseTutorials):
     def __init__(self, shell):
         self.shell = shell
         self.rows = []
@@ -166,6 +167,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.misread = []          # typed numbers a field read back as another value (fail the next step)
         self.modals = ModalWatcher()
         self.plan_problems = []
+        self.expected = None       # (test, deadline): what the next step waits for
         self.steps = list(self.plan())
         self.planned = [fn.__name__ for fn in self.steps]
         self.ran, self.dropped = [], []      # run, and skipped after a failure in their tutorial
@@ -178,11 +180,24 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.rows.append({"tutorial": self.tutorial, "n": sum(1 for r in self.rows if r["tutorial"] == self.tutorial) + 1,
                           "nx": nx, "replay": how, "outcome": outcome, "detail": str(detail)})
 
-    def shot(self, name):
+    def shot(self, name, fit=True):
+        """A picture of the main window and, when it shows a finished model, one of the model alone (pictures.py)."""
+        from . import pictures
+        path = os.path.join(OUT, name)
         try:
-            Gui.getMainWindow().grab().save(os.path.join(OUT, name))
+            pictures.window(path, fit)
+            if pictures.is_result():
+                pictures.part(pictures.beside(path))
         except Exception as e:
             self.info[name] = str(e)
+
+    def result_picture(self, name, **how):
+        """The model alone, as pictures.part() shows it: look, finishes, hide."""
+        from . import pictures
+        try:
+            pictures.part(os.path.join(OUT, name), **how)
+        except Exception as e:
+            self.info[name] = f"{type(e).__name__}: {e}"
 
     # ------------------------------------------------------------- UI helpers
     def nav(self):
@@ -192,6 +207,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return Gui.ActiveDocument.ActiveView
 
     def key(self, seq):
+        if seq == "Ctrl+N":              # the next step waits for the new part, as a user does (next)
+            before = set(App.listDocuments())
+            self.expected = (lambda: self.new_file_open(before), time.monotonic() + 45)
         from .smoke import decode
         f = self.nav()
         app = QtWidgets.QApplication.instance()
@@ -404,6 +422,12 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def edited_sketch(self):
         return self.shell._edited_sketch()
 
+    def sketch_opened(self, timeout_ms=20000):
+        """The sketch being edited, once it has opened: on a busy computer that takes seconds after the plane is
+        picked, and a user waits for it. None when it never opens."""
+        self.wait_for("the sketch opens", lambda: self.edited_sketch() is not None, timeout_ms)
+        return self.edited_sketch()
+
     @staticmethod
     def rebuild(sketch, lines=(), circles=(), constraints=()):
         """Exact geometry with the dimensions the book types (Rapid Dimension values)."""
@@ -501,10 +525,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         Y = list(getattr(self, "Y_STEPS", lambda: [])())
         Z = list(getattr(self, "Z_STEPS", lambda: [])())
         (AA, AB, AC, AD, AE, AF, AG, AH, AJ, AK, AL, AM, AN, AO, AP, AQ, AR, AS, AT, AU, AV, AW, AX, AY, AZ, BA, BB, BC,
-         BD, BE, BF, BG) = (
+         BD, BE, BF, BG, BH, BI, BJ, BK) = (
             list(getattr(self, f"{k}_STEPS", lambda: [])())
             for k in ("AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ",
-                      "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG"))
+                      "AR", "AS", "AT", "AU", "AV", "AW", "AX", "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG", "BH",
+                      "BI", "BJ", "BK"))
         wanted = [w.strip() for w in (os.environ.get("NXSTYLE_TUTORIALS") or ALL_TUTORIALS).upper().split(",") if w.strip()]
         if "AZ" in wanted and "AT" not in wanted:    # AZ draws tutorial AT's rack
             wanted.insert(wanted.index("AZ"), "AT")
@@ -529,7 +554,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         if "AW" in wanted and "AK" not in wanted:    # AW models the holder from AK's sketch
             wanted.insert(wanted.index("AW"), "AK")
         if "NXStyle_MotionSolve" not in Gui.listCommands() or not _jmodelica():
-            wanted = [w for w in wanted if w not in ("BD", "BE", "BF", "BG")]  # Motion off, or JModelica not installed
+            wanted = [w for w in wanted if w not in ("BD", "BE", "BF", "BG", "BK")]  # Motion off, or JModelica not installed
         # A requested tutorial must not vanish silently: an unknown key, a tutorial with no steps
         # (its mixin method missing), or one whose add-on workbench is absent although the launcher
         # expected it loaded becomes a FAILED row in finish(). Only an add-on turned off explicitly
@@ -543,7 +568,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                            ("AA", AA), ("AB", AB), ("AC", AC), ("AD", AD), ("AE", AE), ("AF", AF), ("AG", AG), ("AH", AH), ("AJ", AJ),
                            ("AK", AK), ("AL", AL), ("AM", AM), ("AN", AN), ("AO", AO), ("AP", AP), ("AQ", AQ), ("AR", AR), ("AS", AS),
                            ("AT", AT), ("AU", AU), ("AV", AV), ("AW", AW), ("AX", AX), ("AY", AY), ("AZ", AZ),
-                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG)))
+                           ("BA", BA), ("BB", BB), ("BC", BC), ("BD", BD), ("BE", BE), ("BF", BF), ("BG", BG), ("BH", BH), ("BI", BI), ("BJ", BJ),
+                           ("BK", BK)))
         for key, steps in by_key.items():   # canonical order, whatever order they were asked in
             if key not in wanted:
                 continue
@@ -704,7 +730,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1800
 
     def a_rectangle(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Rectangle on the face", "-", FAIL, f"no sketch in edit; modals {self.modals.seen}")
             raise RuntimeError("tutorial A: no sketch on the face")
@@ -837,6 +863,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.step(label, "render of the graphics window", SAME if frac > 0.02 else FAIL,
                   f"{frac:.1%} of the view shows the part (an occupancy check: something is drawn; the shape "
                   "itself is checked by its geometry)")
+        self.result_picture(name.replace(".png", "-part.png"))
 
     @staticmethod
     def saved_comment(path):
@@ -939,7 +966,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1500
 
     def b_circles(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Circle tool", "-", FAIL, "no sketch in edit")
             raise RuntimeError("tutorial B: no sketch")
@@ -995,7 +1022,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1500
 
     def b_lines(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             self.step("Line tool", "-", FAIL, "no sketch in edit")
             raise RuntimeError("tutorial B: no revolve sketch")
@@ -1177,7 +1204,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def draw_clicks(self, key, pts):
         """Start a sketch tool by key, click the given sketch points, end it with MB2."""
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         span = max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
         self.frame_sketch(sk, (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, span * 1.8)
@@ -1235,7 +1262,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def c_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         _, tool, n, ended = self.draw_clicks("R", [(-1.5 * IN, -1.0 * IN), (1.5 * IN, 1.0 * IN)])
@@ -1362,7 +1389,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def c_hole_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError(f"no hole sketch in edit; modals {self.modals.seen}")
         _, tool, n, ended = self.draw_clicks("O", [(0, 0), (0.125 * IN, 0)])
@@ -1432,7 +1459,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def d_profile(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         pts = [(x * IN, y * IN) for (x, y) in self.HALF] + [(self.HALF[0][0] * IN, self.HALF[0][1] * IN)]
@@ -1494,7 +1521,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def d_leader_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no leader sketch in edit")
         inv = sk.getGlobalPlacement().inverse()
@@ -1929,7 +1956,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def e_profile(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         pts = [self.g2s(sk, x, 0, z) for (x, z) in self.E_PROFILE]
@@ -1976,7 +2003,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def e_end_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on the bottom face")
         base = self._e_base
@@ -2087,7 +2114,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def e_hole_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no hole sketch in edit")
         tip = self.body().Tip
@@ -2132,7 +2159,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def e_cut_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no cut sketch in edit")
         corners = [self.g2s(sk, 0.75, y, z) for (y, z) in ((-0.5, 1.25), (0.5, 1.25), (0.5, 2.0), (-0.5, 2.0))]
@@ -2398,7 +2425,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def f_profile(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         pts = [self.g2s(sk, 0, y, z) for (y, z) in ((0, 0), (2.0, 0), (2.0, 1.25), (0, 1.25))]
@@ -2448,7 +2475,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def f_handle_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no handle sketch in edit")
         corners = [self.g2s(sk, x, y, 0) for (x, y) in ((-0.375, 1.5), (0.375, 1.5), (0.375, 5.0), (-0.375, 5.0))]
@@ -2489,7 +2516,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1500
 
     def f_nozzle_sketch(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no nozzle sketch in edit")
         c, p0, pm, p1 = (App.Vector(*self.g2s(sk, 0, y, z), 0) for (y, z) in ((0, 0), (0.75, 0), (0, 0.75), (-0.75, 0)))
@@ -2783,7 +2810,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def f_vent_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no leader sketch in edit")
         x, y, w, h = self.VENT
@@ -2865,7 +2892,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         d2 = self.set_direction(2, 10, -0.25) if panel else {}
         if panel:
             panel._poll(force=True)                 # the preview follows on the panel's own timer
-        self.progress(f"f_pattern_dialog: d1 {d1}; d2 {d2}; error {getattr(panel, 'error', None)}")
+        self.progress(f"f_pattern_dialog: d1 {d1}; d2 {d2}; error {getattr(panel, 'error', None)}; open {getattr(panel, 'open', None)}; "
+                      f"feature {getattr(panel, 'feature_name', None)} in {panel.doc.Name if panel else None}; active {App.ActiveDocument.Name}; "
+                      f"last {[(o.Name, o.TypeId) for o in App.ActiveDocument.Objects[-4:]]}")
         pat = self.newest("PartDesign::LinearPattern")
         counts = {p: getattr(pat, p) for p in pat.PropertiesList if p.startswith("Occurrences")} if pat else {}
         if not pat or any(v > 100 for v in counts.values()):
@@ -3105,8 +3134,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return (new[-1] if new else None), where
 
     def touch_align(self, picks):
-        """Touch/Align: the two faces picked first, then the NX-named button and OK in its dialog."""
-        from .smoke_modal import button
+        """Touch/Align: the two faces picked first, then the NX-named button and MB2 = OK in its dialog."""
+        from . import feature_ui
         joints = lambda: [o for g in self.assembly().Group if g.TypeId == "Assembly::JointGroup"      # noqa: E731
                           for o in g.Group]
         before = {o.Name for o in joints()}
@@ -3115,25 +3144,18 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         for link, sub, p in picks:
             Gui.Selection.addSelection(App.ActiveDocument.Name, asm.Name, f"{link.Name}.{sub}", p.x, p.y, p.z)
             QtWidgets.QApplication.processEvents()
-        listed = []
-
-        def answer(w):
-            if w.objectName() != "nxTouchAlign":
-                return False
-            listed.append(w.picks_list.count())
-            button(w, QtWidgets.QDialogButtonBox.Ok).click()
-            return True
-        self.modals.handler = answer            # the replay's own watcher closes any dialog it is not told about
-        try:
-            _b, where = self.click_ribbon("Touch/Align")
-            QtWidgets.QApplication.processEvents()
-        finally:
-            self.modals.handler = None
+        _b, where = self.click_ribbon("Touch/Align")
+        self.wait_for("the Touch/Align dialog", lambda: feature_ui.current() is not None, 10000)
+        panel = feature_ui.current()
+        qtest().qWait(400)
+        self.mb2_click()
+        qtest().qWait(300)
+        if panel is not None and panel.open:
+            self.progress(f"touch_align: MB2 did not close the dialog, {panel.error}")
+            panel.cancel()
         App.ActiveDocument.recompute()
         new = [o for o in joints() if o.Name not in before]
-        self.progress(f"touch_align: picks listed {listed}, joints {[o.Name for o in new]}")
         return (new[-1] if new else None), where
-
     def solve(self):
         asm = self.assembly()
         try:
@@ -3367,10 +3389,45 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "the sketch value. The replay's parts are scripted, so the value is a property here")
 
     def g_explode(self):
-        self.step("Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode", "-",
-                  "skipped", "NX-Style's Exploded View takes a direction and one distance for the picked components; the "
-                  "self-test applies and restores one, the replay leaves it out")
+        """The book's two moves in one exploded view, then everything back."""
+        from . import assembly_host as host, feature_ui
+        home = {o.Name: App.Placement(o.Placement) for o in self.g_links()}
+        doc, asm, kinds = App.ActiveDocument, self.assembly(), []
 
+        def command(link=None, inches=0.0):
+            Gui.Selection.clearSelection()
+            if link is not None:
+                Gui.Selection.addSelection(doc.Name, asm.Name, f"{link.Name}.")
+            qtest().qWait(300)
+            _b, where = self.click_ribbon("Exploded View")
+            self.wait_for("the Exploded View dialog", lambda: feature_ui.current() is not None, 10000)
+            panel = feature_ui.current()
+            kinds.append(panel.kind)
+            if link is not None:
+                way = panel.fields["Way"]
+                way.setCurrentIndex(way.findData("Z"))
+                panel._chosen()
+                panel.fields["Distance"].set_value_mm(inches * IN)
+            qtest().qWait(500)
+            self.mb2_click()
+            qtest().qWait(400)
+            if panel.open:
+                panel.cancel()
+            return where
+        collar, screw = self._g["collar"], self._g["screw1"]
+        command(collar, 1.5)
+        where = command(screw, 2.0)
+        up = [o.Placement.Base.z - home[o.Name].Base.z for o in (collar, screw)]
+        views = len(host.exploded_views(asm))
+        Gui.Selection.clearSelection()
+        self.result_picture("G_exploded-part.png")
+        command()
+        back = all(self.same_place(o.Placement, home[o.Name], 1e-3) for o in self.g_links())
+        ok = abs(up[0] - 1.5 * IN) < 1e-3 and abs(up[1] - 2.0 * IN) < 1e-3 and views == 1 and back
+        self.step("Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode",
+                  f"ribbon '{where} > Exploded View', Along Z, for each part; again with nothing selected, Restore Assembly",
+                  DIFFERS if ok else FAIL, f"types {', '.join(kinds)}; moved up {up[0]:.1f} and {up[1]:.1f} mm; back in place "
+                  f"{back}. There is no Auto-explode by constraints")
     def g_bom(self):
         b, where = self.click_ribbon("Bill of Materials")
         self.wait_dialog("bom")
@@ -3888,7 +3945,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1500
 
     def i_outline(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         self._i_sk = sk
@@ -4195,7 +4252,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def i_offset(self):
         """Project Curve: the whole face; Offset Curve 15 mm inwards."""
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on the front face")
         tip = self.body().Tip
@@ -4478,7 +4535,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return None
 
     def j_profile(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         pts = [(10.0, 10.0), (110.0, 10.0), (80.0, 60.0)]
@@ -4834,7 +4891,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def k_profile(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         L = 48 * IN
@@ -4886,7 +4943,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def k_hole_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no hole sketch in edit")
         tip = self.body().Tip
@@ -5095,7 +5152,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.wait = 1500
 
     def l_rect(self):
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         _, tool, n, ended = self.draw_clicks("R", [(6.0, 4.0), (68.0, 43.0)])
@@ -5218,7 +5275,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def l_boss_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on the bottom face")
         base = self._l_base
@@ -5277,7 +5334,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def l_bore_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on the cylinder top")
         centre = App.Vector(0, 25, 40)
@@ -5330,7 +5387,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def l_hole_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no hole sketch")
         x, y = self.L_HOLE
@@ -5368,7 +5425,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def l_slot_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no slot sketch")
         tip = self.body().Tip
@@ -5539,7 +5596,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def m_profile(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         s, c, r = IN, self.M_C, self.M_R
@@ -5609,7 +5666,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def m_body_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on XZ")
         R = self.M_BODY_R
@@ -5671,7 +5728,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
 
     def m_rect_sketch(self):
         import Part
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on the front face")
         w, h = self.M_RECT
@@ -5712,7 +5769,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def m_drill_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no drill sketch")
         origin = next(o for o in self.body().Origin.OriginFeatures if o.TypeId == "App::Point")
@@ -5869,7 +5926,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def m_born_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch on XY")
         _, tool, n, ended = self.draw_clicks("O", [(0, 0), (0.3 * IN, 0)])
@@ -5924,7 +5981,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
     def m_circ_sketch(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no circular cut sketch")
         c = self.g2s(sk, 0, -self.M_BODY_W, 0)
@@ -6269,7 +6326,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         if not self.steps:
             self.finish()
             return
-        if self.building():
+        if self.building() or self.expecting():
             QtCore.QTimer.singleShot(200, self.next)
             return
         fn = self.steps.pop(0)
@@ -6291,6 +6348,24 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 self.dropped.append(self.steps.pop(0).__name__)
         self.ran.append(fn.__name__)
         QtCore.QTimer.singleShot(self.wait, self.next)
+
+    def new_file_open(self, before):
+        """Has the document that Ctrl+N makes opened, with what its template holds (a Body, an Assembly, a page)?"""
+        doc = App.ActiveDocument
+        return doc is not None and doc.Name not in before and bool(doc.Objects)
+
+    def expecting(self):
+        """Is what the last step asked for still on its way? A busy computer takes seconds to open a new file."""
+        test, until = self.expected or (None, 0)
+        if test is None:
+            return False
+        try:
+            if not test() and time.monotonic() < until:
+                return True
+        except Exception:
+            pass
+        self.expected = None
+        return False
 
     def building(self):
         """Is FreeCAD in the middle of a recompute, or a command still building its feature? Both run the event loop, so
@@ -6324,8 +6399,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         except Exception as e:
             left.append(f"error {e}")
         if left:
+            if (self.shell.current_app or {}).get("id") != "modeling":     # Ctrl+N makes what the application makes
+                self.shell.switch_application("modeling")
+                QtWidgets.QApplication.processEvents()
+                left.append("application")
             self.progress(f"clean slate: closed {left}")
-
     @staticmethod
     def commit_mb():
         """This process's committed memory (Windows PrivateUsage), or -1 elsewhere."""

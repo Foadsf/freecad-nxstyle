@@ -78,19 +78,18 @@ Delete the profile folder (or run `--reset-profile`) and it is gone.
 
 ## Screenshots
 
-All taken by the tutorial replay and the self-test on a hidden desktop, in FreeCAD 1.1.4 with NXStyle (see [docs/TUTORIAL-REPLAY.md](docs/TUTORIAL-REPLAY.md) for how each part was built).
+All taken by the tutorial replay in FreeCAD 1.1.4 with NXStyle; every part can be built by following its [tutorial](https://foadsf.github.io/freecad-nxstyle/nxstyle/tutorials/index.html).
 
-![Shaft Support assembly in the Assemblies application: NX constraint names on the ribbon, the assembly in the Part Navigator](docs/modules/ROOT/images/tutorial-G-shaft-support.png)
+![A bearing flange with datums, sizes, geometric tolerances and lengths in 3D](docs/modules/ROOT/images/tutorial-BJ-01-pmi.png)
 
 | | |
 |---|---|
-| ![GD&T plate drawing: datums A, B, C, basic dimensions, feature control frames](docs/modules/ROOT/images/tutorial-H-gdt-drawing.png) | ![Pulley drawing: right view and section A-A](docs/modules/ROOT/images/tutorial-D-drawing.png) |
-| GD&T drawing with NXStyle's Feature Control Frame and Datum Feature Symbol | Drafting: base view and section view |
-| ![Saddle Bracket with renamed features in the Part Navigator](docs/modules/ROOT/images/tutorial-E-saddle-bracket.png) | ![Dryer housing: shell, edge blends and a 5 × 10 vent pattern](docs/modules/ROOT/images/tutorial-F-dryer-housing.png) |
-| Modeling: renamed features, design changes, material and mass | Shell, Edge Blend and Pattern Feature |
-| ![Gasket with an associative 15 mm offset cut](docs/modules/ROOT/images/tutorial-I-gasket.png) | ![Strata's Versions and history panel among the navigators, and the PLM ribbon tab](docs/modules/ROOT/images/strata-plm.png) |
-| Sketch Extend, Trim, Fillet and an associative offset | Strata: versions and history, PLM tab |
-
+| ![A guide wheel in an exploded view with tracelines](docs/modules/ROOT/images/tutorial-BI-04-exploded.png) | ![A fan rotor with nine twisted blades](docs/modules/ROOT/images/tutorial-BH-03-fan.png) |
+| Assembly constraints, parts list and an exploded view | Revolve, Through Curves and a circular pattern |
+| ![A cutaway piston engine](docs/modules/ROOT/images/tutorial-BK-01-engine.png) | ![GD&T plate drawing: datums A, B, C, basic dimensions, feature control frames](docs/modules/ROOT/images/tutorial-H-gdt-drawing.png) |
+| Motion: the engine at 3000 rpm, checked against its closed form | GD&T drawing with NXStyle's Feature Control Frame and Datum Feature Symbol |
+| ![The NX-Style window in the Modeling application](docs/modules/ROOT/images/ui-modeling.png) | ![Strata's Versions and history panel among the navigators, and the PLM ribbon tab](docs/modules/ROOT/images/strata-plm.png) |
+| The window: ribbon, border bar, Part Navigator | Strata: versions and history, PLM tab |
 ## What it is not
 
 It is not identical to NX, and cannot be. FreeCAD and OpenCASCADE remain the underlying modeling kernel, and some NX-specific capabilities (such as constraint-preserving synchronous relations, lightweight tessellated assembly loading, or proprietary Parasolid schemas) stay outside scope. No Siemens assets are used. See [docs/FACT-CHECK.md](docs/FACT-CHECK.md) for what is and is not achievable and why.

@@ -971,6 +971,19 @@ def exploded_views(asm):
             if "NXExplodedSteps" in (o.PropertiesList or [])]
 
 
+def exploded_extend(doc, obj, steps):
+    """Further moves in a saved view: [(component, (x,y,z))], each from where the moves before it left the component.
+    The moves so far keep their length."""
+    def work():
+        before = [(name, vector) for name, vector, _length in exploded_steps_of(obj)]
+        obj.NXExplodedSteps = [json.dumps({"component": name, "vector": list(v)})
+                               for name, v in before + [(c.Name, v) for c, v in steps]]
+        obj.NXExplodedDistance = 0.0
+        return []
+
+    return _transact(doc, "Edit Exploded View", work)
+
+
 def exploded_steps_of(obj):
     steps = []
     for line in getattr(obj, "NXExplodedSteps", []) or []:
@@ -1055,7 +1068,9 @@ def exploded_shape(doc, asm, obj):
     """Compound of the exploded component shapes + tracelines, without
     moving anything (for the drawing view)."""
     import Part
-    vectors = {name: vector for name, vector, _l in exploded_steps_of(obj)}
+    moves = {}
+    for name, vector, _l in exploded_steps_of(obj):
+        moves.setdefault(name, []).append(App.Vector(*vector))
     shapes = []
     for comp in components(asm):
         if not getattr(comp, "Visibility", True) or getattr(comp, "Suppressed", False):
@@ -1064,15 +1079,18 @@ def exploded_shape(doc, asm, obj):
         if shape is None or shape.isNull():
             continue
         copy = shape.copy()
-        vector = vectors.get(comp.Name)
-        if vector:
-            center = shape.BoundBox.Center
+        path = moves.get(comp.Name)
+        if path:
+            whole = sum(path, App.Vector())
+            at = shape.BoundBox.Center
             if obj.NXExplodedApplied:      # the component already stands there
-                center = center - App.Vector(*vector)
+                at = at - whole
             else:
-                copy.translate(App.Vector(*vector))
-            if obj.NXTracelines:
-                shapes.append(Part.makeLine(center, center + App.Vector(*vector)))
+                copy.translate(whole)
+            for move in path if obj.NXTracelines else ():
+                if move.Length > 1e-7:
+                    shapes.append(Part.makeLine(at, at + move))
+                at = at + move
         shapes.append(copy)
     return Part.Compound(shapes) if shapes else None
 

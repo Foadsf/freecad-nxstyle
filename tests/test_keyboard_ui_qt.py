@@ -568,6 +568,24 @@ class KeyboardUiQt(unittest.TestCase):
         self.assertEqual(field.value(), 26)
         self.assertEqual(self.mouse, [])
 
+    def test_tab_row_makes_room_for_the_chosen_tab(self):
+        """The chosen tab is drawn bold: the row grows with it instead of scrolling the last tab away."""
+        ribbon = self.ribbon
+        for title in ("Assemblies", "Application and more"):
+            ribbon.tabs.addTab(title)
+            ribbon.stack.addWidget(QtWidgets.QWidget())
+        ribbon.tabs.setStyleSheet("QTabBar::tab { padding: 6px 14px; } QTabBar::tab:selected { font-weight: bold; }")
+        self.mw.resize(1500, 600)
+        self.mw.show()
+        self.app.processEvents()
+        for i in range(ribbon.tabs.count()):
+            ribbon.tabs.setCurrentIndex(i)
+            for _ in range(3):
+                self.app.processEvents()
+            last = ribbon.tabs.tabRect(ribbon.tabs.count() - 1)
+            self.assertGreaterEqual(ribbon.tabs.tabRect(0).left(), 0, ribbon.tabs.tabText(i))
+            self.assertLessEqual(last.right(), ribbon.tabs.width(), ribbon.tabs.tabText(i))
+
     def test_fields_outside_pointer_view_keep_their_keys(self):
         self.start_pointer()
         self.editor.setFocus()

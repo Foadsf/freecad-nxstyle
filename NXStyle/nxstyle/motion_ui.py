@@ -401,7 +401,7 @@ def write_fmu(model, path, found, done=None):
 # ------------------------------------------------------------------ examples
 def example(name):
     from . import motion_examples
-    title = {"fourbar": "Four-Bar Linkage", "arm": "Robot Arm"}[name]
+    title = {"fourbar": "Four-Bar Linkage", "engine": "Piston Engine", "arm": "Robot Arm"}[name]
     doc = App.newDocument(title.replace("-", "").replace(" ", ""))
     doc.openTransaction(title)
     result = getattr(motion_examples, name)(doc)
@@ -458,6 +458,9 @@ COMMANDS = {
     "NXStyle_MotionExampleFourBar": Command(
         "Four-Bar Linkage", "A new document with a crank-rocker linkage whose lengths are in a spreadsheet",
         "fourbar", lambda: example("fourbar"), "nothing"),
+    "NXStyle_MotionExampleEngine": Command(
+        "Piston Engine", "A new document with a single-cylinder engine, cut open: crankshaft, connecting rod and piston",
+        "engine", lambda: example("engine"), "nothing"),
     "NXStyle_MotionExampleArm": Command(
         "Robot Arm", "A new document with a six-axis robot arm", "arm", lambda: example("arm"), "nothing"),
 }

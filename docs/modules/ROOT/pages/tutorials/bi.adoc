@@ -1,0 +1,70 @@
+= Tutorial BI: A guide wheel, assembled and exploded
+:description: Assemble a guide wheel from six loose parts with Fix, Fit and Touch constraints, list its parts, and take it apart in an exploded view with tracelines.
+
+[horizontal]
+Source:: The parts are ours: *Assemblies › Examples › Guide Wheel Parts* opens them
+You learn:: Assembly Constraints (Fix, Fit with a seat, Touch), Bill of Materials, New and Edit Exploded View, Restore Assembly
+Sizes:: Base 108 × 68 × 10, axle Ø12 at 62 mm, wheel Ø88 × 26 on two flanged bushes Ø18
+
+image::tutorial-BI-03-assembled.png[The assembled guide wheel]
+
+== Step by step
+
+=== 1. Six loose parts
+
+*Assemblies › Examples › Guide Wheel Parts* opens an assembly with a bracket, a wheel, an axle, two bushes and a cap nut, without any constraints.
+In a design of your own you would start with *New Assembly* and *Add Component*.
+
+image::tutorial-BI-01-parts.png[The six parts of the guide wheel, side by side]
+
+=== 2. Hold the bracket
+
+*Assembly Constraints*, *Type* Fix, click the bracket, MB2.
+
+=== 3. Axle, bushes and wheel
+
+*Fit* puts a round part on or in another one: pick the two cylinders.
+With a *Seat*, two flat faces as well, it also stops at the right depth.
+
+. Axle in the bracket's front ear, its head against the ear.
+. The first bush in the wheel, its flange against the wheel's side; the second bush on the other side.
+. The wheel on the axle, without a seat.
+. *Touch/Align*: the first bush's flange against the inside of the ear.
+. The cap nut on the axle, behind the back ear.
+
+image::tutorial-BI-02-fit.png[Fit with a seat: the axle in the bracket's ear]
+
+The wheel now hangs in the middle of the bracket and can still turn. No two parts overlap; *Clearance Analysis* confirms it (xref:clearance.adoc[]).
+
+=== 4. The parts list
+
+*Reports › Bill of Materials*, *OK*: five part numbers, the bush with quantity 2.
+
+=== 5. Take it apart
+
+Select the axle, then *Exploded View*: *Along Y*, *Distance* -95, MB2.
+While the assembly is exploded, the command offers *Edit Exploded View* for the parts you select, and each move starts where the last one ended:
+
+. The cap nut 45 along Y.
+. The wheel and both bushes 95 along Z.
+. One bush -45 and the other 45 along Y.
+
+The thin lines show the way each part went.
+
+image::tutorial-BI-04-exploded.png[The exploded guide wheel with its tracelines]
+
+=== 6. And back
+
+*Exploded View* with nothing selected offers *Restore Assembly*. MB2, and the wheel stands as before with its constraints working again.
+
+== The replay
+
+include::partial$generated/tutorial-BI.adoc[]
+
+include::partial$outcome-legend.adoc[]
+
+== What differs from NX
+
+* The parts list is a spreadsheet in the document. NX puts one on the drawing.
+* NX's explosions are kept apart from the assembly's positions, and several can be edited at any time. Here the parts really move, their constraints rest meanwhile, and one view is applied at a time.
+* There is no Auto-explode by constraints; *Away from the assembly's middle* is the nearest.

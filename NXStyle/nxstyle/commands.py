@@ -495,6 +495,25 @@ class ObjectInfo:
         show_information(object_information())
 
 
+def information_size(widths, line, extra, main):
+    """(width, height) of the Information window: the whole text without wrapped lines, so a table keeps its columns,
+    within the main window. widths: of the lines; line: the height of one; extra: what surrounds the text."""
+    wide = min(max(560, max(widths) + extra[0]), max(560, int(0.85 * main[0])))
+    room = wide - extra[0]
+    rows = sum(max(1, -(-w // room)) for w in widths)
+    return wide, min(max(150, rows * line + extra[1]), max(360, int(0.75 * main[1])))
+
+
+def information_line(box):
+    """The height (px) a line of the text box takes, as Qt lays it out."""
+    from .qt import QtWidgets
+    page, wrap = box.document(), box.lineWrapMode()
+    box.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)      # a first line wrapped in a box not shown yet counts as one
+    tall = page.documentLayout().blockBoundingRect(page.firstBlock()).height()
+    box.setLineWrapMode(wrap)
+    return int(-(-tall // 1))
+
+
 def show_information(text):
     """NX's Information window: a non-modal text window (also echoed to the Report view)."""
     from .qt import QtCore, QtGui, QtWidgets
@@ -511,12 +530,24 @@ def show_information(text):
     dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     dlg.setObjectName("NXInformation")
     dlg.setWindowTitle("Information")
-    dlg.resize(560, 360)
     lay = QtWidgets.QVBoxLayout(dlg)
     box = QtWidgets.QPlainTextEdit(text)
     box.setReadOnly(True)
-    box.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+    font = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
+    crisp = QtGui.QFont("Consolas", font.pointSize())         # reads better than Windows' Courier New
+    if QtGui.QFontInfo(crisp).family() == "Consolas":
+        font = crisp
+    box.setFont(font)
     lay.addWidget(box)
+    metrics, edge = QtGui.QFontMetrics(font), lay.contentsMargins()
+    # the height a line really takes: the font's own line spacing is a pixel short, so the last line of a report was cut
+    line = information_line(box)
+    lines = text.splitlines() or [""]
+    main = Gui.getMainWindow().size()
+    # room for the document's margins, the frame and a scroll bar
+    dlg.resize(*information_size([metrics.horizontalAdvance(s) for s in lines], line,
+                                 (edge.left() + edge.right() + 44, edge.top() + edge.bottom() + 24),
+                                 (main.width(), main.height())))
     dlg.show()
     _info_dialog = dlg
     return dlg
@@ -1649,6 +1680,8 @@ def register(apps):
     table["NXStyle_DatumFeatureSymbol"] = gdt_ui.DatumFeatureSymbol()
     table["NXStyle_ToleranceStackup"] = stackup_ui.ToleranceStackup()
     table.update(pmi_ui.COMMANDS)
+    from . import samples
+    table.update(samples.COMMANDS)
     table.update(parametric_ui.COMMANDS)
     table["NXStyle_PublishPackage"] = package_ui.PublishPackage()
     table.update(carbon_ui.commands())

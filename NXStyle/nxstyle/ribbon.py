@@ -831,6 +831,10 @@ class Ribbon(QtWidgets.QWidget):
     def _tab_changed(self, index):
         if 0 <= index < self.stack.count():
             self.stack.setCurrentIndex(index)
+        # the selected tab is bold, so the row is as wide as the tab chosen makes it: without a new layout the last tabs
+        # scrolled out of sight beside free space
+        self.tabs.updateGeometry()
+        self._fit_header()
 
     def _tab_clicked(self, index):
         if self._collapsed and index >= 0:

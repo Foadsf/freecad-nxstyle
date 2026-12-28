@@ -147,8 +147,8 @@ footer.footer { border-top: 1px solid var(--nx-line); padding: 2rem 3rem; font-s
 .home .doc h3 { font-weight: 650; font-size: 1.3rem; }
 .home .doc .nx-hero { margin: 0; }
 .home .doc .nx-hero > .content {
-  display: grid; grid-template-columns: .92fr 1.08fr; align-items: center; gap: 2rem;
-  background: #122f3a; border-radius: 18px; padding: 2.5rem;
+  display: grid; grid-template-columns: .78fr 1.22fr; align-items: center; gap: 2rem;
+  background: #122f3a; border-radius: 18px; padding: 2.2rem;
   background-image: radial-gradient(ellipse at 90% 15%, #225867 0, transparent 65%);
   box-shadow: 0 14px 35px #12303a18;
 }
@@ -205,7 +205,7 @@ footer.footer { border-top: 1px solid var(--nx-line); padding: 2rem 3rem; font-s
   border-radius: 10px; box-shadow: 0 4px 14px #1c3e4610; height: 100%; overflow: hidden;
 }
 .home .doc .nx-tutorial-card .imageblock { margin: 0 0 1rem; }
-.home .doc .nx-tutorial-card img { border: 0; border-radius: 0; box-shadow: none; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #edf1f3; }
+.home .doc .nx-tutorial-card img { border: 0; border-radius: 0; box-shadow: none; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #edf1f3; }
 .home .doc .nx-tutorial-card .paragraph { padding: 0 1.1rem; }
 .home .doc .nx-tutorial-card .paragraph p { margin-bottom: .55rem; font-size: .79rem; line-height: 1.65; }
 .home .doc .nx-tutorial-card .nx-kicker p { font-size: .57rem; letter-spacing: .06em; }
@@ -240,7 +240,6 @@ footer.footer { border-top: 1px solid var(--nx-line); padding: 2rem 3rem; font-s
   .home .doc :is(.nx-updates, .nx-start-paths) ul,
   .home .doc .nx-tutorial-grid > .content { grid-template-columns: 1fr; }
   .home .doc .nx-tutorial-card > .content { padding-bottom: .8rem; }
-  .home .doc .nx-tutorial-card img { max-height: 20rem; }
   .home .doc .nx-jump-links ul { justify-content: flex-start; gap: .4rem 1.2rem; }
   .home .doc .sect1 { margin-top: 2.8rem; }
   .home .doc h2 { font-size: 1.55rem; }
@@ -264,4 +263,22 @@ footer.footer { border-top: 1px solid var(--nx-line); padding: 2rem 3rem; font-s
   .home .doc .nx-hero > .content { background: #fff; box-shadow: none; border: 1px solid #ccc; }
   .home .doc .nx-hero p, .home .doc .nx-hero a { color: #172f38; }
   .home .doc .nx-actions, .home .doc .nx-jump-links { display: none; }
+}
+
+/* the tutorial index: every result as a picture, the whole card a link */
+.doc .ulist.nx-gallery ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .9rem;
+  list-style: none; margin: .8rem 0 1.6rem; padding: 0; }
+.doc .ulist.nx-first ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.doc .ulist.nx-gallery li { position: relative; margin: 0; border: 1px solid var(--nx-line); border-radius: 10px;
+  overflow: hidden; background: #fff; transition: box-shadow .15s, border-color .15s; }
+.doc .ulist.nx-gallery li:is(:hover, :focus-within) { border-color: #90bdc3; box-shadow: 0 6px 18px #1c3e4622; }
+.doc .ulist.nx-gallery li p { margin: 0; padding: 0 .8rem .75rem; font-size: .78em; line-height: 1.45; }
+.doc .ulist.nx-gallery .image { display: block; margin: 0 -.8rem .55rem; line-height: 0; }
+.doc .ulist.nx-gallery img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #edf1f3; }
+.doc .ulist.nx-gallery li br { display: none; }
+.doc .ulist.nx-gallery a { color: var(--nx-ink); font-weight: 600; text-decoration: none; }
+.doc .ulist.nx-gallery a::after { content: ""; position: absolute; inset: 0; }
+.doc .nx-key { display: inline-block; min-width: 1.6em; margin-right: .25em; color: var(--nx-accent); font-weight: 700; }
+@media screen and (max-width: 599.5px) {
+  .doc .ulist.nx-gallery ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 }
