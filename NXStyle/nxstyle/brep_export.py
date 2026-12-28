@@ -26,6 +26,7 @@ from .xt_write import XTWriteError
 M = 0.001                   # metres in a millimetre
 CLOSE = 5e-9                # metres: nearer than this counts as lying on it
 SPACE = 500.0               # metres: Parasolid's world reaches this far from the origin
+FAR = 10.0                  # metres: NX puts some axes at the edge of that world; they come nearer to their face
 BEND = 1e-3                 # radians: a sharper turn than this is a corner
 
 
@@ -361,15 +362,23 @@ def _surface(face, name):
     kind = type(s).__name__
     if kind == "Plane":
         origin = s.value(0, 0)
-        return _Plane(_m(origin), _way(s.Axis), _way(s.value(1, 0) - origin))
+        at, axis = _m(origin), _way(s.Axis)
+        rel = G.sub(_middle(face), at)
+        if G.norm(rel) > FAR:
+            at = G.along(G.add(at, rel), axis, -G.dot(rel, axis))
+        return _Plane(at, axis, _way(s.value(1, 0) - origin))
     if kind == "Cylinder":
-        return _Cylinder(_m(s.Center), _way(s.Axis), _way(s.value(0, 0) - s.Center), s.Radius * M)
+        at, axis = _m(s.Center), _way(s.Axis)
+        height = G.dot(G.sub(_middle(face), at), axis)
+        if abs(height) > FAR:
+            at = G.along(at, axis, height)
+        return _Cylinder(at, axis, _way(s.value(0, 0) - s.Center), s.Radius * M)
     if kind == "Sphere":
         axis = _way(s.Axis)
-        return _Torus(_m(s.Center), axis, _across(axis), 0.0, s.Radius * M)
+        return _Torus(_within(_m(s.Center), name), axis, _across(axis), 0.0, s.Radius * M)
     if kind == "Toroid" and s.MajorRadius > s.MinorRadius * (1 + 1e-9):
         axis = _way(s.Axis)
-        return _Torus(_m(s.Center), axis, _across(axis), s.MajorRadius * M, s.MinorRadius * M)
+        return _Torus(_within(_m(s.Center), name), axis, _across(axis), s.MajorRadius * M, s.MinorRadius * M)
     if kind == "Cone":
         apex, axis, half = _m(s.Apex), _way(s.Axis), abs(s.SemiAngle)
         heights = [G.dot(G.sub(_m(p), apex), axis) for e in face.Edges if not e.Degenerated for p in _along(e, 9)]
@@ -385,7 +394,11 @@ def _surface(face, name):
         if type(basis).__name__ in ("Line", "LineSegment"):
             origin, on = basis.value(0), _way(basis.value(1) - basis.value(0))
             return _Plane(_m(origin), G.unit(G.cross(on, way)), on)
-        return _Extruded(_as_spline(basis, used[0], used[1]), way, name)
+        section, height = _as_spline(basis, used[0], used[1]), (used[2] + used[3]) / 2
+        if abs(height) * M > FAR:
+            section = section.copy()
+            section.translate(s.Direction.normalize() * height)
+        return _Extruded(section, way, name)
     if kind != "BSplineSurface":
         # exact for revolutions and Bezier patches; offsets are fitted, and the edges take up the difference
         made = [f for f in face.toNurbs().Faces if type(f.Surface).__name__ == "BSplineSurface"]
@@ -393,6 +406,17 @@ def _surface(face, name):
             raise XTWriteError(f"{name} is a {kind}, which cannot be written")
         s, used = made[0].Surface, made[0].ParameterRange
     return _Spline(s, used, name)
+
+
+def _within(centre, name) -> tuple:
+    if max(map(abs, centre)) > SPACE:
+        raise XTWriteError(f"the centre of {name} is more than 500 m from the origin, which is as far as Parasolid goes")
+    return centre
+
+
+def _middle(face) -> tuple:
+    u0, u1, v0, v1 = face.ParameterRange
+    return _m(face.valueAt((u0 + u1) / 2, (v0 + v1) / 2))
 
 
 def _across(axis) -> tuple:
@@ -477,7 +501,7 @@ class _Piece:
             return X.Curve(X.LINE, {"pvec": first, "direction": G.unit(G.sub(self.at(self.high), first))}), \
                 (0.0, G.dist(first, self.at(self.high)))
         if kind in ("Circle", "Ellipse"):
-            centre = _m(c.Center)
+            centre = _within(_m(c.Center), "an arc")
             x, y = G.sub(_m(c.value(0.0)), centre), G.sub(_m(c.value(math.pi / 2)), centre)
             values = {"centre": centre, "normal": G.unit(G.cross(x, y)), "x_axis": G.unit(x)}
             values.update({"radius": c.Radius * M} if kind == "Circle" else

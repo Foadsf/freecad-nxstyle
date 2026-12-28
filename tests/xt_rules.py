@@ -331,7 +331,10 @@ class _Check:
             self._frame(node)
 
     def _frame(self, node) -> None:
-        """Directions are unit vectors and square to each other."""
+        """Directions are unit vectors and square to each other, and nothing is outside of Parasolid's world."""
+        place = node.get("pvec") or node.get("centre")
+        if place and max(map(abs, place)) > 500.0:
+            self.say(node, "is more than 500 m from the origin")
         main = next((node.get(n) for n in ("normal", "axis", "direction", "sweep") if node.get(n)), None)
         if main is not None and abs(math.hypot(*main) - 1) > 1e-11:
             self.say(node, "a direction is not a unit vector")
@@ -447,7 +450,8 @@ class _Check:
         def polar(origin):
             rel = [a - b for a, b in zip(place, origin)]
             h = sum(a * b for a, b in zip(rel, side["axis"]))
-            return math.sqrt(max(0.0, sum(v * v for v in rel) - h * h)), h
+            # not as a difference of squares: that loses 1e-8 m where the origin is far from the part
+            return math.dist(rel, [h * a for a in side["axis"]]), h
         if side.kind == 50:
             return abs(sum((a - b) * n for a, b, n in zip(place, side["pvec"], side["normal"])))
         if side.kind == 51:

@@ -134,6 +134,24 @@ def every_shape():
     check(widest >= 1, "at least one of them needs edges with a width", widest)
 
 
+def far_axes():
+    """NX puts the axes of some holes 495 m away; moving such a part must not push them out of Parasolid's 500 m."""
+    deep = 495000.0
+    outline = spline([(2, 2, -deep), (18, 3, -deep), (17, 26, -deep), (3, 24, -deep)], True)
+    part = Part.makeBox(40, 40, deep + 10, V(-10, -5, -deep)).common(Part.makeBox(60, 60, 30, V(-20, -10, 0)))
+    part = part.cut(Part.makeCylinder(3, deep + 20, V(25, 20, -deep))).cut(Part.Face(Part.Wire(outline)).extrude(V(0, 0, deep + 20)))
+    part.translate(V(0, 0, -20000))
+    check(min(f.Surface.Center.z for f in part.Faces if type(f.Surface).__name__ == "Cylinder") < -500000, "an axis starts beyond 500 m")
+    stream = xt_core.decode(xt_write.text(brep_export.bodies(part, "far")))
+    places = [n[k] for kind, k in ((30, "pvec"), (31, "centre"), (50, "pvec"), (51, "pvec")) for n in stream.of_type(kind)]
+    places += [n["pvec"] for n in stream.of_type(29)]
+    check(len(places) > 20 and max(abs(v) for p in places for v in p) < 21, "everything is written near the part", max(places, key=lambda p: max(map(abs, p))))
+    wrong = xt_rules.violations(stream, xt_step.Geometry(xt_model.Model(stream)))
+    check(not wrong, "far axes: keeps the rules of the format", wrong[:4])
+    back, remarks = exchange_occt.shape(exchange_read.read(put("far.x_t", xt_write.text(brep_export.bodies(part, "far")))).bodies[0])
+    check(max(off(part, back), off(back, part)) < 1e-4 and back.isValid() and not remarks, "far axes: comes back the same", remarks)
+
+
 def what_cannot_be():
     box = Part.makeBox(10, 10, 10)
     corner = Part.BSplineCurve()
@@ -340,7 +358,7 @@ def export_menu():
 
 
 def main():
-    for part in (every_shape, what_cannot_be, edit_and_save_back, changed_meanwhile, assemblies, coloured_meshes, careful, export_menu):
+    for part in (every_shape, far_axes, what_cannot_be, edit_and_save_back, changed_meanwhile, assemblies, coloured_meshes, careful, export_menu):
         try:
             part()
         except Exception as err:

@@ -221,6 +221,10 @@ class Rules(unittest.TestCase):
             except (KeyError, xt_core.XTError) as err:      # the mistake breaks the walk itself
                 found = [str(err)]
             self.assertTrue(found, (whole.nodes[index].kind, name, value))
+        far = copy.deepcopy(whole)              # still the same plane, but Parasolid's world ends at 500 m
+        plane = far.nodes[first[X.PLANE]]
+        plane.values["pvec"] = tuple(p + 600.0 * x for p, x in zip(plane["pvec"], plane["x_axis"]))
+        self.assertIn("500 m", " ".join(xt_rules.violations(far, xt_step.Geometry(xt_model.Model(far)))))
 
 
 class JTFiles(Case):
