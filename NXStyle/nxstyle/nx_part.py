@@ -8,11 +8,13 @@ is a partition, transmit streams hold earlier tool bodies and are left alone.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from xml.etree import ElementTree
 
 from . import nx_container, nx_structure, xt_core, xt_read
+from .exchange_files import Folder
 from .exchange_model import Component, ExchangeError, IDENTITY, Result, matrix
 
 MODEL = "UG_PART/UG_PART"
@@ -21,29 +23,10 @@ MAX_DEPTH = 32
 _PRT_NAME = re.compile(rb"[\x20-\x7e\xa0-\xff]{1,255}?\.prt", re.I)
 
 
-class _Folder:
-    """The parts beside an assembly, by name; nothing outside its folder is ever opened."""
-
-    def __init__(self, folder: str) -> None:
-        self.folder, self._names = folder, None
-
-    def find(self, name: str) -> str | None:
-        if self._names is None:
-            self._names = {}
-            for depth, (at, folders, files) in enumerate(os.walk(self.folder)):
-                if at[len(self.folder):].count(os.sep) >= 2 or depth > 500:
-                    folders[:] = []
-                for file in files:
-                    if file.lower().endswith(".prt"):
-                        self._names.setdefault(file.lower(), os.path.join(at, file))
-        plain = re.split(r"[\\/]", name)[-1].lower()
-        return self._names.get(plain if plain.endswith(".prt") else plain + ".prt")
-
-
 def read(path: str) -> Result:
     name = os.path.splitext(os.path.basename(path))[0]
     result = Result(Component(name), "Siemens NX part")
-    folder = _Folder(os.path.dirname(os.path.abspath(path)))
+    folder = Folder(os.path.dirname(os.path.abspath(path)), ".prt")
     result.root = _part(path, result, folder, {}, ())
     if not result.bodies and not result.root.children:
         raise ExchangeError(_nothing(result))
@@ -67,7 +50,7 @@ def _load(path: str):
         raise ExchangeError(f"{os.path.basename(path)}: {err}.") from err
 
 
-def _part(path: str, result: Result, folder: _Folder, done: dict, above: tuple) -> Component:
+def _part(path: str, result: Result, folder: Folder, done: dict, above: tuple) -> Component:
     key = os.path.normcase(os.path.abspath(path))
     if key in above:
         raise ExchangeError(f"The assembly contains itself through {os.path.basename(path)}.")
@@ -121,10 +104,20 @@ def _children(out, items, result, folder, done, above) -> None:
                 raise
             result.miss(f"component {item.part}: {err}")
             continue
-        x, y = item.x_axis, item.y_axis
+        x, y = _square(item.x_axis, item.y_axis)
         z = (x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0])
         place = matrix((x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]), item.origin)
         out.children.append((child, place, f"{item.part} {count[item.part]}"))
+
+
+def _square(x, y):
+    """Two axes of length one at right angles; NX keeps some of them to six digits only."""
+    size = math.sqrt(sum(v * v for v in x))
+    x = tuple(v / size for v in x)
+    along = sum(a * b for a, b in zip(x, y))
+    y = tuple(b - along * a for a, b in zip(x, y))
+    size = math.sqrt(sum(v * v for v in y))
+    return x, tuple(v / size for v in y)
 
 
 def _bodies(model: bytes, name: str, result: Result) -> Component:

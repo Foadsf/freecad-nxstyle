@@ -60,10 +60,11 @@ def _body(model, geometry, part, result, name) -> Body | None:
         result.miss(f"{name}: loose edges beside its faces")
     tolerance = max((n.get("tolerance") or 0.0 for n in model.nodes.values() if n.kind in (M.EDGE, M.VERTEX)), default=0.0)
     colors = [M.rgb(model.attributes(face)) for face in writer.faces]
+    corners = [tuple(v * MM for v in model.at(v)) for v in writer.vertices]
     return Body(name=name, kind="solid" if "SOLID_BREP" in text or "BREP_WITH_VOIDS" in text else "sheet", step=text,
                 faces=len(writer.faces), face_colors=colors if any(colors) else [], color=part.color,
                 transparency=_translucency(part.attributes), layer=part.layer, density=part.density,
-                tolerance=tolerance * MM)
+                tolerance=tolerance * MM, corners=corners)
 
 
 def _translucency(attributes) -> float:
@@ -77,7 +78,7 @@ def _plain(attributes) -> dict:
     """Attributes with a text or a single number, as text; the system's own are left out."""
     out = {}
     for key, values in attributes.items():
-        if key.startswith(("SDL/", "UG", "body_id", "JT_")):
+        if key.startswith(("SDL/", "UG", "body_id", "JT_", "XT_", "MONIKER/")):
             continue
         for value in values:
             if isinstance(value, str) and value.strip("\0 "):

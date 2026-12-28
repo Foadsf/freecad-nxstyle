@@ -33,6 +33,7 @@ class Body:
     layer: int | None = None
     density: float | None = None            # kg/m3
     tolerance: float = 0.0                  # the largest edge tolerance the file itself states, mm
+    corners: list = field(default_factory=list)       # positions of the vertices of exact geometry, mm
 
 
 @dataclass
@@ -80,7 +81,24 @@ class Result:
 
     @property
     def bodies(self) -> list:
-        return [b for c in self.root.walk() for b in c.bodies]
+        """Every distinct body once, however often it is used."""
+        found = {id(b): b for c in self.root.walk() for b in c.bodies}
+        return list(found.values())
+
+
+def share(component: Component, known: dict | None = None, done: dict | None = None) -> Component:
+    """The same tree with equal components made one, so that they can become instances of one part.
+
+    Some writers repeat a part once for each place it is used, with the same bodies below.
+    """
+    known = {} if known is None else known
+    done = {} if done is None else done
+    if id(component) not in done:
+        component.children = [(share(c, known, done), m, n) for c, m, n in component.children]
+        key = (component.name, component.source, tuple(id(b) for b in component.bodies),
+               tuple((id(c), m, n) for c, m, n in component.children))
+        done[id(component)] = known.setdefault(key, component) if component.bodies or component.children else component
+    return done[id(component)]
 
 
 def matrix(rotation, translation, scale: float = 1.0) -> tuple:

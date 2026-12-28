@@ -393,6 +393,7 @@ class Writer:
         self.geometry, self.model = geometry, geometry.model
         self.lines: list[str] = []
         self.faces: list = []
+        self.vertices: list = []
         self._cache: dict = {}
 
     # ---- entities
@@ -532,6 +533,7 @@ class Writer:
         key = ("vertex", vertex.index)
         if key not in self._cache:
             self._cache[key] = self._new(f"VERTEX_POINT('',{self._point(self.model.at(vertex))})")
+            self.vertices.append(vertex)
         return self._cache[key]
 
     def _edge(self, edge) -> str:
