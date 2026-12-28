@@ -42,9 +42,6 @@ Press kbd:[Ctrl+Q] (Finish Sketch).
 As in NX, finishing the sketch carries straight on into the Extrude dialog.
 Type the distance into the length field and press *MB2* for OK.
 
-.The extruded block
-image::quick-start-extrude.png[A block extruded from a sketch]
-
 == 6. Cut a slot into a face
 
 . Click the face to cut into.
@@ -52,6 +49,9 @@ image::quick-start-extrude.png[A block extruded from a sketch]
   The sketch opens on that face.
 . kbd:[R], two clicks, *MB2*; give it its sizes with kbd:[D].
 . kbd:[Ctrl+Q], type the depth, *MB2*.
+
+.The block with its slot
+image::quick-start-extrude.png[A block with a slot cut into its top face]
 
 TIP: *Extrude* itself has NX's *Boolean* list as well (xref:tutorials/ae.adoc[Tutorial AE] tries every way). *Extrude (Subtract)* starts with Subtract chosen.
 

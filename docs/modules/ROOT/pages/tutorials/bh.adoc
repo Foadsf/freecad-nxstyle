@@ -36,11 +36,13 @@ Select a datum plane and click *Sketch*. A section is two arcs through the same 
 
 The blade is steep at the hub and flat at the tip, where it moves faster. The first section lies inside the hub and the last one inside the ring, so everything becomes one solid.
 
-image::tutorial-BH-01-section.png[The outer blade section, two arcs on the plane at 84 mm]
-
 === 4. Skin the blade
 
 Select the three sketches in the Part Navigator, from the hub outwards, and click *Through Curves*. MB2.
+
+image::tutorial-BH-01-sections.png[The Through Curves dialog with the three sections of the blade]
+
+The datum planes have done their work: select them and press kbd:[Ctrl+B] to hide them.
 
 === 5. Nine blades
 

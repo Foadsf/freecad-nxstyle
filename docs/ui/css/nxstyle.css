@@ -147,8 +147,8 @@ footer.footer { border-top: 1px solid var(--nx-line); padding: 2rem 3rem; font-s
 .home .doc h3 { font-weight: 650; font-size: 1.3rem; }
 .home .doc .nx-hero { margin: 0; }
 .home .doc .nx-hero > .content {
-  display: grid; grid-template-columns: .92fr 1.08fr; align-items: center; gap: 2rem;
-  background: #122f3a; border-radius: 18px; padding: 2.5rem;
+  display: grid; grid-template-columns: .78fr 1.22fr; align-items: center; gap: 2rem;
+  background: #122f3a; border-radius: 18px; padding: 2.2rem;
   background-image: radial-gradient(ellipse at 90% 15%, #225867 0, transparent 65%);
   box-shadow: 0 14px 35px #12303a18;
 }
@@ -266,8 +266,9 @@ footer.footer { border-top: 1px solid var(--nx-line); padding: 2rem 3rem; font-s
 }
 
 /* the tutorial index: every result as a picture, the whole card a link */
-.doc .ulist.nx-gallery ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: .9rem;
+.doc .ulist.nx-gallery ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .9rem;
   list-style: none; margin: .8rem 0 1.6rem; padding: 0; }
+.doc .ulist.nx-first ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .doc .ulist.nx-gallery li { position: relative; margin: 0; border: 1px solid var(--nx-line); border-radius: 10px;
   overflow: hidden; background: #fff; transition: box-shadow .15s, border-color .15s; }
 .doc .ulist.nx-gallery li:is(:hover, :focus-within) { border-color: #90bdc3; box-shadow: 0 6px 18px #1c3e4622; }

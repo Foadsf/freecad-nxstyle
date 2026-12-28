@@ -121,6 +121,13 @@ class Gallery(unittest.TestCase):
         for name in re.findall(r"image:([^\[]+)\[", text):
             self.assertTrue((images / name).is_file(), name)
 
+    def test_no_title_line_reads_as_block_attributes(self):
+        """AsciiDoc drops a line from "[" to "]" without a word: the cards had no titles."""
+        lines = self.made().splitlines()
+        titles = [lines[i + 1] for i, line in enumerate(lines) if line.startswith("* image:")]
+        self.assertTrue(titles)
+        self.assertEqual([t for t in titles if not re.match(r"\{empty\}\[\.nx-key\]##\w+## xref:", t)], [])
+
     def test_a_forgotten_tutorial_stops_the_build(self):
         with self.assertRaisesRegex(ValueError, "BK"):
             self.made(GALLERY=(("All", " ".join(g for _, g in self.docs.GALLERY).replace(" BK", "")),))
