@@ -3,16 +3,22 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import json
 from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packaging" / "macos"))
 
+import build_linux  # noqa: E402
 import check_macos  # noqa: E402
 
 
@@ -80,6 +86,37 @@ class MacOSCrossBuildTests(unittest.TestCase):
         self.assertIn("-psn_", src)
         self.assertIn("--wait", src)
         self.assertIn("--freecad", src)
+
+    def _fetch(self, tmp, answers):
+        """Fetch a tool that is already unpacked while the server gives `answers` in turn; the calls and waits."""
+        content = b"archive"
+        spec = {"url": "https://example.invalid/tool.tar.gz", "sha256": hashlib.sha256(content).hexdigest(),
+                "bin": "tool"}
+        dest = Path(tmp) / "tool-1"
+        dest.mkdir()
+        (dest / "tool").write_bytes(b"")
+        waits = []
+        urlopen = mock.Mock(side_effect=[
+            io.BytesIO(content) if a == "ok" else urllib.error.HTTPError(spec["url"], a, "refused", {}, io.BytesIO())
+            for a in answers])
+        error = None
+        with mock.patch.object(build_linux.urllib.request, "urlopen", urlopen), \
+                mock.patch.object(build_linux.time, "sleep", waits.append), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                build_linux._fetch_tool("tool", spec, dest, Path(tmp) / "downloads")
+            except urllib.error.HTTPError as e:
+                error = e.code
+        return urlopen.call_count, waits, error
+
+    def test_tool_download_survives_one_refused_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self._fetch(tmp, [403, "ok"]), (2, [10], None))
+            self.assertEqual((Path(tmp) / "downloads" / "tool.tar.gz").read_bytes(), b"archive")
+
+    def test_tool_download_gives_up_after_three_refusals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self._fetch(tmp, [403, 403, 403, "ok"]), (3, [10, 20], 403))
 
 
 if __name__ == "__main__":

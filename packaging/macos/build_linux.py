@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import plistlib
@@ -27,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -66,8 +68,16 @@ def _fetch_tool(name: str, spec: dict, dest: Path, downloads: Path) -> Path:
     if not archive.is_file() or _sha256(archive) != spec["sha256"]:
         print(f"  downloading {name}: {spec['url']}", flush=True)
         req = urllib.request.Request(spec["url"], headers={"User-Agent": "freecad-nxstyle-macos-build"})
-        with urllib.request.urlopen(req, timeout=300) as r, archive.open("wb") as fh:
-            shutil.copyfileobj(r, fh)
+        for attempt in range(1, 4):  # as bundle.fetch: one refused or dropped request must not fail the build
+            try:
+                with urllib.request.urlopen(req, timeout=300) as r, archive.open("wb") as fh:
+                    shutil.copyfileobj(r, fh)
+                break
+            except (OSError, http.client.HTTPException) as e:
+                print(f"  download failed (attempt {attempt}): {e}", file=sys.stderr, flush=True)
+                if attempt == 3:
+                    raise
+                time.sleep(10 * attempt)
     got = _sha256(archive)
     if got != spec["sha256"]:
         archive.unlink(missing_ok=True)
