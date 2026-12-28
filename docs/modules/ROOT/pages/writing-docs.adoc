@@ -102,6 +102,7 @@ python tools/pictures.py out
 Use an output folder whose path names nobody: some reports print it.
 `python tools/pictures.py --list` names the few that none of them makes.
 Look at each new picture at full size before you commit it.
+On the site a click opens it at that size, so small text in a window may be small on the page, but it has to be sharp.
 
 The xref:tutorials/index.adoc[tutorial index] shows the last picture of every tutorial page, by the subjects in `GALLERY` (`tools/gen_docs.py`).
 
