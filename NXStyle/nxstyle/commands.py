@@ -495,6 +495,15 @@ class ObjectInfo:
         show_information(object_information())
 
 
+def information_size(widths, line, extra, main):
+    """(width, height) of the Information window: the whole text without wrapped lines, so a table keeps its columns,
+    within the main window. widths: of the lines; line: the height of one; extra: what surrounds the text."""
+    wide = min(max(560, max(widths) + extra[0]), max(560, int(0.85 * main[0])))
+    room = wide - extra[0]
+    rows = sum(max(1, -(-w // room)) for w in widths)
+    return wide, min(max(240, rows * line + extra[1]), max(360, int(0.75 * main[1])))
+
+
 def show_information(text):
     """NX's Information window: a non-modal text window (also echoed to the Report view)."""
     from .qt import QtCore, QtGui, QtWidgets
@@ -511,12 +520,22 @@ def show_information(text):
     dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     dlg.setObjectName("NXInformation")
     dlg.setWindowTitle("Information")
-    dlg.resize(560, 360)
     lay = QtWidgets.QVBoxLayout(dlg)
     box = QtWidgets.QPlainTextEdit(text)
     box.setReadOnly(True)
-    box.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+    font = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
+    crisp = QtGui.QFont("Consolas", font.pointSize())         # reads better than Windows' Courier New
+    if QtGui.QFontInfo(crisp).family() == "Consolas":
+        font = crisp
+    box.setFont(font)
     lay.addWidget(box)
+    metrics, edge = QtGui.QFontMetrics(font), lay.contentsMargins()
+    lines = text.splitlines() or [""]
+    main = Gui.getMainWindow().size()
+    # room for the document's margins, the frame and a scroll bar
+    dlg.resize(*information_size([metrics.horizontalAdvance(s) for s in lines], metrics.lineSpacing(),
+                                 (edge.left() + edge.right() + 44, edge.top() + edge.bottom() + 24),
+                                 (main.width(), main.height())))
     dlg.show()
     _info_dialog = dlg
     return dlg
