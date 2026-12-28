@@ -89,14 +89,14 @@ class ShowcaseTutorials:
     # ------------------------------------------------------------- BH, the fan rotor
     def BH_STEPS(self):
         steps = [self.p_modeling, self.sc_new("BH: A fan rotor with twisted blades", "bh_new"), self.bh_hub,
-                 self.bh_hub_plane, self.bh_hub_sketch, self.sc_finish, self.bh_hub_ok]
+                 self.bh_hub_plane, self.bh_hub_sketch, self.sc_named("bh_hub_finish", self.sc_finish), self.bh_hub_ok]
         for k in range(len(SECTIONS)):
             for name, call in (("plane", self.bh_datum), ("plane_ok", self.bh_datum_ok), ("sketch", self.bh_section),
-                               ("curves", self.bh_curves), ("finish", self.sc_finish)):
-                steps.append(call if name == "finish" else
-                             self.sc_named(f"bh_section{k + 1}_{name}", lambda call=call, k=k: call(k)))
+                               ("curves", self.bh_curves), ("finish", lambda _k: self.sc_finish())):
+                steps.append(self.sc_named(f"bh_section{k + 1}_{name}", lambda call=call, k=k: call(k)))
         return steps + [self.bh_loft, self.bh_loft_ok, self.bh_pattern, self.bh_pattern_ok, self.bh_ring,
-                        self.bh_ring_plane, self.bh_ring_sketch, self.sc_finish, self.bh_ring_ok, self.bh_show]
+                        self.bh_ring_plane, self.bh_ring_sketch, self.sc_named("bh_ring_finish", self.sc_finish),
+                        self.bh_ring_ok, self.bh_show]
 
     def bh_hub(self):
         self.wait_for("the new part's Body", lambda: self.body() is not None, 30000)
@@ -165,7 +165,7 @@ class ShowcaseTutorials:
 
     def bh_section(self, k):
         self.select_sub(self._bh_plane, "")
-        self.key("S")
+        b, self._bh_where = self.click_ribbon("Sketch")
         self.wait = 1500
 
     def bh_curves(self, k):
@@ -537,7 +537,8 @@ class ShowcaseTutorials:
 
     # ------------------------------------------------------------- BJ, the bearing flange
     def BJ_STEPS(self):
-        return [self.p_modeling, self.bj_open, self.t_tolerancing, self.bj_datum_a, self.bj_flatness, self.bj_bore,
+        return [self.p_modeling, self.bj_open, self.sc_named("bj_standard", self.t_tolerancing), self.bj_datum_a,
+                self.bj_flatness, self.bj_bore,
                 self.bj_datum_b, self.bj_square, self.bj_boss, self.bj_runout, self.bj_holes, self.bj_position,
                 self.bj_height, self.bj_thick, self.bj_clean, self.bj_plan, self.bj_views]
 

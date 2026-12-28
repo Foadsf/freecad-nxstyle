@@ -68,13 +68,18 @@ def shown(obj):
         return False
 
 
+def is_helper(obj):
+    """Not part of the finished model: sketches, datums, and an assembly's joints with the markers they draw."""
+    return any(obj.isDerivedFrom(t) for t in HIDDEN) or hasattr(obj, "JointType") or hasattr(obj, "ObjectToGround")
+
+
 def models(doc):
     """The visible objects that carry the document's solids: a body once, an assembly's components each."""
     import Part
     out = []
 
     def add(obj):
-        if not shown(obj) or any(obj.isDerivedFrom(t) for t in HIDDEN):
+        if not shown(obj) or is_helper(obj):
             return
         if obj.isDerivedFrom("App::Part") or obj.isDerivedFrom("App::DocumentObjectGroup"):
             for child in obj.Group:
@@ -223,7 +228,7 @@ def part(path, look="Trimetric", finishes=None, size=SIZE, margin=MARGIN, hide=(
     camera, keep = view.getCamera(), _Kept()
     try:
         for obj in doc.Objects:
-            if shown(obj) and (obj.Label in hide or any(obj.isDerivedFrom(t) for t in HIDDEN)):
+            if shown(obj) and (obj.Label in hide or is_helper(obj)):
                 keep.set(obj.ViewObject, "Visibility", False)
         finish(doc, finishes, keep)
         aim(view, doc, look, size, margin)

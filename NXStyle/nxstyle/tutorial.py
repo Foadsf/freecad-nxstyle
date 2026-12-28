@@ -167,6 +167,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         self.misread = []          # typed numbers a field read back as another value (fail the next step)
         self.modals = ModalWatcher()
         self.plan_problems = []
+        self.expected = None       # (test, deadline): what the next step waits for
         self.steps = list(self.plan())
         self.planned = [fn.__name__ for fn in self.steps]
         self.ran, self.dropped = [], []      # run, and skipped after a failure in their tutorial
@@ -206,6 +207,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return Gui.ActiveDocument.ActiveView
 
     def key(self, seq):
+        if seq == "Ctrl+N":              # the next step waits for the new part, as a user does (next)
+            before = set(App.listDocuments())
+            self.expected = (lambda: self.new_file_open(before), time.monotonic() + 45)
         from .smoke import decode
         f = self.nav()
         app = QtWidgets.QApplication.instance()
@@ -6291,7 +6295,7 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         if not self.steps:
             self.finish()
             return
-        if self.building():
+        if self.building() or self.expecting():
             QtCore.QTimer.singleShot(200, self.next)
             return
         fn = self.steps.pop(0)
@@ -6313,6 +6317,24 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                 self.dropped.append(self.steps.pop(0).__name__)
         self.ran.append(fn.__name__)
         QtCore.QTimer.singleShot(self.wait, self.next)
+
+    def new_file_open(self, before):
+        """Has the document that Ctrl+N makes opened, with what its template holds (a Body, an Assembly, a page)?"""
+        doc = App.ActiveDocument
+        return doc is not None and doc.Name not in before and bool(doc.Objects)
+
+    def expecting(self):
+        """Is what the last step asked for still on its way? A busy computer takes seconds to open a new file."""
+        test, until = self.expected or (None, 0)
+        if test is None:
+            return False
+        try:
+            if not test() and time.monotonic() < until:
+                return True
+        except Exception:
+            pass
+        self.expected = None
+        return False
 
     def building(self):
         """Is FreeCAD in the middle of a recompute, or a command still building its feature? Both run the event loop, so
