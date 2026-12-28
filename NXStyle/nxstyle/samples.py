@@ -185,6 +185,9 @@ def _nut(doc):
 
 
 GUIDE_WHEEL = {"Bracket": "blue", "Wheel": "orange", "Bush": "brass", "Axle": "steel", "Cap Nut": "graphite"}
+# taken apart as a fitter would: the nut and the axle out, the wheel up and out of the bracket, then its bushes
+APART = ((("Axle",), "Y", -95.0), (("Cap Nut",), "Y", 45.0), (("Wheel", "Bush", "Second Bush"), "Z", 95.0),
+         (("Bush",), "Y", -45.0), (("Second Bush",), "Y", 45.0))
 
 
 def guide_wheel(doc=None):

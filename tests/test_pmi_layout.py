@@ -156,6 +156,17 @@ class Dimensions(unittest.TestCase):
         below, _ = pl.lanes([it], (0, 0, 5, 20), H, H, -1, beyond=-1)
         self.assertLess(below["d"][0] + 5, 0)
 
+    def test_labels_keep_clear_of_the_other_planes_labels(self):
+        items = [pl.Callout("d9", (30, H), {"left": pl.Attach((10.0, 35.0), None, 4.0)}, "hole", 0, True),
+                 pl.Callout("pos", (24, H), {"left": pl.Attach((10.0, 35.0), None, 4.0)}, "hole", 1)]
+        box = (0.0, 0.0, 100.0, 70.0)
+        alone = pl.arrange(items, box, H)
+        first = rect_of(items[0], alone["d9"])
+        placed = pl.arrange(items, box, H, beside=[first])
+        for i in items:
+            self.assertFalse(pl.overlap(rect_of(i, placed[i.key]), first), i.key)
+        self.assertEqual(pl.problems(items, placed, H), [])
+
     def test_chained_dimensions_share_a_lane(self):
         a, b = self.item(30), pl.Linear("e", (10, H), (30, 0), (70, 0), (1.0, 0.0), (0, 20), (0, 20))
         whole = pl.Linear("w", (10, H), (0, 0), (70, 0), (1.0, 0.0), (0, 20), (0, 20))

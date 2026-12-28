@@ -495,6 +495,19 @@ def explode():
     lines = doc.getObject(host.exploded_views(asm)[0].Name + "Tracelines")
     check(off() == [45, 45] and len(lines.Shape.Edges) == 2 and len(doc.UndoNames) == 1, "one undo step, with tracelines",
           (off(), doc.UndoNames))
+    Gui.Selection.addSelection(doc.Name, asm.Name, "Pin.Face1")
+    panel = started("NXStyle_ExplodedView")
+    check(panel.kind == "Edit Exploded View", "a part picked on an exploded assembly moves further in that view", panel.kind)
+    choose(panel, "Way", "X")
+    panel.fields["Distance"].set_value_mm(20)
+    panel._chosen()
+    pump()
+    finish(panel)
+    lines = doc.getObject(host.exploded_views(asm)[0].Name + "Tracelines")
+    at = pins[0].Shape.BoundBox.Center - home[0]
+    check(close(at.x, 20) and close(at.z, 45) and off()[1] == 45 and len(host.exploded_views(asm)) == 1 and
+          len(lines.Shape.Edges) == 3 and len(doc.UndoNames) == 2, "its traceline turns the corner, in one undo step",
+          (panel.error, at, off(), doc.UndoNames))
     panel = started("NXStyle_ExplodedView")
     check(panel.kind == "Saved Exploded View" and panel.error is None and off() == [0, 0],
           "opened on an exploded assembly it offers to restore it", (panel.kind, panel.error, off()))

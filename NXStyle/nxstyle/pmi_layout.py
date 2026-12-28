@@ -371,8 +371,8 @@ class _Cost:
     one place, and two stacks each in theirs, is worked out once: the search tries hundreds of layouts that differ in
     one or two stacks."""
 
-    def __init__(self, h, lines, rects, box, shun=None):
-        self.h, self.lines, self.rects, self.box, self.shun = h, lines, rects, box, shun
+    def __init__(self, h, lines, rects, box, shun=None, beside=()):
+        self.h, self.lines, self.rects, self.box, self.shun, self.beside = h, lines, rects, box, shun, beside
         self.one, self.two = {}, {}
 
     def __call__(self, placed):
@@ -417,6 +417,8 @@ class _Cost:
         for b in self.rects:
             cost += 100 * sum(hits(*p, b) for p in legs) + 200 * overlap(label, b)
         cost += 40 * sum(hits(*q, label) for q in self.lines)
+        for b in self.beside:
+            cost += 45 * overlap(label, b) + 15 * sum(hits(*p, b) for p in legs)
         return cost, legs, label
 
     @staticmethod
@@ -449,10 +451,11 @@ def _stand(it, box, h, rects):
     return None
 
 
-def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyond=1, shun=None):
+def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyond=1, shun=None, beside=()):
     """Lay the items out round box (r0, u0, r1, u1), the part in the annotation plane. h: a one-row label's height;
     margins: {"left", "right", "up", "down": clear space}, at least MARGIN * h; first: the sides linear dimensions
-    take when both are as good; beyond: see lanes(); shun: a side callouts avoid. Returns {key: Placed}."""
+    take when both are as good; beyond: see lanes(); shun: a side callouts avoid; beside: boxes the labels of the other
+    planes seem to fill in an oblique view, kept clear of where there is a choice. Returns {key: Placed}."""
     room = {s: max(MARGIN * h, (margins or {}).get(s, 0.0)) for s in ("left", "right", "up", "down")}
     out = {}
     lines, rects = [], []
@@ -465,7 +468,7 @@ def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyo
             groups.setdefault(("f", it.feature) if it.feature is not None else ("k", it.key), []).append(it)
     for name, members in sorted(groups.items(), key=lambda kv: kv[1][0].key):
         if len(members) == 1 and members[0].stands:
-            found = _stand(members[0], box, h, rects)
+            found = _stand(members[0], box, h, rects + list(beside)) or _stand(members[0], box, h, rects)
             if found is not None:
                 at, foot, side = found
                 out[members[0].key] = Placed(at, side="stands")
@@ -508,7 +511,7 @@ def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyo
     if stacks:
         shoulder = SHOULDER * h
         columns = {"left": outer["left"] - shoulder, "right": outer["right"] + shoulder}
-        for s, side, at in _best(stacks, columns, h, lines, rects, box, shun):
+        for s, side, at in _best(stacks, columns, h, lines, rects, box, shun, beside):
             top = at[1] + s.first / 2
             for n, c in enumerate(s.items):
                 out[c.key] = Placed((at[0], top - c.size[1] / 2), None if n == 0 else s.items[0].key, side)
@@ -534,7 +537,7 @@ def _angle_at(item, box, h):
     return best[1]
 
 
-def _best(stacks, columns, h, lines, rects, box, shun=None):
+def _best(stacks, columns, h, lines, rects, box, shun=None, beside=()):
     """Assign each stack a side and an order: from the obvious one, improved while a move helps."""
     mid = (box[0] + box[2]) / 2
 
@@ -551,7 +554,7 @@ def _best(stacks, columns, h, lines, rects, box, shun=None):
     for side in order:
         order[side].sort(key=lambda s: -s.attach[side].point[1])
     nudge = {id(s): 0.0 for s in stacks}
-    cost = _Cost(h, lines, rects, box, shun)
+    cost = _Cost(h, lines, rects, box, shun, beside)
 
     def score(o, n):
         return cost(_columns(o, columns, h, n))

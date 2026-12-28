@@ -1675,14 +1675,17 @@ class PlacementSession:
         self.obj = obj
         self.doc = getattr(obj, "Document", None)
         self.view = view
-        self.original = App.Vector(obj.LabelOffset)
-        self.auto = bool(getattr(obj, "AutoPlaced", False))
-        self.host = getattr(obj, "StackedUnder", None)
+        self._remember()
         self.dragging = False
         self.done = False
         self._callbacks = []
         self._dialog = False
         self._paused = None                 # the scene whose selection waits for the placement
+
+    def _remember(self):
+        self.original = App.Vector(self.obj.LabelOffset)
+        self.auto = bool(getattr(self.obj, "AutoPlaced", False))
+        self.host = getattr(self.obj, "StackedUnder", None)
 
     def _alive(self):
         """False once the label is deleted or its document closed (any attribute then raises)."""
@@ -1697,6 +1700,7 @@ class PlacementSession:
         if self.done:
             return
         if not self.dragging:
+            self._remember()                     # other PMI may have been made, and laid out, since the session began
             self._transaction("open")            # the whole drag is one undo step
         self.dragging = True
         place_label(self.obj, point)
@@ -1726,10 +1730,9 @@ class PlacementSession:
         if self.done:
             return
         alive = self._alive()
-        if alive and self.dragging:
-            place_label(self.obj, App.Vector(self.obj.Anchor) + self.original)     # what hangs under it goes back too
-        if alive:
+        if alive and self.dragging:                 # without a press nothing was moved, and the label may have a newer place
             from . import pmi_draw
+            place_label(self.obj, App.Vector(self.obj.Anchor) + self.original)     # what hangs under it goes back too
             pmi_draw.restore(self.obj, self.original, self.auto, self.host)
         if self.dragging:                   # a label deleted mid-drag stays deleted: commit, not abort
             self._transaction("abort" if alive else "commit")
@@ -1870,9 +1873,12 @@ def annotations(doc):
     objs = all_pmi(doc)
     anns = [semantic(o) for o in objs]
     pmi.number(anns, general=settings(doc)[1])
-    for o, a in zip(objs, anns):
-        if o.Number != a["number"]:
-            o.Number = a["number"]
+    numbered = [(o, a["number"]) for o, a in zip(objs, anns) if o.Number != a["number"]]
+    for o, n in numbered:
+        o.Number = n
+    if numbered:
+        from . import pmi_draw
+        pmi_draw.arrange(doc)               # the balloons make the labels wider
     return anns
 
 

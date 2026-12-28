@@ -115,6 +115,31 @@ def shaft():
     return doc
 
 
+def flange():
+    """The bearing flange of the examples, annotated in the order of tutorial BJ."""
+    from nxstyle import samples
+    d = samples.FLANGE
+    o = samples.bearing_flange()
+    doc = o.Document
+    under, top, plate_top = face(o, flat(0)), face(o, flat(d["height"])), face(o, flat(d["thick"]))
+    bore, boss, hole = (face(o, cyl(d[k] / 2)) for k in ("bore", "boss", "hole"))
+    make = pmi_ui.create
+    make("Datum Feature", [under], doc, Letter="A")
+    make("Feature Control Frame", [under], doc, Characteristic="Flatness", Tolerance=0.03)
+    make("Dimension", [bore], doc, DimensionType="Diameter", Fit="H7", Envelope=True)
+    make("Datum Feature", [bore], doc, Letter="B")
+    make("Feature Control Frame", [bore], doc, Characteristic="Perpendicularity", Tolerance=0.02, ZoneDiameter=True,
+         DatumReferences=["A"])
+    make("Dimension", [boss], doc, DimensionType="Diameter", Fit="h8")
+    make("Feature Control Frame", [boss], doc, Characteristic="Circular Runout", Tolerance=0.05, DatumReferences=["B"])
+    make("Dimension", [hole], doc, DimensionType="Diameter", Fit="H13", Quantity=6)
+    make("Feature Control Frame", [hole], doc, Characteristic="Position", Tolerance=0.2, ZoneDiameter=True,
+         DatumReferences=["A", "B"])
+    make("Dimension", [under, top], doc, DimensionType="Distance", UpperDeviation=0.1, LowerDeviation=0.1)
+    make("Dimension", [under, plate_top], doc, DimensionType="Distance", UpperDeviation=0.05, LowerDeviation=0.05)
+    return doc
+
+
 def drawn(doc):
     """{name: (scene, plane, label rectangle, leader and dimension segments)} in each label's own plane."""
     out = {}
@@ -155,6 +180,33 @@ def clean(doc, what):
                   f"{what}: {p.Callout} is drawn between extension lines with two arrows")
 
 
+def oblique(doc, what):
+    """The labels of different planes, as FreeCAD's trimetric and isometric views show them, do not cover each other."""
+    from nxstyle import pmi_views
+    seen = {n: d for n, d in drawn(doc).items() if d}
+    for name in ("Trimetric", "Isometric"):
+        view = pmi_draw.Plane(*pmi_views.STANDARD[name])
+        boxes = {}
+        for n, (s, plane, _, _) in seen.items():
+            (w, tall), c = s["size"], s["label"]
+            boxes[n] = [view.flat(c + plane.r * (x * w / 2) + plane.u * (y * tall / 2))
+                        for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+        def apart(a, b):
+            for poly in (a, b):
+                for i in range(4):
+                    e = pmi_layout.sub(poly[(i + 1) % 4], poly[i])
+                    n = (-e[1], e[0])
+                    sa, sb = ([pmi_layout.dot(p, n) for p in q] for q in (a, b))
+                    if max(sa) <= min(sb) + 1e-6 or max(sb) <= min(sa) + 1e-6:
+                        return True
+            return False
+        names = sorted(boxes)
+        faults = [f"{a} and {b}" for i, a in enumerate(names) for b in names[i + 1:]
+                  if seen[a][1].key != seen[b][1].key and not apart(boxes[a], boxes[b])]
+        check(not faults, f"{what}: labels of different planes do not cover each other in the {name} view", "; ".join(faults))
+
+
 def frame_under_size(doc, what):
     frame = next(p for p in pmi_ui.all_pmi(doc) if p.PMIType == "Feature Control Frame")
     size = frame.StackedUnder
@@ -173,6 +225,7 @@ def farthest(a, b):
 def main():
     doc = bush()
     clean(doc, "bush")
+    oblique(doc, "bush")
     frame, size = frame_under_size(doc, "bush")
 
     before = places(doc)
@@ -199,6 +252,7 @@ def main():
 
     doc = shaft()
     clean(doc, "shaft")
+    oblique(doc, "shaft")
     size = next(p for p in pmi_ui.all_pmi(doc) if p.PMIType == "Dimension" and p.DimensionType == "Diameter")
     scene = pmi_draw.scene(size)
     label, w = scene["label"].x, scene["size"][0]
@@ -207,8 +261,29 @@ def main():
           f"{scene['side']} {label:.1f} {w:.1f}")
     App.closeDocument(doc.Name)
 
+    doc = flange()
+    clean(doc, "flange")
+    oblique(doc, "flange")
+    before = places(doc)
+    pmi_ui.annotations(doc)                # an inspection plan numbers the labels, which makes them wider
+    clean(doc, "flange with balloons")
+    oblique(doc, "flange with balloons")
+    pmi_draw.arrange(doc)
+    after = places(doc)
+    check(farthest(before, after) > 1.0, "the balloons made the labels move apart")
+    pmi_draw.arrange(doc)
+    check(farthest(after, places(doc)) < 1e-6, "laid out again, nothing moves")
+    session = pmi_ui.PlacementSession(next(p for p in pmi_ui.all_pmi(doc) if p.Callout.startswith("40")))
+    session.obj.LabelOffset = App.Vector(session.obj.LabelOffset) + App.Vector(9, 0, 0)       # a newer layout
+    moved = places(doc)
+    session.cancel()
+    check(farthest(moved, places(doc)) < 1e-9, "a placement that ends without a click leaves the label where it is now")
+    doc.saveAs(os.path.join(OUT, "flange.FCStd"))
+    App.closeDocument(doc.Name)
+
     doc = plate()
     clean(doc, "plate")
+    oblique(doc, "plate")
     frame_under_size(doc, "plate")
     step = os.path.join(OUT, "plate.step")
     pmi_ui.export_step(doc, step)

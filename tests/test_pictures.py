@@ -93,5 +93,31 @@ class Sources(unittest.TestCase):
             self.assertTrue(name in pages, f"no page shows {name}")
 
 
+class Gallery(unittest.TestCase):
+    """The visual tutorial index (tools/gen_docs.py)."""
+
+    def setUp(self):
+        import gen_docs
+        self.docs = gen_docs
+
+    def made(self, **changes):
+        out = {}
+        with mock.patch.multiple(self.docs, write=lambda name, text: out.setdefault(name, text), **changes):
+            self.docs.gen_gallery()
+        return out["tutorial-gallery.adoc"]
+
+    def test_every_tutorial_page_is_in_it_once_with_a_picture_that_exists(self):
+        text = self.made()
+        pages = {p.stem for p in Path(self.docs.PAGES).glob("*.adoc")} - {"index"}
+        self.assertEqual(sorted(re.findall(r"xref:tutorials/(\w+)\.adoc", text)), sorted(pages))
+        images = ROOT / "docs" / "modules" / "ROOT" / "images"
+        for name in re.findall(r"image:([^\[]+)\[", text):
+            self.assertTrue((images / name).is_file(), name)
+
+    def test_a_forgotten_tutorial_stops_the_build(self):
+        with self.assertRaisesRegex(ValueError, "BK"):
+            self.made(GALLERY=(("All", " ".join(g for _, g in self.docs.GALLERY).replace(" BK", "")),))
+
+
 if __name__ == "__main__":
     unittest.main()

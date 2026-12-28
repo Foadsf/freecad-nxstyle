@@ -330,7 +330,7 @@ class WavePanel(OnComponents):
 # ------------------------------------------------------------------ Exploded View
 class ExplodePanel(OperationPanel):
     NAME = "Exploded View"
-    TYPES = (("New Exploded View", "new"), ("Saved Exploded View", "saved"))
+    TYPES = (("New Exploded View", "new"), ("Edit Exploded View", "edit"), ("Saved Exploded View", "saved"))
     STEPS = (_component_step(cue="Select components to explode"),)
     FIELDS = (Field("Way", "Direction", "choice", "", "Explosion",
                     options=(("Away from the assembly's middle", ""), ("Along X", "X"), ("Along Y", "Y"), ("Along Z", "Z"))),
@@ -341,8 +341,8 @@ class ExplodePanel(OperationPanel):
               Field("Act", "Action", "choice", "explode", "Saved Views",
                     options=(("Explode", "explode"), ("Restore Assembly", "restore"), ("Place on Drawing", "drawing"),
                              ("Delete", "delete"))))
-    ONLY = {"components": ("New Exploded View",), "Way": ("New Exploded View",), "Distance": ("New Exploded View",),
-            "Lines": ("New Exploded View",), "Name": ("New Exploded View",),
+    MOVES = ("New Exploded View", "Edit Exploded View")
+    ONLY = {"components": MOVES, "Way": MOVES, "Distance": MOVES, "Lines": MOVES, "Name": ("New Exploded View",),
             "View": ("Saved Exploded View",), "Act": ("Saved Exploded View",)}
 
     def load(self, params):
@@ -354,7 +354,9 @@ class ExplodePanel(OperationPanel):
         if not views:
             box.addItem("No exploded views yet", None)
         now = next((v for v in views if v.NXExplodedApplied), None)
-        kind = "Saved Exploded View" if now is not None and not any(self.picks.values()) else "New Exploded View"
+        # while the assembly is exploded, picked parts move further in that view, and no parts means: put it back
+        kind = "New Exploded View" if now is None else "Edit Exploded View" if any(self.picks.values()) else \
+            "Saved Exploded View"
         super().load(dict(params, type=kind, View=now.Name if now else None, Name="", Act="restore" if now else "explode"))
 
     def perform(self, params):
@@ -381,6 +383,19 @@ class ExplodePanel(OperationPanel):
             comps = [p.leaf for p in self.picks["components"]]
             if not params["Distance"]:
                 raise ValueError("Distance is zero: nothing would move")
+            if self.kind == "Edit Exploded View":
+                view = next((v for v in host.exploded_views(asm) if v.NXExplodedApplied), None)
+                if view is None:
+                    raise ValueError("the assembly is not exploded: make a New Exploded View, or explode a saved one")
+                further = tools.explosion(asm, comps, params["Distance"], AXES.get(params["Way"]))
+                for ok, notes in (host.exploded_apply(doc, view, False), host.exploded_extend(doc, view, further)):
+                    if not ok:
+                        raise ValueError("; ".join(notes))
+                view.NXTracelines = params["Lines"]
+                ok, notes = host.exploded_apply(doc, view, True)
+                if not ok:
+                    raise ValueError("; ".join(notes))
+                return [view], [f"{len(comps)} component(s) move further in {view.Label}"]
             for other in host.exploded_views(asm):         # where the parts belong, not where another explosion put them
                 if other.NXExplodedApplied:
                     host.exploded_apply(doc, other, False)

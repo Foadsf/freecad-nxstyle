@@ -451,12 +451,41 @@ def arrange(doc, objs=None):
         planes = {}
         for p in every:
             planes.setdefault(plane_of(p).key, []).append(p)
-        for members in planes.values():
+        done = []                                    # one plane after the other: the later ones keep clear of the earlier
+        for members in sorted(planes.values(), key=_plane_order):
             if any(p.AutoPlaced for p in members):
-                _arrange_plane(doc, members, shapes, h)
+                _arrange_plane(doc, members, shapes, h, done)
+            done += members
         return [p.Name for p in autos]
     finally:
         _busy["arranging"] = False
+
+
+def _plane_order(members):
+    name = str(members[0].AnnotationPlane)
+    return PLANES.index(name) if name in PLANES and _own_plane(members[0]) else len(PLANES), plane_of(members[0]).key
+
+
+def _beside(plane, level, members, others, h):
+    """The boxes in the plane, at depth level, that the labels of other planes seem to fill in FreeCAD's isometric and
+    trimetric views: a label there would be drawn over them."""
+    shown = {v.Name for p in members for v in p.Views or []}
+    out = []
+    for q in others:
+        views = {v.Name for v in q.Views or []}
+        s = scene(q, None, h) if _own_plane(q) and (not views or not shown or views & shown) else None
+        if s is None:
+            continue
+        c, (w, tall), there = s["label"], s["size"], s["plane"]
+        flat = []
+        for name in ("Isometric", "Trimetric"):
+            look = App.Vector(*pmi_views.STANDARD[name][0])
+            for x in (-w / 2, w / 2):
+                for y in (-tall / 2, tall / 2):
+                    p = c + there.r * x + there.u * y
+                    flat.append(plane.flat(p + look * ((level - plane.depth(p)) / look.dot(plane.n))))
+        out.append(tuple(f(p[i] for p in flat) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1))))
+    return out
 
 
 def _own_plane(p):
@@ -488,7 +517,7 @@ def _assign_planes(autos, every, shapes, box3):
                 p.AnnotationPlane = name
 
 
-def _arrange_plane(doc, members, shapes, h):
+def _arrange_plane(doc, members, shapes, h, others=()):
     plane = plane_of(members[0])
     found = flat_box(doc, plane)
     if found is None:
@@ -549,6 +578,7 @@ def _arrange_plane(doc, members, shapes, h):
             ways = {"margins": {"right": 0.3 * deep}, "beyond": -1}
         else:
             ways = {"margins": _hidden_sides(seen, box, level, 0.5 * deep)}
+        ways["beside"] = _beside(plane, level, members, others, h)
     result = pl.arrange(items, box, h, fixed=fixed, **ways)
     for key, where in result.items():
         p = doc.getObject(key)

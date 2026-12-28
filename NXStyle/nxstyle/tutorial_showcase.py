@@ -279,9 +279,11 @@ class ShowcaseTutorials:
 
     # ------------------------------------------------------------- BI, the guide wheel
     def BI_STEPS(self):
+        from .samples import APART
         return [self.p_modeling, self.bi_open, self.bi_fix, self.bi_axle, self.bi_bush, self.bi_bush2, self.bi_wheel,
-                self.bi_touch, self.bi_nut, self.bi_check, self.bi_bom, self.bi_bom_ok, self.bi_explode, self.bi_restore,
-                self.bi_end]
+                self.bi_touch, self.bi_nut, self.bi_check, self.bi_bom, self.bi_bom_ok] + \
+               [self.sc_named(f"bi_explode{k + 1}", lambda k=k: self.bi_explode(k)) for k in range(len(APART))] + \
+               [self.bi_restore, self.bi_end]
 
     def bi_comp(self, label):
         return next(o for o in self.g_links() if o.Label == label)
@@ -478,41 +480,44 @@ class ShowcaseTutorials:
                   DIFFERS if ok else FAIL, f"{text[:300]}. A spreadsheet; NX puts the parts list on the drawing")
         self.wait = 300
 
-    def bi_explode(self):
-        from . import assembly_host as host
-        comps = [o for o in self.g_links() if o.Label != "Bracket"]
-        self._bi_home = {o.Name: App.Placement(o.Placement) for o in self.g_links()}
-
-        def fill(panel):
-            way = panel.fields["Way"]
-            way.setCurrentIndex(way.findData("Y"))
-            panel._chosen() if hasattr(panel, "_chosen") else None
-            panel.fields["Distance"].set_value_mm(150)
+    def bi_explode(self, k):
+        """One move of the exploded view: pick the parts, Exploded View, Direction and Distance, MB2."""
+        from . import assembly_host as host, feature_ui
+        from .samples import APART
+        names, axis, distance = APART[k]
+        if not k:
+            self._bi_home = {o.Name: App.Placement(o.Placement) for o in self.g_links()}
         doc, asm = App.ActiveDocument, self.assembly()
+        before = {o.Label: App.Vector(o.Placement.Base) for o in self.g_links()}
         Gui.Selection.clearSelection()
-        for o in comps:
-            Gui.Selection.addSelection(doc.Name, asm.Name, f"{o.Name}.")
+        for name in names:
+            Gui.Selection.addSelection(doc.Name, asm.Name, f"{self.bi_comp(name).Name}.")
         self.qwait(300)
-        from . import feature_ui
         _b, where = self.click_ribbon("Exploded View", tab="Assemblies")
         self.wait_for("the Exploded View dialog", lambda: feature_ui.current() is not None, 10000)
         panel = feature_ui.current()
-        fill(panel)
+        kind = panel.kind
+        way = panel.fields["Way"]
+        way.setCurrentIndex(way.findData(axis))
+        panel._chosen()
+        panel.fields["Distance"].set_value_mm(distance)
         self.qwait(600)
-        self.shot("BI_explode.png")
+        if k == len(APART) - 1:
+            self.shot("BI_explode.png")
         self.mb2_click()
-        self.qwait(600)
+        self.qwait(500)
         if panel.open:
             panel.cancel()
-        moved = {o.Label: round((o.Placement.Base - self._bi_home[o.Name].Base).y, 1) for o in self.g_links()}
-        views = host.exploded_views(asm)
-        self.step("Exploded View: five parts along YC, 150", f"ribbon '{where} > Exploded View', Direction Along Y, Distance "
-                  "150, MB2 = OK", DIFFERS if len(views) == 1 and max(abs(v) for v in moved.values()) > 100 else FAIL,
-                  f"moved along Y {moved}; tracelines show the way. NX moves the picked parts by hand or by Auto-explode")
+        moved = {o.Label: getattr(o.Placement.Base - before[o.Label], axis.lower()) for o in self.g_links()}
+        ok = len(host.exploded_views(asm)) == 1 and kind == ("Edit" if k else "New") + " Exploded View" and \
+            all(abs(d - (distance if n in names else 0.0)) < 1e-3 for n, d in moved.items())
+        self.step(f"{'Edit' if k else 'New'} Exploded View: {' and '.join(n.lower() for n in names)} {distance:g} along {axis}C",
+                  f"picked + ribbon '{where} > Exploded View', type {kind}, Along {axis}, Distance {distance:g}, MB2 = OK",
+                  SAME if ok else FAIL, f"moved {', '.join(n for n, d in moved.items() if abs(d) > 1e-3)}")
         Gui.Selection.clearSelection()
-        self.sc_part_picture("BI_exploded-part.png", finishes=self.bi_finishes())
+        if k == len(APART) - 1:
+            self.sc_part_picture("BI_exploded-part.png", finishes=self.bi_finishes())
         self.wait = 300
-
     def bi_restore(self):
         from . import feature_ui
         Gui.Selection.clearSelection()
@@ -560,8 +565,8 @@ class ShowcaseTutorials:
                 "plate": self.p_plane_at("z", d["thick"]), "bore": self.p_cylinder(d["bore"] / 2),
                 "boss": self.p_cylinder(d["boss"] / 2)}
         shape = self._bj_body.Shape
-        if what == "holes":
-            return [f"Face{i}" for i, f in enumerate(shape.Faces, 1) if self.p_cylinder(d["hole"] / 2)(f)]
+        if what == "hole":
+            return [f"Face{i}" for i, f in enumerate(shape.Faces, 1) if self.p_cylinder(d["hole"] / 2)(f)][:1]
         return [self.p_face(self._bj_body, find[what])]
 
     def bj_pmi(self, label, picks, ribbon, fill, check, how):
@@ -634,11 +639,11 @@ class ShowcaseTutorials:
         self.bj_frame("Circular runout of the boss 0.05 to B", "boss", "circular runout", "0.05", ["B"])
 
     def bj_holes(self):
-        self.bj_size("Rapid Dimension: six holes Ø9 H13", "holes", "six holes selected, 'H13' typed", "6X Ø9.000 H13",
-                     lambda: self.p_type("fit", "H13"))
+        self.bj_size("Rapid Dimension: six holes Ø9 H13", "hole", "Quantity 6, 'H13' typed", "6X Ø9.000 H13",
+                     lambda: self.p_spin("quantity", 6) and self.p_type("fit", "H13"))
 
     def bj_position(self):
-        self.bj_frame("Position of the holes Ø0.2 to A and B", "holes", "position", "0.2", ["A", "B"], True)
+        self.bj_frame("Position of the holes Ø0.2 to A and B", "hole", "position", "0.2", ["A", "B"], True)
 
     def bj_length(self, label, picks, nominal, up, down):
         def fill():
@@ -771,7 +776,7 @@ class ShowcaseTutorials:
         if s is None:
             self.step("Solve", self._bd_where, FAIL, text)
             return
-        turn, move = s.coordinate(0), s.coordinate(3)
+        turn, move = s.coordinate(0), s.coordinate(3, "tz")
         start = math.radians(55.0)
         # the driver may turn either way about Y: take the sign that fits best
         off = min((max(abs(abs(1000 * m) - abs(piston_height(start + way * t) - piston_height(start)))

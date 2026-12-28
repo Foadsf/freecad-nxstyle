@@ -113,7 +113,32 @@ def wheel():
     clash = [(a, b, round(Part.getShape(c[a]).common(Part.getShape(c[b])).Volume, 3)) for i, a in enumerate(names)
              for b in names[i + 1:]]
     check(all(v < 1e-3 for _, _, v in clash), "no two parts overlap", str([x for x in clash if x[2] >= 1e-3]))
+    apart(doc, asm, c)
     doc.saveAs(os.path.join(OUT, "GuideWheel.FCStd"))
+
+
+def apart(doc, asm, c):
+    """Tutorial BI's exploded view, move by move, and back."""
+    from nxstyle import assembly_host as host
+    way = {"Y": (0, 1, 0), "Z": (0, 0, 1)}
+    home = {n: x.Placement.Base for n, x in c.items()}
+    steps = [[(c[n], tuple(d * v for v in way[axis])) for n in names] for names, axis, d in samples.APART]
+    view, notes = host.exploded_create(doc, asm, steps[0])
+    for more in steps[1:]:
+        ok, notes = host.exploded_extend(doc, view, more)
+        check(ok, "a further move is saved in the exploded view", "; ".join(notes))
+    host.exploded_apply(doc, view, True)
+    gone = {n: tuple(round(v, 3) for v in x.Placement.Base - home[n]) for n, x in c.items()}
+    check(gone["Bush"] == (0, -45, 95) and gone["Second Bush"] == (0, 45, 95) and gone["Bracket"] == (0, 0, 0),
+          "the moves of a part add up", str(gone))
+    lines = doc.getObject(view.Name + "Tracelines").Shape
+    check(len(lines.Edges) == 7, "one traceline for each move", str(len(lines.Edges)))
+    shape = host.exploded_shape(doc, asm, view).BoundBox
+    host.exploded_apply(doc, view, False)
+    check(all((x.Placement.Base - home[n]).Length < 1e-6 for n, x in c.items()), "Restore puts every part back")
+    again = host.exploded_shape(doc, asm, view).BoundBox
+    check(abs(shape.ZMax - again.ZMax) < 1e-6 and abs(shape.YMin - again.YMin) < 1e-6,
+          "a drawing of the view shows the same, exploded or not", f"{shape} {again}")
 
 
 def main():
