@@ -2,7 +2,7 @@
 :description: Recent additions: selected sections, Extrude and Revolve command boxes, primitives, precise sketching and parametric STEP exchange.
 
 The recent work focuses on the path from a sketch to an editable part, and on carrying more of that intent through STEP.
-This page highlights the additions through 27 December 2026; the {repo}/commits/main/[commit history] has the full record.
+This page highlights the additions through 28 December 2026; the {repo}/commits/main/[commit history] has the full record.
 
 == Assemblies, synchronous modeling and analysis, rebuilt
 
@@ -12,6 +12,12 @@ These commands existed before, but several asked for a selection first, blocked 
 * The *Synchronous Modeling* commands, with the new *Move Face* and *Delete Face*, and Tube, Emboss, Divide Face, Variable-Radius Blend and Law Extension make features that belong to the Body, can be edited and follow changes.
 * The *Analysis* checks stay open beside the model and follow it. Draft analysis finds real undercuts, and the DFM check measures walls everywhere and finds corners no cutter reaches. xref:modeling.adoc#checks[Read about checking a part].
 * *Layers* have *Move to Layer*, a work layer for new objects and your own categories. *Part Families* and the *Reuse Library* work from the part's own expressions and holes.
+
+== PMI that reads like a drawing
+
+PMI labels now lay themselves out in annotation planes round the part: sizes left and right with leaders that do not cross, distances with extension lines, frames under the size they belong to, datum triangles on their feature.
+Move a label and it stays where you put it; *Arrange Labels* lays them out again.
+xref:pmi.adoc#labels[How the layout works].
 
 == Machines that run live
 

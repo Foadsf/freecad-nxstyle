@@ -205,6 +205,7 @@ def apply(cfg=None, variant="light"):
     v.SetBool("InvertZoom", bool(cfg.get("invert_wheel_zoom", True)))
     v.SetString("NavigationStyle", navigation_style(cfg))
     seed_orbit_style(cfg)
+    seed_antialiasing()
     # only write when different: FreeCAD 1.1 reloads its stylesheet on every
     # change of these parameters, which would drop the NX layer on top
     main = App.ParamGet(MAIN)
@@ -237,6 +238,20 @@ def seed_orbit_style(cfg=None):
         return None
     p.SetInt("OrbitStyle", TRACKBALL_CLASSIC)
     return TRACKBALL_CLASSIC
+
+
+MSAA_4X = 3                     # FreeCAD's anti-aliasing list (Preferences › Display › 3D View)
+
+
+def seed_antialiasing():
+    """Smooth edges, leaders and lettering (4x multisampling) in a profile that has no anti-aliasing choice; FreeCAD's
+    own default is none. A choice made in Preferences, None included, or imported from the normal profile is kept.
+    Returns the value written or None."""
+    p = App.ParamGet(VIEW)
+    if p.GetInt("AntiAliasing", -1) >= 0:
+        return None
+    p.SetInt("AntiAliasing", MSAA_4X)
+    return MSAA_4X
 
 
 def apply_sketch_input(cfg=None):

@@ -215,6 +215,14 @@ def datum_feature_symbol(letter, attach="bottom"):
     return _svg(w, h, body), (w, h)
 
 
+def datum_box(letter, width):
+    """SVG of a datum feature symbol's letter box alone; the caller draws the stem and the triangle."""
+    return _svg(width, H, f'<rect x="{STROKE / 2:.3f}" y="{STROKE / 2:.3f}" width="{width - STROKE:.3f}" '
+                f'height="{H - STROKE:.3f}" fill="white" stroke="black" stroke-width="{STROKE}"/>'
+                f'<text x="{width / 2:.3f}" y="{H / 2 + TEXT / 2 - 0.3:.3f}" font-family="{FONT}" font-size="{TEXT}" '
+                f'text-anchor="middle">{escape(letter)}</text>')
+
+
 def _svg(w, h, body):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:freecad="http://www.freecad.org/wiki/index.php?title=Svg_Namespace" '
             f'width="{w:.3f}mm" height="{h:.3f}mm" viewBox="0 0 {w:.3f} {h:.3f}">{body}</svg>')

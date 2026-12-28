@@ -30,7 +30,8 @@ image::tutorial-T-03-pmi.png[The guide bush of tutorial T with its PMI: ISO fits
 | *Tolerance Stackup* | xref:tolerance-analysis.adoc[Tolerance analysis], with *Add from PMI*.
 | *Pin Location* | xref:pin-location.adoc[How precisely two pins locate a part], from the PMI of the pins and the holes.
 | *Position Evaluation*, *Gauge Study* | xref:inspection.adoc[Inspection]: a measured hole pattern against its frame, a gauge against its tolerance.
-| *Move Label* | Drag the selected PMI's label to a new place in its view plane.
+| *Move Label* | Drag the selected PMI's label to a new place in its annotation plane.
+| *Arrange Labels* | Lays the labels out round the part again: the selected ones, or all of them (xref:#labels[below]).
 | *Display in Views* | Which model views the selected PMI show in: tick one to move it, several to copy it, or *All views* (NX: RMB › Display › in Views).
 | *New Model View* | The current view direction as a new model view, made the work view.
 | *Show All PMI* | No work view: every PMI shows, whichever view it belongs to.
@@ -40,7 +41,7 @@ image::tutorial-T-03-pmi.png[The guide bush of tutorial T with its PMI: ISO fits
 |===
 
 Each PMI is attached to its faces by a link that FreeCAD's topological naming keeps on the same face.
-It is drawn at a constant size with a leader to the face; frames and datum symbols use the same drawing as NX-Style's Drafting dialogs.
+Frames and datum symbols use the same drawing as NX-Style's Drafting dialogs.
 Its values are properties: change the *Fit*, the *Envelope* or a tolerance in the property view and everything that uses it follows, the stack-ups too.
 
 A PMI that cannot be measured from its faces at a recompute becomes *invalid*: its face was deleted, it became a different kind of surface (a diameter on what is now a plane), or a distance lost one of its two faces.
@@ -80,13 +81,28 @@ STEP AP242 receives the rows as two position tolerances, because OpenCASCADE's X
 *Inherit PMI* draws the two-row frame on the sheet.
 xref:inspection.adoc[Position Evaluation] decides from CMM data whether a measured pattern passes both rows.
 
+[#labels]
+== Where the labels go
+
+Labels lie in annotation planes round the part, as ASME Y14.41 and ISO 16792 describe: upright in the Front, Top or Right plane that shows the feature best, or in the plane of the work view.
+Until you place a label yourself, NX-Style lays it out, and lays it out again as you add PMI:
+
+* sizes, frames and notes stand left and right of the part, never over it, with leaders that do not cross;
+* a distance is a dimension with extension lines and arrows, the short ones inside the long ones; an angle has its arc;
+* a frame hangs under the size of the same hole, and a datum triangle sits on the size or frame of its feature, or stands on its face.
+
+Click or drag a label to put it somewhere else: it stays where you put it, the labels under it come along, and the others are laid out round it.
+*Arrange Labels* hands the selected labels, or all of them, back to the layout.
+The letter height follows the size of the part; *Label Height* of the part's PMI folder sets it in mm.
+An isometric view looks at these planes obliquely, so a part with much PMI reads best one plane at a time, in its Front, Top and Right model views.
+
 == Model views
 
 As in NX, PMI belongs to model views.
 The part's first PMI command (*Tolerancing*, *Rapid Dimension* …) adds a *Model Views* folder to the Part Navigator with NX's eight: Front, Top, Right, Back, Bottom, Left, Isometric and Trimetric. They look as FreeCAD's standard views do.
 
 * *Double-click a model view*: it becomes the work view (marked _Work_). The camera turns to it, and PMI not displayed in it are hidden.
-* A new PMI goes into the work view, and its label lies in that view's plane. With *Place at click* (the default in each dialog) the next click in the graphics window places it there, dragging moves it, and Esc leaves it in the column left of the part, rows down the screen. Sizes seen from above go in Top, thicknesses and flatness in Front, and each view stays readable.
+* A new PMI goes into the work view, and its label lies in that view's plane. With *Place at click* (the default in each dialog) the next click in the graphics window places it there, dragging moves it, and Esc leaves it to the xref:#labels[automatic layout]. Sizes seen from above go in Top, thicknesses and flatness in Front, and each view stays readable.
 * PMI can be made in an assembly on a component's face: it is stored with the assembly, names its component, and follows the component when it is moved.
 * *Display in Views* moves or copies the selected PMI to other views, or shows them in all views.
 * *Show All PMI* ends the work view; everything shows, each label in its own view's plane.
@@ -229,7 +245,7 @@ The https://wiki.freecad.org/Tolerancing[Tolerancing] page of the FreeCAD wiki c
 
 == What differs from NX
 
-* NX places a PMI with a click in the graphics window; here *Place at click* does the same, with the column beside the part as the fallback.
+* NX places a PMI with a click in the graphics window; here *Place at click* does the same, with the xref:#labels[automatic layout] as the fallback.
 * In NX *Display › in Views* is on the PMI's right-click menu; here it is on the PMI tab. A model view here is a direction: the part is fitted when it becomes the work view. *Show All PMI* is NX-Style's.
 * Model views are not written to STEP: OpenCASCADE does not export AP242 saved views (FreeCAD issue 29772 notes the same for OCCT 8.0).
 * NX's PMI goes to STEP AP242 and JT. NX-Style writes STEP AP242 with semantic PMI, but no graphical PMI (the frames as drawn, beyond a dimension's label point) and no JT.

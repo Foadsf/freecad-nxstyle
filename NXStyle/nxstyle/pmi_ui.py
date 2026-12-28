@@ -18,14 +18,16 @@ Navigator, as in NX:
 - PMI Centerline: the axis of a cylindrical face, drawn dash-dot past its ends (NX's Supplemental Geometry >
   Centerline).
 
-Labels are placed where the user clicks in the plane of their model view (and can be dragged
-afterwards, or moved with PMI > Move Label); without a click they take the next row of the view's
-label column. PMI may be attached in an assembly to component faces: the references resolve in
-global coordinates, so the annotation follows component placement changes.
+Labels lie in an annotation plane (pmi_draw.py) and are placed where the user clicks in it (and can be
+dragged afterwards, or moved with PMI > Move Label); without a click they are laid out automatically round
+the part (pmi_layout.py), and PMI > Arrange Labels does that again. PMI may be attached in an assembly to
+component faces: the references resolve in global coordinates, so the annotation follows component
+placement changes.
 
 Each is attached to faces by a link that FreeCAD's topological naming keeps on the same face.
-They are drawn in the graphics window at constant screen size with a leader to the face; feature
-control frames and datum symbols use the same drawing as NXStyle's Drafting dialogs (gdt.py).
+They are drawn in their annotation plane, as on a drawing: leaders with arrowheads, linear dimensions with
+extension lines, datum triangles on the feature; feature control frames use the same drawing as NXStyle's
+Drafting dialogs (gdt.py).
 The semantic content (pmi.py) feeds the inspection plan, the functional gauge sizes, the ASME
 checks, the tolerance stack-up (Add from PMI), Drafting's Inherit PMI and the technical data
 package.
@@ -34,8 +36,8 @@ package.
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from . import config, gdt, iso, pmi, refs, theme
-from .qt import QtCore, QtGui, QtWidgets
+from . import config, gdt, iso, pmi, refs
+from .qt import QtCore, QtWidgets
 
 TYPES = ["Dimension", "Feature Control Frame", "Datum Feature", "Datum Target", "Surface Texture",
          "Weld", "Edge Condition", "Note", "Centerline"]
@@ -47,7 +49,7 @@ FRAME_MODIFIER_CODES = {"Projected Zone": "P", "Free State": "F", "Tangent Plane
 CENTERLINE_OVERRUN = 0.08         # a centerline runs past each end of its cylinder by this share of its length
 MODIFIERS = ["None", "MMC", "LMC"]
 FRAME_STYLES = ["Single Frame", "Composite Frame", "Stacked Frames"]
-PX_PER_MM = 4.0           # label images: 7 mm frame height = 28 px
+BALLOON = 1.05            # room for a label's number balloon, in label heights
 
 
 def _prop(obj, kind, name, group, doc, value=None, mode=None):
@@ -84,6 +86,15 @@ class PMIFeature:
               True, mode=1)
         _prop(obj, "App::PropertyLinkList", "Views", g, "The model views it is displayed in (empty: all views); "
               "PMI > Display in Views changes them")
+        _prop(obj, "App::PropertyBool", "AutoPlaced", g, "The label is laid out automatically; placing it with the "
+              "mouse switches this off, PMI > Arrange Labels on", kind is not None)     # an older part keeps its places
+        _prop(obj, "App::PropertyLinkHidden", "StackedUnder", g, "The PMI of the same feature this label hangs under; "
+              "they share its leader", mode=1)
+        _prop(obj, "App::PropertyEnumeration", "AnnotationPlane", g,
+              "The plane the label lies in while the PMI is displayed in all views or in an oblique one (Isometric); "
+              "in Front, Top and the other straight model views it is the view's")
+        if not obj.getEnumerationsOfProperty("AnnotationPlane"):
+            obj.AnnotationPlane = ["Front", "Top", "Right", "Back", "Bottom", "Left"]
         k = obj.PMIType
         _prop(obj, "App::PropertyString", "Component", g,
               "The assembly component it is attached to, when created in an assembly context", "")
@@ -207,6 +218,19 @@ class PMIFeature:
 
     def onDocumentRestored(self, obj):
         self.setup(obj)
+        view = getattr(obj, "ViewObject", None)
+        if view is not None and isinstance(getattr(view, "Proxy", None), PMIView):
+            view.Proxy.update(obj)              # its faces were not there yet while the file loaded
+
+    def onChanged(self, obj, prop):
+        """An offset typed in the properties is the user's choice of place, as a dragged label is."""
+        if prop != "LabelOffset" or not getattr(obj, "AutoPlaced", False) or "Restore" in obj.State \
+                or getattr(obj.Document, "Transacting", False):
+            return
+        from . import pmi_draw
+        if not pmi_draw.arranging():
+            obj.AutoPlaced = False
+            obj.StackedUnder = None
 
     def dumps(self):
         return None
@@ -482,6 +506,10 @@ def folder(doc):
         g.addProperty("App::PropertyString", "GeneralTolerance", "Tolerancing",
                       "General tolerances for dimensions without their own, e.g. ISO 2768-mK (add -E for the "
                       "envelope on every feature of size)")
+    if "LabelHeight" not in g.PropertiesList:
+        g.addProperty("App::PropertyFloat", "LabelHeight", "Labels",
+                      "Height of a one-row PMI label on the model (mm); 0: from the model's size. PMI > Arrange "
+                      "Labels lays the labels out again after a change")
     views_group(doc)
     return g
 
@@ -577,13 +605,15 @@ def work_view(doc):
 
 
 def view_of(obj):
-    """(direction, up) of the plane a PMI's label lies in: its first model view's, else Front's."""
+    """(direction, up) of the plane a PMI's label lies in: its first model view's when that looks straight at the
+    model, else (Isometric, a view the user turned, all views) its own annotation plane's: a length can only be
+    dimensioned in a plane it lies in."""
     from . import pmi_views
     views = getattr(obj, "Views", None) or []
-    if views:
+    if views and pmi_views.square(tuple(views[0].Direction)):
         v = views[0]
         return tuple(v.Direction), tuple(v.Up)
-    return pmi_views.STANDARD["Front"]
+    return pmi_views.STANDARD.get(str(getattr(obj, "AnnotationPlane", "Front")), pmi_views.STANDARD["Front"])
 
 
 def apply_visibility(doc):
@@ -630,10 +660,11 @@ def show_all(doc):
     return apply_visibility(doc)
 
 
-def replace_label(obj):
-    """Put a PMI's label into the first free row of its view's column."""
-    obj.LabelOffset = App.Vector()
-    obj.LabelOffset = default_offset(obj)
+def arrange_labels(doc, objs=None):
+    """PMI > Arrange Labels: lay out the automatic labels again, and objs (or, with none given, every label) with
+    them. Returns the names of the PMI laid out."""
+    from . import pmi_draw
+    return pmi_draw.arrange(doc, all_pmi(doc) if objs is None else objs)
 
 
 last_view = {}
@@ -653,8 +684,8 @@ def all_pmi(doc):
 
 def create(kind, picks, doc=None, place_at=None, **values):
     """Create a PMI of kind attached to picks [(object, subname), ...]. place_at: a model point the
-    label is placed at (the user's click, projected into its model view's plane); without it the
-    label takes the next row of the view's column."""
+    label is placed at (the user's click, projected into its annotation plane); without it the label is laid
+    out automatically, and the other automatic labels make room for it."""
     doc = doc or App.ActiveDocument
     name = {"Dimension": "PMI_Dimension", "Feature Control Frame": "PMI_FCF", "Datum Feature": "PMI_Datum",
             "Datum Target": "PMI_DatumTarget", "Surface Texture": "PMI_SurfaceTexture", "Weld": "PMI_Weld",
@@ -680,10 +711,12 @@ def create(kind, picks, doc=None, place_at=None, **values):
         PMIView(obj.ViewObject)
     doc.recompute()
     if kind != "Centerline":              # a centerline has no label
+        from . import pmi_draw
         if place_at is not None:
             place_label(obj, place_at)
-        elif obj.LabelOffset.Length < 1e-9:
-            obj.LabelOffset = default_offset(obj)
+        elif obj.LabelOffset.Length > 1e-9:
+            obj.AutoPlaced = False            # values gave it a place
+        pmi_draw.arrange(doc)
     obj.Label = default_label(obj)
     return obj
 
@@ -707,10 +740,13 @@ def component_of(picks):
 
 
 def place_label(obj, point):
-    """Put obj's label at the model point (a click), in the plane of its model view."""
-    from . import pmi_views
+    """Put obj's label at the model point (a click), in its annotation plane. It is no longer placed automatically;
+    the labels that hang under it come along."""
+    from . import pmi_draw, pmi_views
+    before = App.Vector(obj.Anchor) + App.Vector(obj.LabelOffset)
     offset = pmi_views.offset_for_click(tuple(obj.Anchor), tuple(point), *view_of(obj))
     obj.LabelOffset = App.Vector(*offset)
+    pmi_draw.moved_by_user(obj, before)
     return obj.LabelOffset
 
 
@@ -729,27 +765,33 @@ def default_label(obj):
     return f"{obj.DimensionType} {obj.Nominal:.3f}"
 
 
-def model_size(obj):
-    bb = model_box(obj)
-    return max(bb.DiagonalLength, 10.0) if bb else 50.0
-
-
-def model_box(obj):
-    """The box all of the document's solids fill, so every PMI label shares one column and one row
-    spacing, whichever part it is on (a pin on the bench, a hole in the module); the referenced
-    objects' box when the document has no solid."""
-    bb = None
-    for o in obj.Document.Objects:
+def solids(doc):
+    """The shapes of the document's parts (a body once, not each of its features)."""
+    out = []
+    for o in doc.Objects:
         if o.isDerivedFrom("PartDesign::Feature") and not o.isDerivedFrom("PartDesign::Body"):
             continue                            # a body's features lie inside the body's box
         try:
             s = o.Shape
-            if s.isNull() or not s.Solids:
-                continue
-            b = s.BoundBox
+            if not s.isNull() and s.Solids:
+                out.append(s)
         except Exception:
             continue
-        bb = b if bb is None else bb.united(b)
+    return out
+
+
+def solids_box(doc):
+    """The box all of the document's solids fill, or None."""
+    bb = None
+    for s in solids(doc):
+        bb = s.BoundBox if bb is None else bb.united(s.BoundBox)
+    return bb
+
+
+def model_box(obj):
+    """The box all of the document's solids fill, so the labels keep clear of every part, whichever they are on
+    (a pin on the bench, a hole in the module); the referenced objects' box when the document has no solid."""
+    bb = solids_box(obj.Document)
     if bb is not None:
         return bb
     for o, _ in obj.References:
@@ -763,49 +805,6 @@ def model_box(obj):
 
 def _corners(bb):
     return [(x, y, z) for x in (bb.XMin, bb.XMax) for y in (bb.YMin, bb.YMax) for z in (bb.ZMin, bb.ZMax)]
-
-
-def label_position(obj, row):
-    """Where the row-th PMI label of its model view sits: one column left of the part as the view shows
-    it, rows top down, in the view's plane (NX puts PMI in the plane of the view it belongs to), so labels
-    never cover each other or the part; leaders run to the faces. PMI in no view use the Front plane."""
-    from . import pmi_views
-    size = model_size(obj)
-    bb = model_box(obj)
-    if bb is None:
-        return App.Vector(-size, 0, -0.14 * size * row)
-    return App.Vector(*pmi_views.label_point(_corners(bb), size, *view_of(obj), row))
-
-
-def default_offset(obj):
-    """The label's place, as an offset from the attachment point (see label_position): the first row
-    of its view's column no other label is in (counting the others would reuse a deleted PMI's row while
-    the row after it is still taken)."""
-    from . import pmi_views
-    size = model_size(obj)
-    bb = model_box(obj)
-    plane = view_of(obj)
-    used = set()
-    for p in all_pmi(obj.Document):
-        if p is obj or "LabelOffset" not in p.PropertiesList or p.LabelOffset.Length < 1e-9 or bb is None:
-            continue
-        if view_of(p) != plane:
-            continue                      # another view's column
-        at = App.Vector(p.Anchor) + App.Vector(p.LabelOffset)
-        centre = pmi_views.label_row(_corners(bb), size, *plane, (at.x, at.y, at.z), exact=True)
-        used |= pmi_views.rows_taken(centre, label_rows(p))
-    return label_position(obj, pmi_views.free_rows(used, label_rows(obj))) - App.Vector(obj.Anchor)
-
-
-def label_rows(obj):
-    """How many rows of the label column a label takes: a datum symbol (its letter, stem and triangle) and
-    a two-row frame take two, so they do not run into the next label (labels keep their size on screen)."""
-    import math
-    try:
-        _, _, h = label_svg(obj)
-    except Exception:
-        return 1
-    return max(1, math.ceil(h / gdt.H - 0.05))       # a frame (7 mm) 1, a datum symbol (13) or two rows (14) 2
 
 
 # ------------------------------------------------------------------ the labels
@@ -876,79 +875,60 @@ def label_svg(obj):
     return gdt._svg(w, h, body), w, h
 
 
-def _qtsvg():
-    for mod in ("PySide6", "PySide2", "PySide"):
-        try:
-            return __import__(mod, fromlist=["QtSvg"]).QtSvg
-        except ImportError:
-            continue
+def label_text(obj, a=None):
+    """The lines of a label that is text (a dimension, a note, an error), or None for a drawn symbol."""
+    a = a or semantic(obj)
+    if not pmi.is_valid(a):                        # say what is wrong, never the last good value
+        return [obj.Callout or "error"]
+    if a["kind"] == "dimension":
+        return [pmi.dimension_text(a).replace("[", "").replace("]", "")]
+    if a["kind"] == "note":
+        return a.get("text", "").split("\n")
     return None
 
 
-def label_font():
-    f = QtGui.QFont("DejaVu Sans")
-    f.setPixelSize(int(gdt.TEXT * PX_PER_MM))
-    return f
-
-
-def render_label(obj, number=0):
-    """The label as a QImage (RGBA), with the characteristic number in a balloon when given. Frames and
-    datum symbols come from gdt.py's SVG; a dimension's text is measured with the font it is drawn in."""
+def symbol_svg(obj):
+    """label_svg for the graphics window: there a datum symbol's stem and triangle are lines in the model."""
     a = semantic(obj)
-    QtSvg = _qtsvg()
-    text = None
-    if not pmi.is_valid(a):                        # say what is wrong, never the last good value
-        text = obj.Callout or "error"
-        fm = QtGui.QFontMetricsF(label_font())
-        W, H = int(fm.horizontalAdvance(text) + 14), int(gdt.H * PX_PER_MM) + 2
-    elif a["kind"] == "dimension":
-        text = pmi.dimension_text(a).replace("[", "").replace("]", "")
-        fm = QtGui.QFontMetricsF(label_font())
-        W, H = int(fm.horizontalAdvance(text) + 14), int(gdt.H * PX_PER_MM) + 2
-    elif a["kind"] == "note":
-        text = a.get("text", "")
-        fm = QtGui.QFontMetricsF(label_font())
-        lines = text.split("\n")
-        W = int(max(fm.horizontalAdvance(t) for t in lines) + 14)
-        H = int(gdt.H * PX_PER_MM) * len(lines) + 2
+    if a["kind"] != "datum":
+        return label_svg(obj)
+    w = max(gdt.CELL, gdt.text_width(a["letter"] or "?") + 2.0)
+    return gdt.datum_box(a["letter"] or "?", w), w, gdt.H
+
+
+def label_units(obj):
+    """(width, height) of a label as it is drawn in the graphics window, in units a row is gdt.H high in; the
+    number balloon included."""
+    lines = label_text(obj)
+    if lines is None:
+        _, w, h = symbol_svg(obj)
     else:
-        svg, w, h = label_svg(obj)
-        W, H = int(w * PX_PER_MM) + 2, int(h * PX_PER_MM) + 2
-    extra = int(min(H, int(gdt.H * PX_PER_MM) + 2) * 1.05) if number else 0     # room for a one-row balloon
-    img = QtGui.QImage(W + extra, H, QtGui.QImage.Format_RGBA8888)
-    img.fill(QtCore.Qt.transparent)
-    p = QtGui.QPainter(img)
-    p.setRenderHint(QtGui.QPainter.Antialiasing)
-    if text is not None:
+        from . import pmi_label
+        w, h = max(pmi_label.text_width(t) for t in lines) + 2.4, gdt.H * len(lines)
+    return w + (gdt.H * BALLOON if obj.Number else 0.0), h
+
+
+def label_elements(obj, balloon="left"):
+    """What a label is drawn with (see pmi_label.py and svg_shapes.py), its number in a balloon on one side."""
+    from . import pmi_label, svg_shapes
+    a = semantic(obj)
+    lines = label_text(obj, a)
+    w, h = label_units(obj)
+    room = gdt.H * BALLOON if obj.Number else 0.0
+    if lines is None:
+        parts = svg_shapes.shapes(symbol_svg(obj)[0])
+    else:
         bad = not pmi.is_valid(a)
-        box = QtCore.QRectF(extra + 1, 1, W - 3, H - 3)
-        p.setBrush(QtGui.QColor(255, 255, 255, 230))
-        p.setPen(QtGui.QPen(QtGui.QColor("#c62828"), 1.4) if bad else
-                 QtGui.QPen(QtGui.QColor("#000000"), 1.4) if a.get("basic") else QtCore.Qt.NoPen)
-        p.drawRect(box)
-        p.setPen(QtGui.QColor("#c62828" if bad else "#000000"))
-        p.setFont(label_font())
-        p.drawText(box, QtCore.Qt.AlignCenter, text)
-    elif QtSvg is not None:
-        r = QtSvg.QSvgRenderer(QtCore.QByteArray(svg.encode("utf-8")))
-        r.render(p, QtCore.QRectF(extra, 0, W - 2, H - 2))
-    if number:
-        p.setPen(QtGui.QPen(QtGui.QColor(theme.color("accent")), 2))
-        p.setBrush(QtGui.QColor(theme.color("panel")))
-        d = min(H, int(gdt.H * PX_PER_MM) + 2) - 4        # one row's size, on a two-row frame too
-        p.drawEllipse(1, 1, d, d)
-        f = p.font()
-        f.setPixelSize(int(d * 0.55))
-        f.setBold(True)
-        p.setFont(f)
-        p.setPen(QtGui.QColor(theme.color("accent")))
-        p.drawText(QtCore.QRectF(1, 1, d, d), QtCore.Qt.AlignCenter, str(number))
-    p.end()
-    return img
+        parts = pmi_label.text_elements(lines, w - room, "#c62828" if bad else "black" if a.get("basic") else None,
+                                        "#c62828" if bad else "black" if a.get("basic") else "ink")
+    if not obj.Number:
+        return parts
+    left = balloon == "left"
+    return pmi_label.shifted(parts, room if left else 0.0) + pmi_label.balloon(obj.Number, 0.0 if left else w - room + 0.2, h)
 
 
 class PMIView:
-    """Leader from the face to the label; the label is an image at constant screen size."""
+    """A PMI in its annotation plane: its lines and arrowheads, and the label, which can be read from both sides."""
 
     def __init__(self, vobj):
         vobj.Proxy = self
@@ -981,7 +961,8 @@ class PMIView:
         return config.resource("icons", f"{name}.svg")
 
     def updateData(self, obj, prop):
-        if prop in ("Callout", "Anchor", "Anchor2", "LabelOffset", "Number"):
+        if prop in ("Callout", "Anchor", "Anchor2", "LabelOffset", "Number", "StackedUnder", "AnnotationPlane",
+                    "Views"):
             self.update(obj)
 
     def onChanged(self, vobj, prop):
@@ -1001,70 +982,57 @@ class PMIView:
             return
         if "Anchor" not in obj.PropertiesList:
             return
-        a, off = App.Vector(obj.Anchor), App.Vector(obj.LabelOffset)
         if obj.PMIType == "Centerline":
             self.centerline(obj)
             return
-        if off.Length < 1e-9:
+        if "Restore" in obj.State or "AnnotationPlane" not in obj.PropertiesList:
+            return                                    # onDocumentRestored draws it, when its faces are there
+        from . import pmi_draw, pmi_label
+        try:
+            s = pmi_draw.scene(obj)
+        except Exception as e:
+            App.Console.PrintLog(f"NXStyle PMI: {obj.Label} cannot be drawn ({e})\n")
             return
-        at = a + off
+        if s is None:
+            return
+        ink = coin.SoSeparator()
+        flat = coin.SoLightModel()
+        flat.model = coin.SoLightModel.BASE_COLOR
         col = coin.SoBaseColor()
-        col.rgb = (0.05, 0.05, 0.05)
+        col.rgb = pmi_label.ink()
         style = coin.SoDrawStyle()
         style.lineWidth = 1.5
-        self.geo += [col, style]
-        pts = [a, at]
-        if obj.PMIType == "Dimension" and obj.DimensionType in ("Angle", "Coordinate"):
-            b = App.Vector(obj.Anchor2)
-            pts = [a, at, b, at] if (b - a).Length > 1e-9 else [a, at]
-        if obj.PMIType == "Dimension" and obj.DimensionType == "Distance":
-            b = App.Vector(obj.Anchor2)
-            d = b - a
-            if d.Length > 1e-9:
-                # the dimension line stays beside the measured faces, moved a little towards the label column;
-                # the leader runs from its middle to the label
-                u = App.Vector(d).normalize()
-                toward = at - (a + b) * 0.5
-                perp = toward - u * toward.dot(u)
-                reach = min(model_size(obj) * 0.12, perp.Length)
-                perp = App.Vector(perp).normalize() * reach if perp.Length > 1e-9 else App.Vector()
-                pa, pb = a + perp, b + perp
-                pts = [a, pa, b, pb, pa, pb, (pa + pb) * 0.5, at]
-        coords = coin.SoCoordinate3()
-        coords.point.setValues(0, len(pts), [(p.x, p.y, p.z) for p in pts])
-        ls = coin.SoLineSet()
-        ls.numVertices.setValues(0, len(pts) // 2, [2] * (len(pts) // 2))
-        self.geo += [coords, ls]
-        dot = coin.SoSeparator()
-        tr = coin.SoTranslation()
-        tr.translation = (a.x, a.y, a.z)
-        mk = coin.SoMarkerSet()
-        mk.markerIndex = coin.SoMarkerSet.CIRCLE_FILLED_5_5
-        mc = coin.SoCoordinate3()
-        mc.point.setValue(0, 0, 0)
-        dot += [tr, mc, mk]
-        self.geo.addChild(dot)
-        lab = coin.SoSeparator()
-        lt = coin.SoTranslation()
-        lt.translation = (at.x, at.y, at.z)
-        lab.addChild(lt)
-        try:
-            img = render_label(obj, obj.Number)
-            node = coin.SoImage()
-            node.vertAlignment = coin.SoImage.HALF
-            node.horAlignment = coin.SoImage.RIGHT       # the label ends where its leader starts
-            flipped = img.mirrored(False, True)
-            data = bytes(flipped.constBits())[: flipped.width() * flipped.height() * 4]
-            node.image.setValue(coin.SbVec2s(flipped.width(), flipped.height()), 4, data)
-            lab.addChild(node)
-        except Exception as e:                    # no image support: the callout as text
-            App.Console.PrintLog(f"NXStyle PMI: label image failed ({e}); text instead\n")
-            font = coin.SoFont()
-            font.size = 13
-            txt = coin.SoText2()
-            txt.string = obj.Callout
-            lab += [font, txt]
-        self.geo.addChild(lab)
+        ink += [flat, col, style]
+        pts = [p for line in s["lines"] for p in line]
+        if pts:
+            coords = coin.SoCoordinate3()
+            coords.point.setValues(0, len(pts), [(p.x, p.y, p.z) for p in pts])
+            ls = coin.SoLineSet()
+            ls.numVertices.setValues(0, len(s["lines"]), [len(line) for line in s["lines"]])
+            ink += [coords, ls]
+        if s["fills"]:
+            corners = [(p.x, p.y, p.z) for tri in s["fills"] for p in tri]
+            fc = coin.SoCoordinate3()
+            fc.point.setValues(0, len(corners), corners)
+            fs = coin.SoFaceSet()
+            fs.numVertices.setValues(0, len(s["fills"]), [3] * len(s["fills"]))
+            ink += [fc, fs]
+        if s["dot"] is not None:
+            mk = coin.SoMarkerSet()
+            mk.markerIndex = coin.SoMarkerSet.CIRCLE_FILLED_5_5
+            mc = coin.SoCoordinate3()
+            mc.point.setValues(0, 1, [(s["dot"].x, s["dot"].y, s["dot"].z)])
+            ink += [mc, mk]
+        self.geo.addChild(ink)
+        self.geo.addChild(self.label_node(obj, s))
+
+    @staticmethod
+    def label_node(obj, s):
+        """The label's lettering, frames and symbols in the annotation plane."""
+        from . import pmi_label
+        plane, (w, h) = s["plane"], label_units(obj)
+        parts = label_elements(obj, "right" if s["side"] == "right" else "left")
+        return pmi_label.node(parts, w, h, plane.r, plane.u, plane.n, s["label"], s["size"][1] / h)
 
     def centerline(self, obj):
         """The axis as a long dash, short dash line (ISO 128-2 type 04) between Anchor and Anchor2."""
@@ -1098,7 +1066,7 @@ class _Panel:
         self.where.setWordWrap(True)
         self.where.setObjectName("pmiAttachment")
         self.layout.addRow(self.where)
-        self.place_at_click = QtWidgets.QCheckBox("Place at click (then drag to move; Esc keeps the column)")
+        self.place_at_click = QtWidgets.QCheckBox("Place at click (then drag to move; Esc keeps the automatic place)")
         self.place_at_click.setObjectName("placeAtClick")
         self.place_at_click.setChecked(True)
         self.layout.addRow(self.place_at_click)
@@ -1700,7 +1668,7 @@ class EdgeConditionPanel(_Panel):
 class PlacementSession:
     """Place a PMI label at the click, then drag it: press places (in the label's model-view
     plane), moving drags it live, release commits one transaction; Esc restores the offset the
-    label had (the auto-column row). The session logic takes model points, so it is testable
+    label had (its automatic place). The session logic takes model points, so it is testable
     without a mouse; the Coin callbacks below feed it the view's points."""
 
     def __init__(self, obj, view=None):
@@ -1708,6 +1676,8 @@ class PlacementSession:
         self.doc = getattr(obj, "Document", None)
         self.view = view
         self.original = App.Vector(obj.LabelOffset)
+        self.auto = bool(getattr(obj, "AutoPlaced", False))
+        self.host = getattr(obj, "StackedUnder", None)
         self.dragging = False
         self.done = False
         self._callbacks = []
@@ -1756,8 +1726,11 @@ class PlacementSession:
         if self.done:
             return
         alive = self._alive()
+        if alive and self.dragging:
+            place_label(self.obj, App.Vector(self.obj.Anchor) + self.original)     # what hangs under it goes back too
         if alive:
-            self.obj.LabelOffset = self.original
+            from . import pmi_draw
+            pmi_draw.restore(self.obj, self.original, self.auto, self.host)
         if self.dragging:                   # a label deleted mid-drag stays deleted: commit, not abort
             self._transaction("abort" if alive else "commit")
         self.dragging = False
@@ -1795,7 +1768,7 @@ class PlacementSession:
         except Exception as e:
             self._uninstall()
             App.Console.PrintWarning(f"NXStyle PMI: click placement unavailable ({e}); "
-                                     "the label keeps its column row\n")
+                                     "the label keeps its automatic place\n")
             return False
 
     def _uninstall(self):
@@ -1855,7 +1828,7 @@ class PlacementSession:
             self.move(self._point(node.getEvent()))
             return
         dialog = bool(Gui.Control.activeDialog())
-        if dialog and not self._dialog:         # another command wants the next click: the label keeps its row
+        if dialog and not self._dialog:         # another command wants the next click: the label keeps its place
             self.cancel()
         self._dialog = dialog
 
@@ -1885,7 +1858,7 @@ def start_placement(obj):
     if view is not None and session.install():
         try:
             from .navigation import status
-            status("Click where the PMI label goes; drag to move it, Esc keeps the column row")
+            status("Click where the PMI label goes; drag to move it, Esc keeps the automatic place")
         except Exception:
             pass
     return session
@@ -2861,7 +2834,7 @@ def import_step(path, doc=None):
     """A STEP AP242 file's parts and its semantic PMI as NXStyle PMI on their faces (the MBD direction
     back: another CAD system's PMI, or NXStyle's own, becomes PMI here). Returns (objects, PMI, problems)."""
     import Part
-    from . import ap242
+    from . import ap242, pmi_draw
     doc = doc or App.ActiveDocument or App.newDocument()
     data = ap242.read(path)
     parts = []
@@ -2872,23 +2845,24 @@ def import_step(path, doc=None):
         parts.append(o)
     doc.recompute()
     made, problems = [], list(data["problems"])
-    for rec in data["records"]:
-        kind, values = ap242.pmi_values(rec)
-        if kind is None:
-            problems.append(values)
-            continue
-        faces = rec.get("faces", []) + rec.get("faces2", [])
-        if not faces:
-            problems.append(f"{kind} {values}: not attached to a face")
-            continue
-        picks = [(parts[n], sub) for n, sub in faces]
-        if kind == "Dimension" and values["DimensionType"] == "Distance" and len(picks) < 2:
-            problems.append(f"distance {rec.get('nominal')}: needs two faces, the file gives {len(picks)}")
-            continue
-        try:
-            made.append(create(kind, picks, doc, **values))
-        except Exception as e:
-            problems.append(f"{kind} {values}: {e}")
+    with pmi_draw.hold(doc):                  # arranged once, when all of it is there
+        for rec in data["records"]:
+            kind, values = ap242.pmi_values(rec)
+            if kind is None:
+                problems.append(values)
+                continue
+            faces = rec.get("faces", []) + rec.get("faces2", [])
+            if not faces:
+                problems.append(f"{kind} {values}: not attached to a face")
+                continue
+            picks = [(parts[n], sub) for n, sub in faces]
+            if kind == "Dimension" and values["DimensionType"] == "Distance" and len(picks) < 2:
+                problems.append(f"distance {rec.get('nominal')}: needs two faces, the file gives {len(picks)}")
+                continue
+            try:
+                made.append(create(kind, picks, doc, **values))
+            except Exception as e:
+                problems.append(f"{kind} {values}: {e}")
     doc.recompute()
     last.update(imported=[p.Label for p in made], import_problems=problems)
     return parts, made, problems
@@ -3039,13 +3013,15 @@ def selected_pmi():
 
 def display_in_views(objs, views):
     """NX's Display > in Views: show objs in exactly these model views (an empty list: in all views).
-    A PMI that now belongs to one view only gets its label in that view's plane, if its plane changed."""
+    A PMI whose annotation plane changed with that gets an automatic place in the new one."""
     doc = objs[0].Document
+    turned = []
     for o in objs:
         before = view_of(o)
         o.Views = list(views)
         if view_of(o) != before:
-            replace_label(o)
+            turned.append(o)
+    arrange_labels(doc, turned)
     doc.recompute()
     return apply_visibility(doc)
 
@@ -3154,7 +3130,7 @@ class MoveLabel:
     """PMI > Move Label: click (and drag) where the selected PMI's label goes."""
     def GetResources(self):
         return {"MenuText": "Move Label",
-                "ToolTip": "Place the selected PMI label at a click in its model view plane; drag to move it",
+                "ToolTip": "Place the selected PMI label at a click in its annotation plane; drag to move it",
                 "Pixmap": config.resource("icons", "pmi_move_label.svg")}
 
     def IsActive(self):
@@ -3162,6 +3138,24 @@ class MoveLabel:
 
     def Activated(self):
         start_placement(selected_pmi()[0])
+
+
+class ArrangeLabels:
+    """PMI > Arrange Labels: the automatic layout, for the selected PMI or for all of them."""
+    def GetResources(self):
+        return {"MenuText": "Arrange Labels",
+                "ToolTip": "Lay the selected PMI labels (none selected: all of them) out round the part: clear of it and "
+                           "of each other, leaders that do not cross, a feature's frames and datum under its size",
+                "Pixmap": config.resource("icons", "pmi_arrange_labels.svg")}
+
+    def IsActive(self):
+        return App.ActiveDocument is not None and not Gui.Control.activeDialog() and bool(all_pmi(App.ActiveDocument))
+
+    def Activated(self):
+        doc = App.ActiveDocument
+        doc.openTransaction("Arrange PMI Labels")
+        arrange_labels(doc, selected_pmi() or None)
+        doc.commitTransaction()
 
 
 class InheritPMI:
@@ -3227,6 +3221,7 @@ COMMANDS = {
                                            "PMI: the condition of the selected edge (broken, chamfer, "
                                            "rounded, burr-free) with its size range", "edge_condition.svg"),
     "NXStyle_PMIMoveLabel": MoveLabel(),
+    "NXStyle_PMIArrangeLabels": ArrangeLabels(),
     "NXStyle_PMICenterline": PMICommand(CenterlinePanel, "Centerline",
                                         "PMI: the centerline of the selected cylindrical face", "pmi_centerline.svg"),
     "NXStyle_PMIFeatureControlFrame": PMICommand(FramePanel, "Feature Control Frame",

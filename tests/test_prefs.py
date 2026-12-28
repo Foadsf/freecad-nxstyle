@@ -65,6 +65,16 @@ class ApplyTests(unittest.TestCase):
         self.assertIs(view.GetBool("CornerCoordSystem", None), False)     # NXStyle draws the triad lower-left
         self.assertIsNone(view.GetBool("ShowNaviCube", None))             # left to the profile's user.cfg
 
+    def test_smooth_edges_unless_the_user_chose(self):
+        tree = {}
+        self.apply(tree)
+        self.assertEqual(tree[VIEW].GetInt("AntiAliasing", -1), 3)          # 4x multisampling
+        for chosen in (0, 1):                                               # None and FXAA are choices too
+            tree = {VIEW: Group()}
+            tree[VIEW].SetInt("AntiAliasing", chosen)
+            self.apply(tree)
+            self.assertEqual(tree[VIEW].GetInt("AntiAliasing", -1), chosen)
+
 
 if __name__ == "__main__":
     unittest.main()

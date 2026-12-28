@@ -1821,14 +1821,10 @@ class PrecisionTutorials:
         self.wait = 300
 
     def x_tidy_labels(self):
-        """Labels keep their offset from their feature, so features that moved carry them out of the
-        column: put them back, one row each, as dragging them would."""
-        from . import pmi_ui
-        objs = [self._x_pmi[k] for k in ("hole1", "slot", "pin1", "pin2") if k in self._x_pmi]
-        for o in objs:
-            o.LabelOffset = App.Vector()
-        for o in objs:
-            o.LabelOffset = pmi_ui.default_offset(o)
+        """Labels keep their offset from their feature, so features that moved carry them along: PMI > Arrange
+        Labels lays them out again."""
+        Gui.Selection.clearSelection()
+        self.click_ribbon("Arrange Labels", "PMI")
 
     def x_base(self):
         self.x_rebuild(200.0, True)
