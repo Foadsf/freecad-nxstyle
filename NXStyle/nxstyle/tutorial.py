@@ -2874,7 +2874,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         Body's X axis and Direction 2 its Y axis when none is picked."""
         end = "" if n == 1 else "2"
         got = {}
-        if n == 2:
+        if n == 1:                                 # the dialog opens with the layout used last
+            got["layout"] = self.set_combo("nxPatternLayout", "Linear")
+        else:
             got["ticked"] = self.checkbox("nxPatternSecond")
         got["count"] = self.set_spin("nxPatternCount" + end, count)
         got["mode"] = self.set_combo("nxSpacingMode" + end, "Pitch")
@@ -3778,14 +3780,15 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
             k = min(range(4), key=lambda i: (pts[i].x if left else -pts[i].x) + (pts[i].y if low else -pts[i].y))
             return cv[k]
         out = self.H_PLATE[0] / 2 + 14.0          # just outside the view
+        low, mid = -self.H_PLATE[1] / 2, min(p.y for p in pts)
         rows = []
         # horizontal ones above the view, vertical ones left (from B) and right (the spacing),
-        # clear of the datum symbols on the bottom and left edges
+        # clear of the datum symbols on the bottom and left edges, with the text halfway between its arrows
         for kind, subs, want, label, at in (
                 ("Horizontal", [tl, hole(True, False)], 25.4, "C to the hole", (None, out)),
                 ("Horizontal", [hole(True, False), hole(False, False)], 50.8, "hole spacing", (None, out)),
-                ("Vertical", [bl, hole(True, True)], 25.4, "B to the hole", (-out, None)),
-                ("Vertical", [hole(False, True), hole(False, False)], 50.8, "hole spacing", (out, None))):
+                ("Vertical", [bl, hole(True, True)], 25.4, "B to the hole", (-out, (low + mid) / 2)),
+                ("Vertical", [hole(False, True), hole(False, False)], 50.8, "hole spacing", (out, 0.0))):
             d, where, got = self.basic_dimension(kind, subs, want, at)
             ok = d is not None and got is not None and abs(abs(got) - want) < 1e-3 and d.TheoreticalExact
             rows.append(ok)
