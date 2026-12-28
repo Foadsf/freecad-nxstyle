@@ -90,14 +90,18 @@ def build():
     return doc, asm, parts, sources
 
 
-def started(command):
+def started(command, *picked):
+    """Run a command; picked: (assembly, path) selected before it."""
     from nxstyle import feature_ui
     Gui.Selection.clearSelection()
+    pump()
+    for asm, path in picked:
+        Gui.Selection.addSelection(asm.Document.Name, asm.Name, path)
     modal.clear()
     Gui.runCommand(command)
     pump()
     panel = feature_ui.current()
-    check(panel is not None and not modal, f"{command[8:]} opens with nothing selected", modal)
+    check(panel is not None and not modal, f"{command[8:]} opens with {len(picked) or 'nothing'} selected", modal)
     return panel
 
 
@@ -495,8 +499,7 @@ def explode():
     lines = doc.getObject(host.exploded_views(asm)[0].Name + "Tracelines")
     check(off() == [45, 45] and len(lines.Shape.Edges) == 2 and len(doc.UndoNames) == 1, "one undo step, with tracelines",
           (off(), doc.UndoNames))
-    Gui.Selection.addSelection(doc.Name, asm.Name, "Pin.Face1")
-    panel = started("NXStyle_ExplodedView")
+    panel = started("NXStyle_ExplodedView", (asm, "Pin.Face1"))
     check(panel.kind == "Edit Exploded View", "a part picked on an exploded assembly moves further in that view", panel.kind)
     choose(panel, "Way", "X")
     panel.fields["Distance"].set_value_mm(20)
@@ -514,8 +517,7 @@ def explode():
     finish(panel)
     check(off() == [0, 0] and not any(j.Suppressed for j in host.joints(asm) if hasattr(j, "Suppressed")),
           "restored, constraints and all", off())
-    Gui.Selection.addSelection(doc.Name, asm.Name, "Pin.")
-    panel = started("NXStyle_ExplodedView")
+    panel = started("NXStyle_ExplodedView", (asm, "Pin."))
     check(panel.kind == "New Exploded View" and len(panel.picks["components"]) == 1,
           "a part picked before the command is taken over after a restore too", (panel.kind, panel.error, panel.picks))
     panel.cancel()
