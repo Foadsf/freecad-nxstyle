@@ -225,6 +225,22 @@ How we know that the results are right:
 * The twelve Unigraphics parts exist as Parasolid files as well; both give the same volume.
 * A block built byte by byte from the published formats has the volume, area and position it must have, in every version of JT and in Parasolid text and binary.
 
+Writing was measured on the same files. 81 of them hold exact geometry that can be read, 479 bodies; many models are there twice, as `.prt` and as `.x_t`.
+Each body was written as Parasolid text, read back and compared:
+
+* 472 bodies came back with the same number of faces, every corner in place within 0.01 mm, and the same area and volume within 1 %. The volume is equal within 0.05 % for all of them, and within 0.01 % for all but five.
+* Seven bodies were refused, with the reason: the car, the phone and one part of the BNC connector, each from two or three files. FreeCAD finds errors in these shapes, or their faces do not meet.
+* None came back with something missing or changed that the check did not report.
+* All 472 files keep the rules of the published format, by a separate program that looks at the records and at how the geometry fits. Tried on 71 real files, that program finds nothing in 69 and one kind of slip in each of the other two; it finds all 25 mistakes that were planted for it.
+
+All 120 files were also opened, saved as JT and opened again, and solids, volume, area, facets and the space they take compared:
+
+* 110 came back the same, among them the NIST assembly with its 36 components, whether from `.prt` or from JT.
+* The car is refused by Parasolid, so its JT file has only facets of it; the result says so.
+* One assembly of 822 meshes came back with 0.3 % fewer facets. In a part whose meshes have one colour they become one mesh, and FreeCAD then drops facets where two of them touch. The JT file itself has them all.
+* The BNC connector (three files) and the phone (two) are refused, as FreeCAD cannot make facets of the shapes with errors. The casting (two) cannot be opened.
+
+PLM XML was written from test assemblies, the NIST assembly and three single parts, and not from all files.
 The sources are the https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0[NIST MBE PMI models], whose use is allowed without restrictions, and the https://github.com/usnistgov/engineering-design-models[NIST Engineering Design Model Repository], a public-domain collection; we thank NIST for both.
 The other samples, among them the JT and PLM XML files of FreeCAD's own tests, were read for the measurement and are not part of NX-Style.
 
