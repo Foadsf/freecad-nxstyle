@@ -52,9 +52,9 @@
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
    "n": 7,
    "nx": "Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs",
-   "replay": "D key, values applied",
+   "replay": "D key + MB1 on the right edge; Cancel; values applied",
    "outcome": "differs",
-   "detail": "D starts FreeCAD's Dimension tool. FreeCAD does not show NX's dynamic dimensions on click, and there is no 'scale the whole sketch to the first dimension?' prompt"
+   "detail": "D, then the line: the Dimension dialog opens with its length (18.7 mm). The value is typed in that dialog, not on the dimension, and its option scales a fresh sketch to the first dimension"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -118,7 +118,7 @@
    "nx": "Slot depth 0.75, OK",
    "replay": "'lengthEdit' = 19.05 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "volume 121366.7 mm^3, expected 121366.7; 1 solid(s); same solid as the reference: 0 mm³ differ, box within 0 mm, 12 faces (12 in the reference)"
+   "detail": "volume 121366.7 mm^3, expected 121366.7; 1 solid(s); same solid as the reference: 0 mm³ differ, box within 7.1e-15 mm, 12 faces (12 in the reference)"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -134,7 +134,7 @@
    "nx": "Save (Ctrl+S)",
    "replay": "file name given once by script (the system file dialog is not driven); a change, then the Ctrl+S key",
    "outcome": "same",
-   "detail": "Adjuster.FCStd rewritten by Ctrl+S (1.1 s later), part unmodified afterwards (modified before the key: True); FreeCAD format, not .prt"
+   "detail": "Adjuster.FCStd rewritten by Ctrl+S: the file holds the change and the part is unmodified afterwards (modified before the key: True); FreeCAD format, not .prt"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -444,7 +444,7 @@
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
    "n": 8,
    "nx": "Plane = the back face (on the YZ plane), OK; Unite",
-   "replay": "plane 'Base YZ-plane', MB2 = OK",
+   "replay": "plane 'YZ-plane', MB2 = OK",
    "outcome": "same",
    "detail": "volume 102158.6 mm^3, expected 102158.6; 1 solid(s); inside a Body the mirror unites by itself, so NX's separate Unite step is not needed"
   },
@@ -478,13 +478,13 @@
    "nx": "Pattern Feature, Layout = Circular",
    "replay": "leader selected + ribbon 'Home › Pattern > Circular Pattern'",
    "outcome": "differs",
-   "detail": "NX has one Pattern Feature with a Layout list; FreeCAD has separate linear and circular buttons"
+   "detail": "Circular Pattern opens the Pattern Feature dialog with Layout = Circular"
   },
   {
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
    "n": 13,
    "nx": "Axis X, Count and Span: 5 over 360°, OK",
-   "replay": "axis 'Base X-axis', 'spinOccurrences' = 5, MB2 = OK",
+   "replay": "axis 'X-axis', 'nxPatternCount' = 5, MB2 = OK",
    "outcome": "same",
    "detail": "volume 98136.6 mm^3, expected 98136.6; 1 solid(s)"
   },
@@ -494,7 +494,7 @@
    "nx": "The finished part is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "12.6% of the view shows the part"
+   "detail": "12.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
@@ -836,7 +836,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 12,
    "nx": "Radius 1 = 0.15, OK",
-   "replay": "'filletRadius' = 3.81 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 3.81 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 324249.4 mm^3, expected 324249.3; 1 solid(s)"
   },
@@ -852,15 +852,15 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 14,
    "nx": "Thickness 0.125, OK",
-   "replay": "'Value' = 3.175 mm, 'Make thickness inwards' on (default), MB2 = OK",
+   "replay": "'nxShellThickness' = 3.175 mm, MB2 = OK",
    "outcome": "limit",
-   "detail": "FreeCAD 1.1.4 does not shell the part after the edge blend (FreeCAD: 'Input error: Failed to make thick solid'); the same faces and thickness work before the blend (next steps). NX shells it in the book's order"
+   "detail": "FreeCAD 1.1.4 does not shell the part after the edge blend (FreeCAD: 'Failed to make thick solid'); the same faces and thickness work before the blend (next steps). NX shells it in the book's order"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 15,
    "nx": "Workaround: undo the shell and the blend",
-   "replay": "Ctrl+Z x2",
+   "replay": "Ctrl+Z x1",
    "outcome": "differs",
    "detail": "back to the part before the edge blend"
   },
@@ -876,7 +876,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 17,
    "nx": "Thickness 0.125, OK (before the blend)",
-   "replay": "'Value' = 3.175 mm, 'Make thickness inwards' on (default), MB2 = OK",
+   "replay": "'nxShellThickness' = 3.175 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 75365.9 mm^3 (solid 324425.9); outer box kept True; 1.6 mm inside each wall is material [True, True, True, True], deeper in is hollow [True, True, True, True, True]"
   },
@@ -892,9 +892,9 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 19,
    "nx": "Radius 1 = 0.15, OK (after the shell)",
-   "replay": "'filletRadius' = 3.81 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 3.81 mm, MB2 = OK",
    "outcome": "limit",
-   "detail": "volume 75352.7 mm^3, 13.24 mm^3 rounded off; inside the previous box True; feature valid False; no Part API reference (it failed: class StdFail_NotDone BRep_API: command not done); FreeCAD 1.1.4 refuses this round on the shelled walls"
+   "detail": "volume 75365.9 mm^3, 0.00 mm^3 rounded off; inside the previous box True; feature valid False; no Part API reference (it failed: class StdFail_NotDone BRep_API: command not done); FreeCAD 1.1.4 refuses this round on the shelled walls"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
@@ -908,7 +908,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 21,
    "nx": "Radius 1 = 0.10, OK (after the shell)",
-   "replay": "'filletRadius' = 2.54 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 2.54 mm, MB2 = OK",
    "outcome": "differs",
    "detail": "volume 75284.3 mm^3, expected 75284.3; 1 solid(s); the workaround changes the design: R0.10 instead of the book's R0.15"
   },
@@ -942,15 +942,15 @@
    "nx": "Pattern Feature, Layout = Linear, select the cut, MB2",
    "replay": "leader selected + ribbon 'Home › Pattern > Pattern Feature'",
    "outcome": "differs",
-   "detail": "FreeCAD's Linear Pattern is the Linear layout of NX's Pattern Feature"
+   "detail": "the cut is selected first; NX starts the command, then selects"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 26,
    "nx": "Direction 1: X, Count 5, Pitch -0.58; Use Direction 2: Y, Count 10, Pitch -0.25; OK",
-   "replay": "X axis {'axis': 'Base X-axis', 'mode': 'Spacing', 'count typed': 5, 'spacing': 0.58, 'reversed': True}; 'enableCheckbox'; Y axis {'axis': 'Base Y-axis', 'mode': 'Spacing', 'count typed': 10, 'spacing': 0.25, 'reversed': True}; MB2 = OK",
+   "replay": "Direction 1 (X axis) {'layout': 'Linear', 'count': 'nxPatternCount', 'mode': 'Pitch', 'pitch': 'nxPatternPitch', 'reversed': 'nxPatternReversed'}; Direction 2 (Y axis) {'ticked': 'nxPatternSecond', 'count': 'nxPatternCount2', 'mode': 'Pitch', 'pitch': 'nxPatternPitch2', 'reversed': 'nxPatternReversed2'}; MB2 = OK",
    "outcome": "same",
-   "detail": "volume 73645.6 mm^3, expected 73645.6; 1 solid(s); feature counts {'Occurrences': 5, 'Occurrences2': 10, 'Offset': 14.732, 'Offset2': 6.35, 'SpacingPattern': '[14.732]', 'SpacingPattern2': '[6.35]', 'Spacings': '[-1.0, -1.0, -1.0, -1.0]', 'Spacings2': '[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]'}; NX's negative pitch is FreeCAD's spacing with Reverse"
+   "detail": "volume 73645.6 mm^3, expected 73645.6; 1 solid(s); feature counts {'Occurrences': 5, 'Occurrences2': 10, 'Offset': 14.732, 'Offset2': 6.35, 'SpacingPattern': '[0.0]', 'SpacingPattern2': '[0.0]', 'Spacings': '[-1.0, -1.0, -1.0, -1.0]', 'Spacings2': '[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]'}; NX's negative pitch is the pitch with Reverse Direction"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
