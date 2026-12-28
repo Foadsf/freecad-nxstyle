@@ -2,6 +2,8 @@
 """FreeCAD commands that NX has and FreeCAD does not: Snap View, Invert Shown
 and Hidden, Show and Hide, Expressions, Repeat Command, background presets."""
 
+import re
+
 import FreeCAD as App
 import FreeCADGui as Gui
 
@@ -495,12 +497,24 @@ class ObjectInfo:
         show_information(object_information())
 
 
-def information_size(widths, line, extra, main):
-    """(width, height) of the Information window: the whole text without wrapped lines, so a table keeps its columns,
-    within the main window. widths: of the lines; line: the height of one; extra: what surrounds the text."""
-    wide = min(max(560, max(widths) + extra[0]), max(560, int(0.85 * main[0])))
+PROSE_WIDTH = 900           # px: a sentence longer than this wraps; about 120 characters are as many as one reads in a line
+
+
+def is_table_row(text):
+    """Whether a line has columns: a wide gap inside it."""
+    return re.search(r"\S {3,}\S", text) is not None
+
+
+def information_size(widths, line, extra, main, tables=()):
+    """(width, height) of the Information window: as wide as its widest table row, so a table keeps its columns; sentences
+    wrap at PROSE_WIDTH; all within the main window. widths: of the lines; line: the height of one; extra: what surrounds
+    the text; tables: the indices of the lines that are table rows."""
+    tables = set(tables)
+    need = max(w if i in tables else min(w, PROSE_WIDTH) for i, w in enumerate(widths))
+    wide = min(max(560, need + extra[0]), max(560, int(0.85 * main[0])))
     room = wide - extra[0]
-    rows = sum(max(1, -(-w // room)) for w in widths)
+    word = min(80, room // 4)            # a wrapped line ends up to a word short of the edge
+    rows = sum(1 if w <= room else -(-w // (room - word)) for w in widths)
     return wide, min(max(150, rows * line + extra[1]), max(360, int(0.75 * main[1])))
 
 
@@ -547,7 +561,8 @@ def show_information(text):
     # room for the document's margins, the frame and a scroll bar
     dlg.resize(*information_size([metrics.horizontalAdvance(s) for s in lines], line,
                                  (edge.left() + edge.right() + 44, edge.top() + edge.bottom() + 24),
-                                 (main.width(), main.height())))
+                                 (main.width(), main.height()),
+                                 [i for i, s in enumerate(lines) if is_table_row(s)]))
     dlg.show()
     _info_dialog = dlg
     return dlg
