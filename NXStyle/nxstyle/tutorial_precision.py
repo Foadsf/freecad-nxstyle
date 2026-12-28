@@ -28,6 +28,17 @@ def _out():
     return os.environ.get("NXSTYLE_TUTORIAL_OUT", "")
 
 
+def set_aside(path):
+    """Rename what an earlier replay left at path (path.1, path.2 ...), so that this one starts without it."""
+    if not os.path.exists(path):
+        return None
+    n = 1
+    while os.path.exists(f"{path}.{n}"):
+        n += 1
+    os.rename(path, f"{path}.{n}")
+    return f"{path}.{n}"
+
+
 class PrecisionTutorials:
     """Mixin for tutorial.Replay."""
 
@@ -1025,6 +1036,8 @@ class PrecisionTutorials:
         App.setActiveDocument(doc.Name)
         Gui.getDocument(doc.Name)
         self._v_root = os.path.join(_out(), "V_project")
+        for name in ("V_project", "packages", "packages_reissued"):   # its releases would be this run's too
+            set_aside(os.path.join(_out(), name))
         os.makedirs(self._v_root, exist_ok=True)
         doc.saveAs(os.path.join(self._v_root, "GuideBush.FCStd"))
         self._v_doc = doc
