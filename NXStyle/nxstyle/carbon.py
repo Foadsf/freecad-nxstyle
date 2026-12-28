@@ -139,6 +139,13 @@ def masked(key):
     return f"{KEY_PREFIX}…{key[-4:]}" if key and len(key) > len(KEY_PREFIX) + 4 else "(none)"
 
 
+def under_home(where):
+    """A path in the user's home folder with "~" for that folder: a dialog, or a picture of it, names nobody."""
+    home = os.path.expanduser("~")
+    inside = os.path.normcase(where).startswith(os.path.normcase(home) + os.sep)
+    return "~" + where[len(home):] if inside else where
+
+
 # ------------------------------------------------------------------ HTTP
 def urllib_transport(method, url, headers, body, timeout):
     """(status, headers, bytes) of one request; HTTP errors are answers too, network failures raise."""

@@ -80,6 +80,13 @@ class Settings(unittest.TestCase):
         self.assertEqual(carbon.masked("crbn_abcdefgh1234"), "crbn_…1234")
         self.assertNotIn("abcdefgh", carbon.masked("crbn_abcdefgh1234"))
 
+    def test_a_key_file_is_shown_without_the_user_name(self):
+        home = os.path.expanduser("~")
+        inside = os.path.join("x", "carbon.key")
+        self.assertEqual(carbon.under_home(os.path.join(home, inside)), os.path.join("~", inside))
+        self.assertEqual(carbon.under_home(home + "2" + os.sep + inside), home + "2" + os.sep + inside)
+        self.assertEqual(carbon.under_home("CARBON_API_KEY"), "CARBON_API_KEY")
+
     def test_key_sources(self):
         with tempfile.TemporaryDirectory() as d:
             path = carbon.save_api_key(os.path.join(d, "config", "carbon.key"), carbon_fake.KEY)

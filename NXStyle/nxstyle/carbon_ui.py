@@ -64,7 +64,7 @@ def describe():
     key, where = carbon.api_key(key_file())
     if not url:
         return "Not set up: no Carbon server yet (PLM › Manufacturing Connection)."
-    return f"Carbon at {url}; API key {carbon.masked(key)}" + (f" from {where}" if where else " missing")
+    return f"Carbon at {url}; API key {carbon.masked(key)}" + (f" from {carbon.under_home(where)}" if where else " missing")
 
 
 # ------------------------------------------------------------------ identity and BOM from FreeCAD
