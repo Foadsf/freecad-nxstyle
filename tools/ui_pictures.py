@@ -14,7 +14,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 
-from nxstyle import config, pictures, samples, shell, showhide
+from nxstyle import pictures, samples, shell, showhide
 from nxstyle.qt import Qt, QtCore, QtWidgets, mouse_event
 from nxstyle.tutorial import qtest
 
@@ -147,7 +147,7 @@ def nxt_handles():
 
 
 def main():
-    jobs = (nxt_navigator, nxt_section, nxt_handles) if config.load().get("nxt") else \
+    jobs = (nxt_navigator, nxt_section, nxt_handles) if os.environ.get("NXSTYLE_NXT_EXPECTED") else \
         (quick_start, simulation, applications, show_and_hide, radial)
     for job in jobs:
         try:

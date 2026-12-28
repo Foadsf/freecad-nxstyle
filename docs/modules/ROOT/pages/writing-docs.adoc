@@ -80,7 +80,7 @@ Nothing is drawn, generated or painted over; to change a picture, change the ste
 There are two kinds, both from `NXStyle/nxstyle/pictures.py`:
 
 `part`:: The model alone, for a result. 1600 × 1000 pixels, FreeCAD's trimetric view (35° up, 30° round) or the view the step needs, the model filling the picture with 9 % free round it, on NX-Style's light background. Sketches, datums and joint markers are hidden, and everything is put back afterwards.
-`window`:: The whole window, where a dialog, the ribbon or the navigator matters. The model is fitted when it would be small or cut off.
+`window`:: The whole window, where a dialog, the ribbon or the navigator matters. The model is fitted when it would be small or cut off, a navigator that a wide dialog pushed open goes back to its usual width, and a part nobody gave a colour is shown in blue instead of FreeCAD's grey.
 
 The colours are few and quiet, so that a page of pictures looks like one set: a single part is blue (`#5B93BD`), an assembly takes blue, orange, steel, brass, teal, graphite and so on in this order, or the ones its tutorial names.
 Never publish a picture with a user's name, a home folder or a client's part in it: look at file dialogs, report texts and window titles.

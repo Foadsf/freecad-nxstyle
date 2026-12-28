@@ -57,7 +57,7 @@ def camera_height(width, height, size=SIZE, margin=MARGIN):
 def small_or_cut(width, height, view_width, view_height):
     """Whether something width x height is lost in, or cut off by, a view of this size."""
     share = max(width / max(view_width, 1e-9), height / max(view_height, 1e-9))
-    return share < 0.55 or share > 1.0
+    return share < 0.75 or share > 1.0
 
 
 # ------------------------------------------------------------------ what is in the view
@@ -90,8 +90,9 @@ def models(doc):
                 out.append(obj)
         except Exception:
             pass
-    for obj in doc.RootObjects:
-        add(obj)
+    for obj in doc.Objects:                   # not doc.RootObjects: an assembly that a solution refers to is not one
+        if obj.getParentGroup() is None and obj.getParentGeoFeatureGroup() is None:
+            add(obj)
     return out
 
 
@@ -107,7 +108,7 @@ def world_shape(obj):
 
 
 def points(doc):
-    """Points on the outline of everything drawn: the parts' edges and the PMI's labels."""
+    """Points on the outline of everything drawn: the parts' edges, point clouds and the PMI's labels."""
     out = []
     for obj in models(doc):
         shape = world_shape(obj)
@@ -121,6 +122,10 @@ def points(doc):
                 out += [tuple(p) for p in e.discretize(12)]
             except Exception:
                 out += [tuple(v.Point) for v in e.Vertexes]
+    for obj in doc.Objects:
+        if obj.isDerivedFrom("Points::Feature") and shown(obj):
+            cloud = obj.Points.Points
+            out += [tuple(p) for p in cloud[::max(1, len(cloud) // 2000)]]
     from . import pmi_draw, pmi_ui
     for p in pmi_ui.all_pmi(doc):
         if not shown(p):
@@ -173,26 +178,34 @@ class _Kept:
                 pass
 
 
-def finish(doc, finishes=None, keep=None):
+def unpainted(rgb, default):
+    """Whether a part has the colour of new parts, so nobody gave it one. default: the preference, 0xRRGGBBAA."""
+    return all(abs(c - (default >> shift & 255) / 255) < 0.01 for c, shift in zip(rgb, (24, 16, 8)))
+
+
+def finish(doc, finishes=None, keep=None, plain=False):
     """Colour the parts: finishes maps a label (or the start of one) to a finish; the others take ORDER's in turn, one
-    colour for every copy of a part. A part whose faces have their own colours keeps them."""
+    colour for every copy of a part. A part whose faces have their own colours keeps them. plain: only colour the parts
+    that nobody gave a colour, and leave the mesh."""
     keep = keep or _Kept()
     given, by_source = dict(finishes or {}), {}
     order = [c for c in ORDER if c not in given.values()] or list(ORDER)
+    new = App.ParamGet("User parameter:BaseApp/Preferences/View").GetUnsigned("DefaultShapeColor", 0xCCCCCCFF)
     for obj in models(doc):
         src = _source(obj)
         name = next((c for key, c in given.items() if obj.Label.startswith(key) or src.Label.startswith(key)), None)
         if name is None:
             name = by_source.setdefault((src.Document.Name, src.Name), order[len(by_source) % len(order)])
         for vo in _painted(src):
-            if len(vo.ShapeAppearance) > 1:
+            if len(vo.ShapeAppearance) > 1 or plain and not unpainted(vo.ShapeAppearance[0].DiffuseColor, new):
                 continue
             rgb = colour(name)
             keep.set(vo, "ShapeAppearance", (App.Material(
                 DiffuseColor=rgb, AmbientColor=tuple(0.6 * c for c in rgb), SpecularColor=(0.55, 0.55, 0.55),
                 Shininess=0.55),))
-            keep.set(vo, "AngularDeflection", 5.0)
-            keep.set(vo, "Deviation", 0.05)
+            if not plain:
+                keep.set(vo, "AngularDeflection", 5.0)
+                keep.set(vo, "Deviation", 0.05)
     return keep
 
 
@@ -240,11 +253,27 @@ def part(path, look="Trimetric", finishes=None, size=SIZE, margin=MARGIN, hide=(
     return os.path.exists(path)
 
 
+def navigator_width(mw, share=0.29):
+    """Dialogs with wide contents push the dock at the left open; bring it back to its usual width."""
+    from .qt import QtCore
+    docks = [d for d in mw.findChildren(QtWidgets.QDockWidget)
+             if d.isVisible() and not d.isFloating() and mw.dockWidgetArea(d) == QtCore.Qt.LeftDockWidgetArea]
+    wide = [d for d in docks if d.width() > (share + 0.03) * mw.width()]
+    if wide:
+        mw.resizeDocks(wide, [int(share * mw.width())] * len(wide), QtCore.Qt.Horizontal)
+        pump()
+
+
 def window(path, fit=True, widget=None):
-    """The main window as it is; fit: the model fitted first when it is small in the view or cut off."""
+    """The main window as the user sees it, parts without a colour of their own in the pictures' colours; fit: the
+    model fitted first when it is small in the view or cut off."""
     mw = Gui.getMainWindow()
     view = getattr(Gui.ActiveDocument, "ActiveView", None)
-    camera = None
+    camera, keep = None, _Kept()
+    if widget is None:
+        navigator_width(mw)
+        if hasattr(view, "getCameraNode"):
+            finish(App.ActiveDocument, keep=keep, plain=True)
     if fit and widget is None and hasattr(view, "getCameraNode") and not editing():
         cam, doc = view.getCameraNode(), App.ActiveDocument
         if hasattr(cam, "height"):
@@ -264,6 +293,7 @@ def window(path, fit=True, widget=None):
             pump()
         return (widget or mw).grab().save(path)
     finally:
+        keep.restore()
         if camera is not None:
             view.setCamera(camera)
             pump()

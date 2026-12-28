@@ -39,6 +39,12 @@ class Look(unittest.TestCase):
             self.assertTrue(all(0 <= c <= 1 for c in p.colour(name)))
         self.assertEqual(p.colour("#FF8000"), (1.0, 128 / 255, 0.0))
 
+    def test_only_parts_without_a_colour_get_one_in_window_pictures(self):
+        p, new = self.pictures, 0xA7ADB4FF
+        self.assertTrue(p.unpainted((0xA7 / 255, 0xAD / 255, 0xB4 / 255, 0.0), new))
+        for name in p.FINISHES:                                         # what a sample or a user chose stays
+            self.assertFalse(p.unpainted(p.colour(name), new), name)
+
     def test_the_model_fills_the_picture(self):
         p = self.pictures
         points = [(x, y, z) for x in (0, 80) for y in (-5, 5) for z in (10, 40)]
@@ -53,7 +59,8 @@ class Look(unittest.TestCase):
         p = self.pictures
         self.assertTrue(p.small_or_cut(20, 10, 100, 60))
         self.assertTrue(p.small_or_cut(120, 10, 100, 60))
-        self.assertFalse(p.small_or_cut(70, 40, 100, 60))
+        self.assertTrue(p.small_or_cut(60, 40, 100, 60))
+        self.assertFalse(p.small_or_cut(80, 40, 100, 60))
 
     def test_joint_markers_and_sketches_stay_out(self):
         def thing(kind, **fields):

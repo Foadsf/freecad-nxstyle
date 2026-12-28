@@ -94,7 +94,7 @@ class ShowcaseTutorials:
             for name, call in (("plane", self.bh_datum), ("plane_ok", self.bh_datum_ok), ("sketch", self.bh_section),
                                ("curves", self.bh_curves), ("finish", lambda _k: self.sc_finish())):
                 steps.append(self.sc_named(f"bh_section{k + 1}_{name}", lambda call=call, k=k: call(k)))
-        return steps + [self.bh_loft, self.bh_loft_ok, self.bh_pattern, self.bh_pattern_ok, self.bh_ring,
+        return steps + [self.bh_loft, self.bh_loft_ok, self.bh_hide, self.bh_pattern, self.bh_pattern_ok, self.bh_ring,
                         self.bh_ring_plane, self.bh_ring_sketch, self.sc_named("bh_ring_finish", self.sc_finish),
                         self.bh_ring_ok, self.bh_show]
 
@@ -184,8 +184,6 @@ class ShowcaseTutorials:
                        f"the section leads by {lead:g}; both arcs share their ends")
         self._bh_sections = getattr(self, "_bh_sections", []) if k else []
         self._bh_sections.append(sk)
-        if k == len(SECTIONS) - 1:
-            self.shot("BH_section.png")
 
     def bh_loft(self):
         doc, body = App.ActiveDocument, self.body()
@@ -197,6 +195,8 @@ class ShowcaseTutorials:
 
     def bh_loft_ok(self):
         self.wait_dialog("bh_loft_ok")
+        self.view().viewIsometric()
+        self.shot("BH_sections.png")
         self.mb2_click()
         App.ActiveDocument.recompute()
         loft = self.newest("PartDesign::AdditiveLoft")
@@ -211,6 +211,21 @@ class ShowcaseTutorials:
                   "MB2 between them; here they are selected in order first")
         self.sc_part_picture("BH_blade-part.png")
         self.wait = 500
+
+    def bh_hide(self):
+        """The planes have done their work: Hide, as in NX."""
+        doc, body = App.ActiveDocument, self.body()
+        planes = [o for o in doc.Objects if o.TypeId == "PartDesign::Plane"]
+        Gui.Selection.clearSelection()
+        for p in planes:
+            Gui.Selection.addSelection(doc.Name, body.Name, f"{p.Name}.")
+        self.key("Ctrl+B")
+        QtWidgets.QApplication.processEvents()
+        shown = [p.Label for p in planes if p.ViewObject.Visibility]
+        self.step("Hide the three datum planes", "planes selected + Ctrl+B", SAME if planes and not shown else FAIL,
+                  f"{len(planes) - len(shown)} of {len(planes)} hidden")
+        Gui.Selection.clearSelection()
+        self.wait = 300
 
     def bh_pattern(self):
         self.select_sub(self.newest("PartDesign::AdditiveLoft"), "")
@@ -260,7 +275,7 @@ class ShowcaseTutorials:
         App.ActiveDocument.recompute()
         got, shape = self.solid_volume(), self.body().Shape
         ring = math.pi * (RING[1] ** 2 - RING[0] ** 2) * (RING_Z[1] - RING_Z[0])
-        box = shape.BoundBox
+        box = shape.optimalBoundingBox(False)              # the shape's own; the plain one follows the display mesh
         # the blade tips end inside the ring: it adds its own volume less what they fill
         ok = len(shape.Solids) == 1 and shape.isValid() and 0.93 * ring < got - self._bh_before < ring and \
             abs(box.XLength - 2 * RING[1]) < 0.1 and abs(box.YLength - 2 * RING[1]) < 0.1 and not Gui.Control.activeDialog()
@@ -270,12 +285,12 @@ class ShowcaseTutorials:
         self.wait = 600
 
     def bh_show(self):
+        App.ActiveDocument.saveAs(os.path.join(_out(), "FanRotor.FCStd"))
         Gui.Selection.clearSelection()
         self.view().viewIsometric()
         self.fit()
         self.check_drawn("The finished rotor is shown in the graphics window", "BH_fan.png")
         self.shot("BH_window.png")
-        App.ActiveDocument.saveAs(os.path.join(_out(), "FanRotor.FCStd"))
 
     # ------------------------------------------------------------- BI, the guide wheel
     def BI_STEPS(self):
@@ -504,6 +519,7 @@ class ShowcaseTutorials:
         self.qwait(600)
         if k == len(APART) - 1:
             self.shot("BI_explode.png")
+        said = f"{panel.error or 'no error'}; picks { {k: [p.label for p in v] for k, v in panel.picks.items() if v} }"
         self.mb2_click()
         self.qwait(500)
         if panel.open:
@@ -513,7 +529,7 @@ class ShowcaseTutorials:
             all(abs(d - (distance if n in names else 0.0)) < 1e-3 for n, d in moved.items())
         self.step(f"{'Edit' if k else 'New'} Exploded View: {' and '.join(n.lower() for n in names)} {distance:g} along {axis}C",
                   f"picked + ribbon '{where} > Exploded View', type {kind}, Along {axis}, Distance {distance:g}, MB2 = OK",
-                  SAME if ok else FAIL, f"moved {', '.join(n for n, d in moved.items() if abs(d) > 1e-3)}")
+                  SAME if ok else FAIL, f"moved {', '.join(n for n, d in moved.items() if abs(d) > 1e-3)}" + ("" if ok else f"; {said}; {moved}"))
         Gui.Selection.clearSelection()
         if k == len(APART) - 1:
             self.sc_part_picture("BI_exploded-part.png", finishes=self.bi_finishes())
@@ -526,6 +542,7 @@ class ShowcaseTutorials:
         self.wait_for("the Exploded View dialog", lambda: feature_ui.current() is not None, 10000)
         panel = feature_ui.current()
         kind = panel.kind if panel is not None else ""
+        self.qwait(600)                                    # a user looks at the dialog before the click
         self.mb2_click()
         self.qwait(600)
         if panel is not None and panel.open:
