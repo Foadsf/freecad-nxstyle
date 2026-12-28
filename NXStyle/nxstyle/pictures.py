@@ -256,12 +256,17 @@ def part(path, look="Trimetric", finishes=None, size=SIZE, margin=MARGIN, hide=(
 def navigator_width(mw, share=0.29):
     """Dialogs with wide contents push the dock at the left open; bring it back to its usual width."""
     from .qt import QtCore
-    docks = [d for d in mw.findChildren(QtWidgets.QDockWidget)
-             if d.isVisible() and not d.isFloating() and mw.dockWidgetArea(d) == QtCore.Qt.LeftDockWidgetArea]
-    wide = [d for d in docks if d.width() > (share + 0.03) * mw.width()]
-    if wide:
+    for _ in range(4):                      # a dialog just closed holds its width until its tab is laid out again
+        wide = [d for d in mw.findChildren(QtWidgets.QDockWidget)
+                if d.isVisible() and not d.isFloating() and mw.dockWidgetArea(d) == QtCore.Qt.LeftDockWidgetArea
+                and d.width() > (share + 0.03) * mw.width()]
+        if not wide:
+            return True
         mw.resizeDocks(wide, [int(share * mw.width())] * len(wide), QtCore.Qt.Horizontal)
         pump()
+    App.Console.PrintLog("Pictures: the left dock stays " + ", ".join(
+        f"{d.width()} px ({d.objectName()}, at least {d.minimumSizeHint().width()})" for d in wide) + "\n")
+    return False
 
 
 def window(path, fit=True, widget=None):
