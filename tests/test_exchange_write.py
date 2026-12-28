@@ -170,8 +170,7 @@ class Parasolid(Case):
         self.assertTrue(all(len(line) == 80 for line in lines[:end + 1] if line.startswith("**") and not line.startswith("**PART")))
         self.assertIn("SCH=SCH_1300000_13006;", lines)
         self.assertNotIn("Users/", "".join(lines[:end]))
-        for line in lines[end + 1:-1]:
-            self.assertFalse(line.startswith(" ") or line.endswith("  "), line)
+        self.assertFalse([line for line in lines[end + 1:-2] if line.endswith(" ") or len(line) < 79])      # as in files from NX
 
     def test_models_that_break_the_format_are_refused(self):
         with self.assertRaisesRegex(X.XTWriteError, "faces"):

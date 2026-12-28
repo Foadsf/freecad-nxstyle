@@ -271,6 +271,19 @@ def assemblies():
     App.closeDocument(doc.Name)
 
 
+def coloured_meshes():
+    """Without exact geometry a JT part comes back as one mesh for each colour; the comparison must know that."""
+    writer = exchange_write._Writer(exchange_write.Report("x.jt"))
+    import Mesh
+    leaves = [exchange_write.Leaf(n, mesh=Mesh.createBox(s, s, s), color=c) for n, s, c in
+              (("a", 5.0, (1.0, 0.0, 0.0)), ("b", 6.0, (0.0, 0.0, 1.0)), ("c", 7.0, (0.0, 0.0, 1.0)))]
+    root = exchange_write.Part("boxes", leaves)
+    target = put("boxes.jt", exchange_write.jt_write.data(writer.jt(root), "boxes.jt"))
+    report = exchange_write.Report(target)
+    exchange_write._compare(target, root, report, writer.plain)
+    check(report.counts == {"solids": 0, "sheets": 0, "mesh(es)": 2}, "meshes of two colours in one part", report.counts)
+
+
 def careful():
     """A save that does not work leaves what is there."""
     doc = App.newDocument("Careful")
@@ -327,7 +340,7 @@ def export_menu():
 
 
 def main():
-    for part in (every_shape, what_cannot_be, edit_and_save_back, changed_meanwhile, assemblies, careful, export_menu):
+    for part in (every_shape, what_cannot_be, edit_and_save_back, changed_meanwhile, assemblies, coloured_meshes, careful, export_menu):
         try:
             part()
         except Exception as err:

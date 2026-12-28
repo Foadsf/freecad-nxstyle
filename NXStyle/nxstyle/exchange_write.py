@@ -317,6 +317,7 @@ class _Writer:
         self.report = report
         self.exact: dict = {}
         self.made: dict = {}
+        self.plain: set = set()         # parts that JT gets as facets only
 
     def bodies(self, part: Part) -> list:
         """The exact bodies of a part for Parasolid."""
@@ -390,6 +391,7 @@ class _Writer:
                 got = self.bodies(part)
                 xt = xt_write.binary(got[0] if len(got) == 1 else got)
             except ExchangeError as err:
+                self.plain.add(id(part))
                 self.report.leave(f"{part.name}: its exact geometry, so that the file has only facets of it ({err})")
         groups: dict = {}
         chordal = area = 0.0
@@ -471,7 +473,7 @@ def write(path: str, doc, objects=None) -> Report:
                       else xt_write.text(model, stem))
         except (xt_write.XTWriteError, jt_write.JTWriteError) as err:
             raise ExchangeError(f"{os.path.basename(path)} was not written: {err}.") from err
-        _compare(target, root, report, ext)
+        _compare(target, root, report, writer.plain if ext in (".jt", ".plmxml") else None)
         for name in reversed(names):            # the parts first, then the file that refers to them
             os.replace(os.path.join(work, name), os.path.join(folder, name))
             report.files.append(os.path.join(folder, name))
@@ -524,13 +526,16 @@ def _box(part) -> tuple:
 
 # ------------------------------------------------------------------ the check
 
-def _compare(path: str, root, report: Report, ext: str) -> None:
-    """Read the new file and hold it against the document; ``ExchangeError`` keeps it from replacing anything."""
+def _compare(path: str, root, report: Report, plain) -> None:
+    """Read the new file and hold it against the document; ``ExchangeError`` keeps it from replacing anything.
+
+    ``plain`` holds the parts that are in a JT file as facets only; it is None for Parasolid.
+    """
     try:
         result = exchange_read.read(path)
     except ExchangeError as err:
         raise ExchangeError(f"The new file could not be read back, so nothing was saved: {err}") from err
-    want = _totals(root, ext, report)
+    want = _totals(root, plain)
     got: dict = {"solid": [0, 0.0, 0.0], "sheet": [0, 0.0, 0.0], "facets": [0, 0.0, 0.0]}
     shapes: dict = {}
 
@@ -569,10 +574,9 @@ def _compare(path: str, root, report: Report, ext: str) -> None:
                      for kind, (n, _a, _v) in want.items()}
 
 
-def _totals(root, ext, report) -> dict:
+def _totals(root, plain) -> dict:
     """Count, area and volume by kind, with every use of a part."""
     out: dict = {"solid": [0, 0.0, 0.0], "sheet": [0, 0.0, 0.0], "facets": [0, 0.0, 0.0]}
-    facets_only = {t.split(": its exact geometry", 1)[0] for t in report.left_out if ": its exact geometry" in t}
 
     def add(kind, area, volume=0.0):
         entry = out[kind]
@@ -585,9 +589,11 @@ def _totals(root, ext, report) -> dict:
             return
         meshes = [leaf.mesh for leaf in item.leaves if leaf.mesh is not None]
         exact = [leaf.shape for leaf in item.leaves if leaf.shape is not None]
-        if ext in (".jt", ".plmxml") and (item.name in facets_only or not exact):
-            # a JT part shows its facets as one body when there is nothing exact
+        if plain is not None and (id(item) in plain or not exact):
+            # without exact geometry a JT part comes back as one body of facets for each colour
+            colors = {tuple(round(v, 6) for v in c) if c else None for leaf in item.leaves for c in (leaf.colors or [leaf.color])}
             add("facets", sum(m.Area for m in meshes) + sum(s.Area for s in exact))
+            out["facets"][0] += len(colors) - 1
             return
         for shape in exact:
             in_solids: set = set()

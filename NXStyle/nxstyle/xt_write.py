@@ -246,8 +246,8 @@ def text(root, key: str = "part") -> bytes:
     lines, at = [], 0
     while at < len(body):
         end = min(at + 80, len(body))
-        while end < len(body) and end > at + 1 and " " in body[end - 1:end + 1]:
-            end -= 1                        # some readers drop or add blanks at the end of a line
+        while end < len(body) and end > at + 1 and body[end - 1] == " ":
+            end -= 1                        # as Parasolid does it: a blank starts the next line, as many programs drop one at an end
         lines.append(body[at:end])
         at = end
     return (header(key, "text") + "\n".join(lines) + "\n").encode("latin-1", "replace")
