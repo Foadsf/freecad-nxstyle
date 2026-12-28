@@ -514,6 +514,12 @@ def explode():
     finish(panel)
     check(off() == [0, 0] and not any(j.Suppressed for j in host.joints(asm) if hasattr(j, "Suppressed")),
           "restored, constraints and all", off())
+    Gui.Selection.addSelection(doc.Name, asm.Name, "Pin.")
+    panel = started("NXStyle_ExplodedView")
+    check(panel.kind == "New Exploded View" and len(panel.picks["components"]) == 1,
+          "a part picked before the command is taken over after a restore too", (panel.kind, panel.error, panel.picks))
+    panel.cancel()
+    Gui.Selection.clearSelection()
     panel = started("NXStyle_ExplodedView")
     set_type(panel, "Saved Exploded View")
     choose(panel, "Act", "drawing")

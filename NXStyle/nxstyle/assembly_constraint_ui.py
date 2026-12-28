@@ -345,6 +345,11 @@ class ExplodePanel(OperationPanel):
     ONLY = {"components": MOVES, "Way": MOVES, "Distance": MOVES, "Lines": MOVES, "Name": ("New Exploded View",),
             "View": ("Saved Exploded View",), "Act": ("Saved Exploded View",)}
 
+    def __init__(self, feature=None, initial=None, context=None):
+        # load() finds the type from the assembly and the parts picked. Until then it is one that takes parts: with the
+        # type of the last use, Saved Exploded View after a restore, the picked parts would be refused
+        super().__init__(feature, initial, {"type": "New Exploded View", **(context or {})})
+
     def load(self, params):
         box = self.fields["View"]
         box.clear()
