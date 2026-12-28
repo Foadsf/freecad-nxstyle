@@ -6501,48 +6501,48 @@
    "n": 12,
    "nx": "New Exploded View: axle -95 along YC",
    "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type New Exploded View, Along Y, Distance -95, MB2 = OK",
-   "outcome": "FAILED",
-   "detail": "moved ; Select Component is required; picks {}; {'Bracket': 0.0, 'Wheel': 0.0, 'Axle': 0.0, 'Bush': 0.0, 'Second Bush': 0.0, 'Cap Nut': 0.0}"
+   "outcome": "same",
+   "detail": "moved Axle"
   },
   {
    "tutorial": "BI: A guide wheel, assembled and exploded",
    "n": 13,
    "nx": "Edit Exploded View: cap nut 45 along YC",
-   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type New Exploded View, Along Y, Distance 45, MB2 = OK",
-   "outcome": "FAILED",
-   "detail": "moved ; Select Component is required; picks {}; {'Bracket': 0.0, 'Wheel': 0.0, 'Axle': 0.0, 'Bush': 0.0, 'Second Bush': 0.0, 'Cap Nut': 0.0}"
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Y, Distance 45, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Cap Nut"
   },
   {
    "tutorial": "BI: A guide wheel, assembled and exploded",
    "n": 14,
    "nx": "Edit Exploded View: wheel and bush and second bush 95 along ZC",
-   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type New Exploded View, Along Z, Distance 95, MB2 = OK",
-   "outcome": "FAILED",
-   "detail": "moved ; Select Component is required; picks {}; {'Bracket': 0.0, 'Wheel': 0.0, 'Axle': 0.0, 'Bush': 0.0, 'Second Bush': 0.0, 'Cap Nut': 0.0}"
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Z, Distance 95, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Wheel, Bush, Second Bush"
   },
   {
    "tutorial": "BI: A guide wheel, assembled and exploded",
    "n": 15,
    "nx": "Edit Exploded View: bush -45 along YC",
-   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type New Exploded View, Along Y, Distance -45, MB2 = OK",
-   "outcome": "FAILED",
-   "detail": "moved ; Select Component is required; picks {}; {'Bracket': 0.0, 'Wheel': 0.0, 'Axle': 0.0, 'Bush': 0.0, 'Second Bush': 0.0, 'Cap Nut': 0.0}"
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Y, Distance -45, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Bush"
   },
   {
    "tutorial": "BI: A guide wheel, assembled and exploded",
    "n": 16,
    "nx": "Edit Exploded View: second bush 45 along YC",
-   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type New Exploded View, Along Y, Distance 45, MB2 = OK",
-   "outcome": "FAILED",
-   "detail": "moved ; Select Component is required; picks {}; {'Bracket': 0.0, 'Wheel': 0.0, 'Axle': 0.0, 'Bush': 0.0, 'Second Bush': 0.0, 'Cap Nut': 0.0}"
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Y, Distance 45, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Second Bush"
   },
   {
    "tutorial": "BI: A guide wheel, assembled and exploded",
    "n": 17,
    "nx": "Restore Assembly: everything goes back",
    "replay": "ribbon 'Assemblies › Exploded Views > Exploded View' with nothing picked, MB2 = OK",
-   "outcome": "FAILED",
-   "detail": "dialog on New Exploded View; back in place True"
+   "outcome": "same",
+   "detail": "dialog on Saved Exploded View; back in place True"
   },
   {
    "tutorial": "BJ: A bearing flange documented with 3D PMI",
