@@ -33,6 +33,7 @@ class Body:
     layer: int | None = None
     density: float | None = None            # kg/m3
     tolerance: float = 0.0                  # the largest edge tolerance the file itself states, mm
+    matrix: tuple | None = None             # a mirror or scale to apply to the geometry of the STEP text
     corners: list = field(default_factory=list)       # positions of the vertices of exact geometry, mm
 
 
@@ -46,6 +47,7 @@ class Component:
     attributes: dict = field(default_factory=dict)
     source: str = ""                        # file it came from
     color: tuple | None = None
+    unit: float | None = None               # millimetres in one unit of the file, when the file says
 
     @property
     def is_assembly(self) -> bool:
@@ -70,6 +72,30 @@ class Result:
     missing: list = field(default_factory=list)       # geometry or parts that were not read
     notes: list = field(default_factory=list)         # other things worth knowing
     files: list = field(default_factory=list)
+    pmi: list = field(default_factory=list)           # parts whose dimensions, tolerances and views were left out
+
+    def finish(self) -> Result:
+        """Put into words what counts for the file as a whole; for the reader the user called, once."""
+        self.root = share(self.root)
+        facets = sum(b.kind == "facets" for b in self.bodies)
+        if facets:
+            total = len(self.bodies)
+            self.note(f"{'all' if facets == total else f'{facets} of'} {total} {'bodies are' if total > 1 else 'body is'} facets "
+                      "(triangles), an approximation; the file has no exact geometry that could be used for them")
+        names = sorted(set(self.pmi))
+        if names:
+            more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+            self.note(f"PMI (dimensions, tolerances, notes or views) is in the file and is not read: {', '.join(names[:5])}{more}")
+        return self
+
+    def merge(self, other: Result) -> None:
+        """Take over what another file adds to this one."""
+        self.files += [f for f in other.files if f not in self.files]
+        self.pmi += other.pmi
+        for text in other.missing:
+            self.miss(text)
+        for text in other.notes:
+            self.note(text)
 
     def miss(self, text: str) -> None:
         if text not in self.missing:

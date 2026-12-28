@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import os
 import re
+from typing import NamedTuple
 
 from . import jt_core as J, jt_mesh, xt_core, xt_model, xt_read
 from .exchange_files import Folder
-from .exchange_model import Body, Component, ExchangeError, IDENTITY, Result, multiply, share
+from .exchange_model import Body, Component, ExchangeError, IDENTITY, Result, multiply
 
 #: Units the reference allows for JT_PROP_MEASUREMENT_UNITS, in millimetres.
 UNITS = {"millimeters": 1.0, "centimeters": 10.0, "meters": 1000.0, "inches": 25.4, "feet": 304.8, "yards": 914.4,
@@ -35,7 +36,7 @@ def read(path: str) -> Result:
     folder = Folder(os.path.dirname(os.path.abspath(path)), ".jt")
     reader = _Files(result, folder)
     try:
-        result.root = share(reader.file(path, 0))
+        result.root = reader.file(path, 0)
     except J.JTError as err:
         raise ExchangeError(f"The JT file cannot be read: {err}.") from err
     result.version = reader.version
@@ -43,14 +44,6 @@ def read(path: str) -> Result:
         raise ExchangeError("No surface or solid could be read from this JT file"
                             + (": " + "; ".join(result.missing) if result.missing else
                                ". It may hold curves, notes or an empty structure only") + ".")
-    if reader.pmi:
-        names = sorted(set(reader.pmi))
-        result.note(f"{', '.join(names[:5])}{' and %d more' % (len(names) - 5) if len(names) > 5 else ''}: PMI (dimensions, "
-                    "tolerances, notes or views) is stored in the file and is not read")
-    facets = sum(b.kind == "facets" for b in result.bodies)
-    if facets:
-        result.note(f"{facets} of {len(result.bodies)} bodies are facets, an approximation; "
-                    "the file has no exact geometry that could be used for them")
     return result
 
 
@@ -59,7 +52,7 @@ class _Files:
 
     def __init__(self, result: Result, folder: Folder) -> None:
         self.result, self.folder = result, folder
-        self.version, self.done, self.open, self.pmi = "", {}, [], []
+        self.version, self.done, self.open = "", {}, []
 
     def file(self, path: str, depth: int) -> Component:
         key = os.path.normcase(os.path.abspath(path))
@@ -96,14 +89,16 @@ class _Tree:
         self.scene = J.Scene(file)
         self.done: dict = {}
         self.exact: dict = {}
+        self.units = {1.0, 25.4} | {_stated(node) for node in self.scene.nodes.values()} - {None}
 
     def root(self) -> Component:
         top = self.scene.root
-        out = Component(_name(top) or self.name)
-        self._fill(out, top, IDENTITY, None, None, self.start, (), [])
+        out = Component(_name(top) or self.name, unit=_stated(top))
+        self._fill(out, top, IDENTITY, Unit(), None, self.start, (), [])
         if len(out.children) == 1 and not out.bodies and out.children[0][1] == IDENTITY:
             only = out.children[0][0]
             only.name = _name(top) or only.name
+            only.unit = only.unit or out.unit
             return only
         return out
 
@@ -114,8 +109,13 @@ class _Tree:
             raise J.JTError("the scene graph refers to a node that is not there")
         return node
 
-    def _own(self, node, color):
-        """The movement and the colour a node adds to what is below it."""
+    def _own(self, node, color, unit):
+        """The movement (in millimetres) and the colour a node adds, and the unit of what is below it.
+
+        Some writers put a change of unit into a placement as a scale: a metric part in an inch
+        assembly gets 1/25.4.  From there on the numbers are in the new unit, whatever the
+        assemblies below say they are in, and the placement itself has no scale.
+        """
         move = IDENTITY
         for number in node.attributes:
             item = self.scene.attributes.get(number)
@@ -126,14 +126,23 @@ class _Tree:
                 move = multiply(move, tuple(a[4 * j + i] for i in range(4) for j in range(4)))
             elif item.color is not None and not (color and color[2] and not item.forced):
                 color = (item.color, item.transparency, item.final)
-        return move, color
+        if move == IDENTITY:
+            return move, color, unit
+        move = _millimetres(move, unit.size)
+        size = abs(_determinant(move)) ** (1.0 / 3.0)
+        if abs(size - 1.0) > 1e-3:
+            for other in self.units:
+                if abs(size * unit.size / other - 1.0) < 1e-3:
+                    return _unscaled(move, size), color, Unit(other, True, True)
+        return move, color, unit
 
     def _component(self, node, unit, color, depth, above, label="") -> tuple[Component, tuple]:
         """What an instance, assembly or part node stands for, and where it puts it."""
         if depth > MAX_DEPTH or node.number in above:
             raise J.JTError("the scene graph contains itself or is deeper than %d levels" % MAX_DEPTH)
         above = (*above, node.number)
-        move, color = self._own(node, color)
+        before = unit
+        move, color, unit = self._own(node, color, unit)
         label = _name(node) or label
         if node.kind == J.INSTANCE:
             target = self._child(node.children[0])
@@ -141,16 +150,20 @@ class _Tree:
                 out, inner = self._component(target, unit, color, depth + 1, above, label)
                 return out, multiply(move, inner)
         if node.kind == J.PARTITION:
-            return self._outside(node, depth), move
+            out = self._outside(node, depth)
+            size = abs(_determinant(move)) ** (1.0 / 3.0)
+            if out.unit and abs(size * before.size / out.unit - 1.0) < 1e-3:
+                move = _unscaled(move, size)
+            return out, move
         key = (node.number, unit, color)
         if key not in self.done:
             if len(self.done) >= MAX_PARTS * 4:
                 raise ExchangeError(f"The assembly has more than {MAX_PARTS * 4} different items.")
-            out = Component(label, attributes=_attributes(node), color=color[0] if color else None)
+            out = Component(label, attributes=_attributes(node), color=color[0] if color else None, unit=unit.below(node).size)
             self.done[key] = out
             shapes: list = []
             self._fill(out, node, IDENTITY, unit, color, depth, above, shapes, own=False)
-            self._bodies(out, node, _unit(node, unit), shapes)
+            self._bodies(out, node, unit.below(node), shapes)
         return self.done[key], move
 
     def _outside(self, node, depth) -> Component:
@@ -170,9 +183,9 @@ class _Tree:
         if depth > MAX_DEPTH:
             raise J.JTError("the scene graph is deeper than %d levels" % MAX_DEPTH)
         if own:
-            step, color = self._own(node, color)
+            step, color, unit = self._own(node, color, unit)
             move = multiply(move, step)
-        unit = _unit(node, unit)
+        unit = unit.below(node)
         numbers = node.children
         if node.kind in (J.LOD, J.RANGE_LOD):
             numbers = numbers[:1]           # the finest of several forms of the same thing
@@ -182,8 +195,8 @@ class _Tree:
                 self._hidden(child)
                 continue
             if child.kind in _SHAPES or child.kind in _CURVES:
-                step, own_color = self._own(child, color)
-                shapes.append((child, multiply(move, step), own_color))
+                step, own_color, own_unit = self._own(child, color, unit)
+                shapes.append((child, multiply(move, step), own_color, own_unit.size))
             elif child.kind in _ITEMS or child.kind == J.PARTITION and not child.children:
                 item, step = self._component(child, unit, color, depth + 1, above)
                 if not item.bodies and not item.children:
@@ -200,7 +213,6 @@ class _Tree:
                     continue
                 label = _name(child) or item.name
                 item.name = item.name or label
-                place = _millimetres(place, unit or self._below(child) or 1.0)
                 out.children.append((item, place, _numbered(out, label or "Component")))
             elif child.kind in J.GROUPS or child.children:
                 if child.number in above:
@@ -209,14 +221,6 @@ class _Tree:
         if own and shapes and node is self.scene.root:
             self._bodies(out, node, unit, shapes)
 
-    def _below(self, node, depth=0):
-        """The unit stated by the first node below that states one."""
-        found = _unit(node, None)
-        if found is None and depth < MAX_DEPTH:
-            for number in node.children[:1]:
-                found = self._below(self._child(number), depth + 1)
-        return found
-
     def _hidden(self, node) -> None:
         if node.properties.get("JT_PROP_NAME"):
             self.result.note(f"{_name(node)} is marked as hidden in the file and was left out")
@@ -224,14 +228,13 @@ class _Tree:
     # ---- geometry
     def _bodies(self, out, node, unit, shapes) -> None:
         name = out.name = out.name or self.name
-        if unit is None and shapes:
+        if not unit.known and shapes:
             self.result.note("the file does not state its unit; millimetres were assumed")
-        scale = unit or 1.0
         if "JT_LLPROP_PMI" in node.properties and node.properties.get("JT_PMI_CONTENT_HINT") not in (
                 "none", "EmptyModelViews", "WireFrame"):
-            self.files.pmi.append(name)
-        facets = self._facets(name, shapes, scale)
-        exact, reason = self._exact(node, name, scale, facets, shapes[0][2] if shapes else None)
+            self.result.pmi.append(name)
+        facets = self._facets(name, shapes)
+        exact, reason = self._exact(node, name, unit.size, facets, shapes[0][2] if shapes else None)
         if exact:
             out.bodies += exact
             return
@@ -242,11 +245,11 @@ class _Tree:
         elif reason:
             self.result.miss(f"{name}: {reason}")
 
-    def _facets(self, name, shapes, scale) -> list[Body]:
+    def _facets(self, name, shapes) -> list[Body]:
         """The facets of a part, one body for each colour, in millimetres."""
         found: dict = {}
         curves = 0
-        for node, move, color in shapes:
+        for node, move, color, scale in shapes:
             if node.kind in _CURVES:
                 curves += 1
                 continue
@@ -269,7 +272,7 @@ class _Tree:
             if a == IDENTITY:
                 body.points += [(x * scale, y * scale, z * scale) for x, y, z in points]
             else:
-                body.points += [tuple((a[i] * x + a[i + 1] * y + a[i + 2] * z + a[i + 3]) * scale for i in (0, 4, 8))
+                body.points += [tuple((a[i] * x + a[i + 1] * y + a[i + 2] * z) * scale + a[i + 3] for i in (0, 4, 8))
                                 for x, y, z in points]
             turned = _determinant(a) < 0
             body.triangles += [(p + first, r + first, q + first) if turned else (p + first, q + first, r + first)
@@ -358,9 +361,21 @@ class _Tree:
 
 # ---- small helpers
 
-def _unit(node, inherited):
+class Unit(NamedTuple):
+    """The unit of the numbers at one place of the scene graph."""
+
+    size: float = 1.0       # in millimetres
+    known: bool = False     # the file says so
+    scaled: bool = False    # it follows from the scale of a placement, which overrules what nodes state
+
+    def below(self, node) -> Unit:
+        stated = _stated(node)
+        return self if self.scaled or stated is None else Unit(stated, True)
+
+
+def _stated(node):
     text = node.properties.get("JT_PROP_MEASUREMENT_UNITS")
-    return UNITS.get(str(text).strip().lower(), inherited) if text else inherited
+    return UNITS.get(str(text).strip().lower()) if text else None
 
 
 def _name(node) -> str:
@@ -389,6 +404,10 @@ def _numbered(out, label) -> str:
 def _millimetres(move, scale) -> tuple:
     """The same movement with its translation in millimetres."""
     return tuple(v * scale if i in (3, 7, 11) else v for i, v in enumerate(move))
+
+
+def _unscaled(move, size) -> tuple:
+    return tuple(v / size if i < 12 and i % 4 != 3 else v for i, v in enumerate(move))
 
 
 def _determinant(a) -> float:

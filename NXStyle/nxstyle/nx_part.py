@@ -71,6 +71,8 @@ def _part(path: str, result: Result, folder: Folder, done: dict, above: tuple) -
     out.attributes.update(_attributes(box.read("part/attrs")))
     done[key] = out
     result.files.append(path)
+    if box.names("pmi/") or box.names("images/model_views/MBD"):
+        result.pmi.append(name)
     if box.names("images/drawings/"):
         result.note(f"{name} has drawing sheets, which are not read")
     try:
@@ -91,6 +93,8 @@ def _part(path: str, result: Result, folder: Folder, done: dict, above: tuple) -
 
 def _children(out, items, result, folder, done, above) -> None:
     count: dict = {}
+    result.note("the positions of components are taken as millimetres. That is proved for a metric assembly only; "
+                "check one distance if the assembly was made in inches")
     for item in items:
         count[item.part] = count.get(item.part, 0) + 1
         path = folder.find(item.part)
