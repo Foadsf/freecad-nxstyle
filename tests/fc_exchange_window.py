@@ -64,11 +64,33 @@ def close_information():
     pump()
 
 
+class Watch(QtCore.QObject):
+    """A window that waits for an answer nobody gives would hang the run: name it, count it and close it."""
+
+    def __init__(self):
+        super().__init__()
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.look)
+        self.timer.start(3000)
+        self.last = None
+
+    def look(self):
+        box = QtWidgets.QApplication.activeModalWidget()
+        if box is None or box is not self.last:
+            self.last = box
+            return
+        words = [w.text() for w in box.findChildren(QtWidgets.QLabel) if w.text()]
+        check(False, "no window waits for an answer", (type(box).__name__, box.windowTitle(), words[:6]))
+        box.close()
+
+
 def file_open():
-    """Gui.open is what File > Open does with the name that its dialog gives."""
+    """File > Open asks FreeCAD for the module of the file type and calls it like this."""
+    from freecad import module_io
     for name in ("hub.prt", "bottle.x_t"):
         close_information()
-        Gui.open(os.path.join(REAL, name))
+        module = App.getImportType(name.rsplit(".", 1)[1])
+        module_io.OpenInsertObject(module[0], os.path.join(REAL, name), "open")
         pump()
         doc = App.ActiveDocument
         check(doc is not None and len(bodies(doc)) == 1 and bodies(doc)[0].Shape.isValid(), f"File > Open: {name}")
@@ -82,6 +104,9 @@ def dropped():
     data.setUrls([QtCore.QUrl.fromLocalFile(path)])
     window = Gui.getMainWindow()
     before = set(App.listDocuments())
+    # Qt hands a drop to the widget that took the drag
+    enter = QtGui.QDragEnterEvent(QtCore.QPoint(300, 300), QtCore.Qt.CopyAction, data, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+    QtWidgets.QApplication.sendEvent(window, enter)
     event = QtGui.QDropEvent(QtCore.QPointF(300, 300), QtCore.Qt.CopyAction, data, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
     QtWidgets.QApplication.sendEvent(window, event)
     pump(1.0)
@@ -161,8 +186,56 @@ def commands():
         dialog.getOpenFileName, nx_prt_ui.QtWidgets.QMessageBox.warning = staticmethod(was[0]), staticmethod(was[1])
 
 
+def saving():
+    """Save Back with its dialog: the colours of the sides are still there in the new file."""
+    from nxstyle import cad_exchange_ui, nx_prt_import
+    dialog = cad_exchange_ui.QtWidgets.QFileDialog
+    asked, answers = [], []
+    was = dialog.getSaveFileName
+
+    def ask(_parent, _title, default, kinds, first, *_more):
+        asked.append((os.path.basename(default), kinds, first))
+        return answers.pop(0) or default, first
+    dialog.getSaveFileName = staticmethod(ask)
+    try:
+        source = write("shades.x_t", made.xt_text(made.block_records((20, 20, 20), colors=SHADES)))
+        doc = nx_prt_import.open(source)
+        pump()
+        for answer in ("", os.path.join(OUT, "shades.jt"), os.path.join(OUT, "shades.plmxml")):
+            answers.append(answer)
+            Gui.runCommand("NXStyle_SaveBackCAD")
+            pump()
+            name = os.path.basename(answer or source)
+            shown = information()
+            text = shown[0].findChild(QtWidgets.QPlainTextEdit).toPlainText() if shown else ""
+            check(f"Saved {answer or source}" in text and "1 solid" in text, f"Save Back writes {name} and says so", text[:300])
+            close_information()
+            back = nx_prt_import.open(answer or source)
+            pump()
+            close_information()
+            body = bodies(back)[0]
+            looks = [tuple(round(v) for v in m.DiffuseColor[:3]) for m in body.Tip.ViewObject.ShapeAppearance] if body.Tip else []
+            looks = looks or [tuple(round(v) for v in m.DiffuseColor[:3]) for m in body.BaseFeature.ViewObject.ShapeAppearance]
+            normals = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)]
+            want = [SHADES[normals.index(tuple(round(v) for v in f.normalAt(0, 0)))] for f in body.Shape.Faces]
+            check(looks == want, f"{name}: every side has its colour again", (looks, want))
+            App.closeDocument(back.Name)
+        check(asked[0][0] == "shades.x_t" and asked[0][2].startswith("Parasolid text"), "the dialog offers the file that was opened", asked[0])
+        App.closeDocument(doc.Name)
+        doc = nx_prt_import.open(os.path.join(REAL, "hub.prt"))
+        answers.append(os.path.join(OUT, "hub"))
+        Gui.runCommand("NXStyle_SaveBackCAD")
+        pump()
+        shown = information()
+        text = shown[0].findChild(QtWidgets.QPlainTextEdit).toPlainText() if shown else ""
+        check(asked[-1][0] == "hub.x_t" and os.path.isfile(os.path.join(OUT, "hub.x_t")), "an NX part is saved as Parasolid", (asked[-1], text[:200]))
+    finally:
+        dialog.getSaveFileName = staticmethod(was)
+
+
 def main():
-    for part in (file_open, dropped, colours, commands):
+    watch = Watch()
+    for part in (file_open, dropped, colours, commands, saving):
         try:
             part()
         except Exception:
@@ -172,6 +245,7 @@ def main():
         for name in list(App.listDocuments()):
             App.closeDocument(name)
         pump()
+    watch.timer.stop()
     print(f"{passed} passed, {len(failures)} failed: {failures}", flush=True)
     return 1 if failures else 0
 

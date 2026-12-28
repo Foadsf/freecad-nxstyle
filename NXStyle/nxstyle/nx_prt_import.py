@@ -149,8 +149,7 @@ class _Builder:
             self.store = self.doc.addObject("App::DocumentObjectGroup", "Parts")
             self.store.Label = "Parts"
         self.store.addObject(obj)
-        if App.GuiUp and obj.ViewObject is not None:
-            obj.ViewObject.Visibility = False
+        obj.Visibility = False
 
     @staticmethod
     def _facet_label(name: str) -> str:

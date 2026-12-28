@@ -11,3 +11,7 @@ FreeCAD.addImportType("Parasolid (*.x_t *.x_b *.xmt_txt *.xmt_bin *.xmt *.p_t *.
                       "nxstyle.nx_prt_import")
 FreeCAD.addImportType("JT (*.jt)", "nxstyle.nx_prt_import")
 FreeCAD.addImportType("PLM XML (*.plmxml *.prtxml)", "nxstyle.nx_prt_import")
+FreeCAD.addExportType("Parasolid text (*.x_t *.xmt_txt)", "nxstyle.exchange_write")
+FreeCAD.addExportType("Parasolid binary (*.x_b *.xmt_bin)", "nxstyle.exchange_write")
+FreeCAD.addExportType("JT (*.jt)", "nxstyle.exchange_write")
+FreeCAD.addExportType("PLM XML with JT parts (*.plmxml)", "nxstyle.exchange_write")

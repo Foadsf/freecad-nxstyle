@@ -259,6 +259,7 @@
       ]},
       {"name": "Exchange", "items": [
         {"cmd": "NXStyle_OpenCADFile", "label": "Open STEP, NX or JT", "size": "large"},
+        {"cmd": "NXStyle_SaveBackCAD", "label": "Save Back to NX, JT or Parasolid", "size": "large"},
         {"cmd": "NXStyle_SaveBackSTEP", "label": "Save to STEP (Parametric)", "size": "large"},
         {"cmd": "NXStyle_RecognizeFeatures", "label": "Recognize Features"},
         {"cmd": "NXStyle_ImportNXPart", "label": "Import NX, JT or Parasolid", "size": "large"},
