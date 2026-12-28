@@ -3862,7 +3862,7 @@
    "nx": "Create a new file in inches (Impeller_impeller)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed2']"
+   "detail": "new document ['Unnamed']"
   },
   {
    "tutorial": "AH: Impeller (NX 12 for Engineering Design, 3.5.3; book in inches, typed in mm)",
@@ -3894,7 +3894,7 @@
    "nx": "Arc by Center and Endpoints: R1.5 about the origin point, R0.5 about the other point",
    "replay": "A key, MB1 on the centre point, the start, round to the end, MB2 (twice)",
    "outcome": "same",
-   "detail": "arcs made; centres on the points True; radii 1.456, 0.509 in (sized below)"
+   "detail": "arcs made; centres on the points True; radii 1.461, 0.498 in (sized below)"
   },
   {
    "tutorial": "AH: Impeller (NX 12 for Engineering Design, 3.5.3; book in inches, typed in mm)",
@@ -3926,7 +3926,7 @@
    "nx": "Rapid Dimension: the radii 1.5 and 0.5 at the ends, 18 and 15 between",
    "replay": "arc + ribbon 'Radius / Diameter', the value typed in FreeCAD's dialog, 4 times",
    "outcome": "same",
-   "detail": "R18, R15, R1.5, R0.5; DoF 0 ('Fully constrained'); every arc within 2.3e-13 mm of the solved figure (centres, radii, ends)"
+   "detail": "R18, R15, R1.5, R0.5; DoF 0 ('Fully constrained'); every arc within 2.1e-13 mm of the solved figure (centres, radii, ends)"
   },
   {
    "tutorial": "AH: Impeller (NX 12 for Engineering Design, 3.5.3; book in inches, typed in mm)",
@@ -5726,7 +5726,7 @@
    "nx": "Note: 'Five impeller blades', its leader on a blade",
    "replay": "Face29 selected + ribbon 'PMI › Annotation > Note'; the text typed; MB2 = OK",
    "outcome": "same",
-   "detail": "'Five impeller blades', its leader on Face29 (a blade; 0.0e+00 mm from it)"
+   "detail": "'Five impeller blades', its leader on Face29 (a blade; 2.8e-14 mm from it)"
   },
   {
    "tutorial": "BA: PMI on the impeller (NX 12 for Engineering Design, 5.5; book in inches, typed in mm)",
