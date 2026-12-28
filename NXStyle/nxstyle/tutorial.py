@@ -2891,7 +2891,9 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         d2 = self.set_direction(2, 10, -0.25) if panel else {}
         if panel:
             panel._poll(force=True)                 # the preview follows on the panel's own timer
-        self.progress(f"f_pattern_dialog: d1 {d1}; d2 {d2}; error {getattr(panel, 'error', None)}")
+        self.progress(f"f_pattern_dialog: d1 {d1}; d2 {d2}; error {getattr(panel, 'error', None)}; open {getattr(panel, 'open', None)}; "
+                      f"feature {getattr(panel, 'feature_name', None)} in {panel.doc.Name if panel else None}; active {App.ActiveDocument.Name}; "
+                      f"last {[(o.Name, o.TypeId) for o in App.ActiveDocument.Objects[-4:]]}")
         pat = self.newest("PartDesign::LinearPattern")
         counts = {p: getattr(pat, p) for p in pat.PropertiesList if p.startswith("Occurrences")} if pat else {}
         if not pat or any(v > 100 for v in counts.values()):
@@ -3131,8 +3133,8 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         return (new[-1] if new else None), where
 
     def touch_align(self, picks):
-        """Touch/Align: the two faces picked first, then the NX-named button and OK in its dialog."""
-        from .smoke_modal import button
+        """Touch/Align: the two faces picked first, then the NX-named button and MB2 = OK in its dialog."""
+        from . import feature_ui
         joints = lambda: [o for g in self.assembly().Group if g.TypeId == "Assembly::JointGroup"      # noqa: E731
                           for o in g.Group]
         before = {o.Name for o in joints()}
@@ -3141,25 +3143,18 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         for link, sub, p in picks:
             Gui.Selection.addSelection(App.ActiveDocument.Name, asm.Name, f"{link.Name}.{sub}", p.x, p.y, p.z)
             QtWidgets.QApplication.processEvents()
-        listed = []
-
-        def answer(w):
-            if w.objectName() != "nxTouchAlign":
-                return False
-            listed.append(w.picks_list.count())
-            button(w, QtWidgets.QDialogButtonBox.Ok).click()
-            return True
-        self.modals.handler = answer            # the replay's own watcher closes any dialog it is not told about
-        try:
-            _b, where = self.click_ribbon("Touch/Align")
-            QtWidgets.QApplication.processEvents()
-        finally:
-            self.modals.handler = None
+        _b, where = self.click_ribbon("Touch/Align")
+        self.wait_for("the Touch/Align dialog", lambda: feature_ui.current() is not None, 10000)
+        panel = feature_ui.current()
+        qtest().qWait(400)
+        self.mb2_click()
+        qtest().qWait(300)
+        if panel is not None and panel.open:
+            self.progress(f"touch_align: MB2 did not close the dialog, {panel.error}")
+            panel.cancel()
         App.ActiveDocument.recompute()
         new = [o for o in joints() if o.Name not in before]
-        self.progress(f"touch_align: picks listed {listed}, joints {[o.Name for o in new]}")
         return (new[-1] if new else None), where
-
     def solve(self):
         asm = self.assembly()
         try:
@@ -3393,10 +3388,45 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
                   "the sketch value. The replay's parts are scripted, so the value is a property here")
 
     def g_explode(self):
-        self.step("Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode", "-",
-                  "skipped", "NX-Style's Exploded View takes a direction and one distance for the picked components; the "
-                  "self-test applies and restores one, the replay leaves it out")
+        """The book's two moves in one exploded view, then everything back."""
+        from . import assembly_host as host, feature_ui
+        home = {o.Name: App.Placement(o.Placement) for o in self.g_links()}
+        doc, asm, kinds = App.ActiveDocument, self.assembly(), []
 
+        def command(link=None, inches=0.0):
+            Gui.Selection.clearSelection()
+            if link is not None:
+                Gui.Selection.addSelection(doc.Name, asm.Name, f"{link.Name}.")
+            qtest().qWait(300)
+            _b, where = self.click_ribbon("Exploded View")
+            self.wait_for("the Exploded View dialog", lambda: feature_ui.current() is not None, 10000)
+            panel = feature_ui.current()
+            kinds.append(panel.kind)
+            if link is not None:
+                way = panel.fields["Way"]
+                way.setCurrentIndex(way.findData("Z"))
+                panel._chosen()
+                panel.fields["Distance"].set_value_mm(inches * IN)
+            qtest().qWait(500)
+            self.mb2_click()
+            qtest().qWait(400)
+            if panel.open:
+                panel.cancel()
+            return where
+        collar, screw = self._g["collar"], self._g["screw1"]
+        command(collar, 1.5)
+        where = command(screw, 2.0)
+        up = [o.Placement.Base.z - home[o.Name].Base.z for o in (collar, screw)]
+        views = len(host.exploded_views(asm))
+        Gui.Selection.clearSelection()
+        self.result_picture("G_exploded-part.png")
+        command()
+        back = all(self.same_place(o.Placement, home[o.Name], 1e-3) for o in self.g_links())
+        ok = abs(up[0] - 1.5 * IN) < 1e-3 and abs(up[1] - 2.0 * IN) < 1e-3 and views == 1 and back
+        self.step("Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode",
+                  f"ribbon '{where} > Exploded View', Along Z, for each part; again with nothing selected, Restore Assembly",
+                  DIFFERS if ok else FAIL, f"types {', '.join(kinds)}; moved up {up[0]:.1f} and {up[1]:.1f} mm; back in place "
+                  f"{back}. There is no Auto-explode by constraints")
     def g_bom(self):
         b, where = self.click_ribbon("Bill of Materials")
         self.wait_dialog("bom")
@@ -6368,8 +6398,11 @@ class Replay(KatydidTutorials, PrecisionTutorials, InspectionTutorials, Exchange
         except Exception as e:
             left.append(f"error {e}")
         if left:
+            if (self.shell.current_app or {}).get("id") != "modeling":     # Ctrl+N makes what the application makes
+                self.shell.switch_application("modeling")
+                QtWidgets.QApplication.processEvents()
+                left.append("application")
             self.progress(f"clean slate: closed {left}")
-
     @staticmethod
     def commit_mb():
         """This process's committed memory (Windows PrivateUsage), or -1 elsewhere."""

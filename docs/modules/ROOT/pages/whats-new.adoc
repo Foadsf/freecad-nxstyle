@@ -19,6 +19,15 @@ PMI labels now lay themselves out in annotation planes round the part: sizes lef
 Move a label and it stays where you put it; *Arrange Labels* lays them out again.
 xref:pmi.adoc#labels[How the layout works].
 
+image::tutorial-BJ-01-pmi.png[A bearing flange with datums, sizes, frames and lengths laid out automatically]
+
+== Examples to take apart
+
+Four new tutorials with parts drawn for them: a xref:tutorials/bh.adoc[fan rotor] with twisted blades, a xref:tutorials/bi.adoc[guide wheel] to assemble and explode, the xref:tutorials/bj.adoc[bearing flange] above and a xref:tutorials/bk.adoc[piston engine] at 3000 rpm.
+The last three open from the *Examples* groups of the Assemblies, PMI and Motion tabs. The xref:tutorials/index.adoc[tutorial index] now shows every result as a picture.
+
+*Edit Exploded View* moves parts further in an exploded view, one move after the other.
+Lines and edges in the graphics window are drawn smoothly from the first start, and sketch colours follow the background, so that fully constrained curves can be read on a light one.
 == Machines that run live
 
 *Motion › Machine* puts DC motors, stepper motors, servos and sensors on the joints of an assembly, and runs the mechanism live.

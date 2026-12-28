@@ -82,6 +82,8 @@ It is a FreeCAD module that rebuilds the main window at start, plus a launcher t
 | `plm.py` | Strata as the data management.
 | `motion_core.py`, `motion_modelica.py`, `motion_run.py` | Mechanisms (numpy, no FreeCAD): links, joints, drivers and loads, the pose that closes the joints, degrees of freedom and redundant constraints from the constraint Jacobian's rank; the Modelica model written from one; solving it and reading the motion, reactions and torques back, checked for joints that opened.
 | `motion_fc.py`, `motion_ui.py`, `motion_examples.py` | The assembly read as a mechanism, and a pose shown in it; the Motion application's commands; the example assemblies. xref:motion.adoc[]
+| `samples.py` | The parts of the *Examples* groups on the Assemblies and PMI tabs: the guide wheel and the bearing flange.
+| `pictures.py` | The look of the documentation's pictures: xref:writing-docs.adoc#pictures[Writing these docs].
 | `motion_doc.py`, `motion_panels.py` | A Solution and its drivers, loads and masses as document objects, and putting them on the mechanism (the dialogs are made from the same table, `ELEMENTS`); the dialogs, the animation and the graph window.
 | `robot_core.py`, `robot_urdf.py` | Robot arms (numpy, no FreeCAD): product of exponentials, Jacobian, recursive Newton-Euler dynamics, every inverse kinematics solution of an arm with a spherical wrist and a search for other arms, workspace, moves; a mechanism as URDF.
 | `robot_fc.py`, `robot_ui.py` | The Robot Tool and the Robot Moves of a Solution as an arm and as drivers; the Robotics tab. xref:robotics.adoc[]

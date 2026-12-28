@@ -53,7 +53,7 @@ image::quick-start-extrude.png[A block extruded from a sketch]
 . kbd:[R], two clicks, *MB2*; give it its sizes with kbd:[D].
 . kbd:[Ctrl+Q], type the depth, *MB2*.
 
-TIP: FreeCAD's Extrude has no Boolean option: the subtracting extrude is its own button, *Extrude (Subtract)*, and it cuts into the part without a Reverse Direction.
+TIP: *Extrude* itself has NX's *Boolean* list as well (xref:tutorials/ae.adoc[Tutorial AE] tries every way). *Extrude (Subtract)* starts with Subtract chosen.
 
 == 7. Look at it and save
 
@@ -64,5 +64,5 @@ TIP: FreeCAD's Extrude has no Boolean option: the subtracting extrude is its own
 == Next
 
 * xref:user-interface.adoc[] -- what the ribbon, the bars and the navigators hold.
-* xref:tutorials/index.adoc[] -- fourteen textbook exercises, from this one to assemblies and GD&T drawings.
+* xref:tutorials/index.adoc[] -- every tutorial with a picture of its result, from this block to an engine that runs.
 * xref:keyboard-shortcuts.adoc[] -- every key.

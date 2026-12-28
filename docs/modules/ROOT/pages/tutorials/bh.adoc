@@ -1,0 +1,65 @@
+= Tutorial BH: A fan rotor with twisted blades
+:description: Model a nine-blade fan rotor: a domed hub, a blade skinned through three sections with Through Curves, a circular pattern and an outer ring, all in one solid.
+
+[horizontal]
+Source:: The part is ours; the commands are NX's
+You learn:: Revolve with an arc, Datum Plane At Distance, Sketch on a datum plane, Through Curves, Circular Pattern
+Sizes:: Hub Ø56 × 18 with a dome to 34 and a Ø10 bore; nine blades; ring Ø166 to Ø176, 26 wide
+
+image::tutorial-BH-02-blade.png[The hub with its first blade, skinned through three sections]
+
+== Step by step
+
+=== 1. The hub
+
+kbd:[Ctrl+N], then *Revolve* on the XC-ZC plane.
+Draw the half section beside the ZC axis with kbd:[L]: 5 to 28 along the bottom, 18 up at the outside, and the bore's edge at 5.
+Close the top with an arc from the outside to the bore's edge; its centre is on the axis, 1.5 mm above the bottom, and it passes the axis at 34.
+kbd:[Ctrl+Q], *360°* about ZC, MB2.
+
+=== 2. Three planes for the blade
+
+Select the YC-ZC plane and click *Datum › Datum Plane*. *Distance* 24, MB2.
+Repeat with 52 and 84.
+
+=== 3. A section on each plane
+
+Select a datum plane and click *Sketch*. A section is two arcs through the same two ends, 10 mm above the hub's bottom:
+
+[cols="1,1,1,1,1",options="header"]
+|===
+| Plane at | Chord | Angle | Thickness | Moved forward
+| 24 | 24 | 52° | 3.4 | 0
+| 52 | 32 | 36° | 2.8 | 2
+| 84 | 40 | 24° | 2.2 | 4
+|===
+
+The blade is steep at the hub and flat at the tip, where it moves faster. The first section lies inside the hub and the last one inside the ring, so everything becomes one solid.
+
+image::tutorial-BH-01-section.png[The outer blade section, two arcs on the plane at 84 mm]
+
+=== 4. Skin the blade
+
+Select the three sketches in the Part Navigator, from the hub outwards, and click *Through Curves*. MB2.
+
+=== 5. Nine blades
+
+Select the blade and click *Circular Pattern*. *Axis* ZC, *Count* 9, 360°, MB2.
+
+=== 6. The ring
+
+*Revolve* on the XC-ZC plane again: a rectangle from 83 to 88 and from -2 to 24. *Unite* joins it to the blade tips.
+
+image::tutorial-BH-03-fan.png[The finished fan rotor]
+
+== The replay
+
+include::partial$generated/tutorial-BH.adoc[]
+
+include::partial$outcome-legend.adoc[]
+
+== What differs from NX
+
+* NX's Through Curves asks for each section with MB2 between them, and offers alignment and continuity. Here the sketches are selected first, in order, and FreeCAD's loft joins them.
+* A pattern in NX can be made as an instance of the body. Here it is FreeCAD's Polar Pattern of the blade feature.
+* The blade's shape is for the eye: this tutorial does not size a fan.

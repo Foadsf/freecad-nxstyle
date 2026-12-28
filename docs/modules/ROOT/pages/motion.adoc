@@ -119,7 +119,7 @@ To solve your edited copy in place of the generated model, give the file as *Edi
 
 == Examples
 
-*Four-Bar Linkage* opens a crank-rocker linkage whose four lengths are in a spreadsheet. *Robot Arm* opens a six-axis arm with joint limits. Both are ordinary assemblies made of FreeCAD's own parts and joints.
+*Four-Bar Linkage* opens a crank-rocker linkage whose four lengths are in a spreadsheet. *Piston Engine* opens a cutaway single-cylinder engine (xref:tutorials/bk.adoc[Tutorial BK]). *Robot Arm* opens a six-axis arm with joint limits. All are ordinary assemblies made of FreeCAD's own parts and joints.
 
 == Switching it off
 
