@@ -85,6 +85,7 @@ xref:inspection.adoc[Position Evaluation] decides from CMM data whether a measur
 == Where the labels go
 
 Labels lie in annotation planes round the part, as ASME Y14.41 and ISO 16792 describe: upright in the Front, Top or Right plane that shows the feature best, or in the plane of the work view.
+While you look at a plane edge-on its labels are hidden, so the Front view shows the labels you can read there and no stray lines.
 Until you place a label yourself, NX-Style lays it out, and lays it out again as you add PMI:
 
 * sizes, frames and notes stand left and right of the part, never over it, with leaders that do not cross;

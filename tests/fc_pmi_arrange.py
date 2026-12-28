@@ -194,8 +194,8 @@ def oblique(doc, what):
 
         def apart(a, b):
             for poly in (a, b):
-                for i in range(4):
-                    e = pmi_layout.sub(poly[(i + 1) % 4], poly[i])
+                for i in range(len(poly)):
+                    e = pmi_layout.sub(poly[(i + 1) % len(poly)], poly[i])
                     n = (-e[1], e[0])
                     sa, sb = ([pmi_layout.dot(p, n) for p in q] for q in (a, b))
                     if max(sa) <= min(sb) + 1e-6 or max(sb) <= min(sa) + 1e-6:
@@ -205,6 +205,42 @@ def oblique(doc, what):
         faults = [f"{a} and {b}" for i, a in enumerate(names) for b in names[i + 1:]
                   if seen[a][1].key != seen[b][1].key and not apart(boxes[a], boxes[b])]
         check(not faults, f"{what}: labels of different planes do not cover each other in the {name} view", "; ".join(faults))
+        faults = []
+        for a in names:
+            for b in names:
+                poly = boxes[b]
+                for line in seen[a][0]["lines"] if seen[a][1].key != seen[b][1].key else ():
+                    pts = [view.flat(p) for p in line]
+                    if any(not apart([p, q], poly) for p, q in zip(pts, pts[1:])):
+                        faults.append(f"{a} over {b}")
+                        break
+        check(not faults, f"{what}: no leader runs over a label of another plane in the {name} view", "; ".join(faults))
+
+
+def edge_on():
+    """A label is neither drawn nor picked while its annotation plane is seen edge-on."""
+    from pivy import coin
+    root, camera = coin.SoSeparator(), coin.SoOrthographicCamera()          # looks along -Z
+    camera.position.setValue(0, 0, 10)
+    root.addChild(camera)
+    root.addChild(pmi_ui.edge_on_switch(App.Vector(1, 0, 0)))
+    label = coin.SoSwitch()
+    label.whichChild = coin.SO_SWITCH_INHERIT
+    label.addChild(coin.SoCube())
+    root.addChild(label)
+
+    def picked():
+        action = coin.SoRayPickAction(coin.SbViewportRegion(100, 100))
+        action.setPoint(coin.SbVec2s(50, 50))
+        action.apply(root)
+        return action.getPickedPoint() is not None
+    check(not picked(), "a label seen edge-on is not there")
+    camera.orientation.setValue(coin.SbVec3f(0, 1, 0), 0.5)
+    camera.position.setValue(10 * 0.4794, 0, 10 * 0.8776)
+    check(picked(), "a label seen at an angle is there")
+    box = coin.SoGetBoundingBoxAction(coin.SbViewportRegion(100, 100))
+    box.apply(root)
+    check(not box.getBoundingBox().isEmpty(), "a label counts for Fit from every side")
 
 
 def frame_under_size(doc, what):
@@ -223,6 +259,7 @@ def farthest(a, b):
 
 
 def main():
+    edge_on()
     doc = bush()
     clean(doc, "bush")
     oblique(doc, "bush")

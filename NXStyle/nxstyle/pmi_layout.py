@@ -75,6 +75,25 @@ def overlap(p, q):
     return p[0] < q[2] - 1e-9 and q[0] < p[2] - 1e-9 and p[1] < q[3] - 1e-9 and q[1] < p[3] - 1e-9
 
 
+def apart(p, q, gap=0.0):
+    """Whether two convex outlines (a line: two points) stay at least gap from each other, across one of their edges."""
+    for poly in (p, q):
+        for i in range(len(poly)):
+            e = sub(poly[(i + 1) % len(poly)], poly[i])
+            size = math.hypot(*e)
+            if size < 1e-12:
+                continue
+            n = (-e[1] / size, e[0] / size)
+            one, two = [dot(c, n) for c in p], [dot(c, n) for c in q]
+            if min(two) - max(one) >= gap - 1e-9 or min(one) - max(two) >= gap - 1e-9:
+                return True
+    return False
+
+
+def outline(rect):
+    return (rect[0], rect[1]), (rect[2], rect[1]), (rect[2], rect[3]), (rect[0], rect[3])
+
+
 def rect_at(centre, size):
     return (centre[0] - size[0] / 2, centre[1] - size[1] / 2, centre[0] + size[0] / 2, centre[1] + size[1] / 2)
 
@@ -418,7 +437,7 @@ class _Cost:
             cost += 100 * sum(hits(*p, b) for p in legs) + 200 * overlap(label, b)
         cost += 40 * sum(hits(*q, label) for q in self.lines)
         for b in self.beside:
-            cost += 45 * overlap(label, b) + 15 * sum(hits(*p, b) for p in legs)
+            cost += 45 * (not apart(outline(label), b)) + 40 * any(not apart(p, b, 0.3 * h) for p in legs)
         return cost, legs, label
 
     @staticmethod
@@ -429,8 +448,9 @@ class _Cost:
             100 * sum(hits(*p, other) for p in legs) + 100 * sum(hits(*q, label) for q in others)
 
 
-def _stand(it, box, h, rects):
-    """(centre, foot, side of the part) for a datum symbol that stands on its face, clear of rects; None without room."""
+def _stand(it, box, h, rects, beside=()):
+    """(centre, foot, side of the part) for a datum symbol that stands on its face, clear of rects and of the outlines
+    beside; None without room."""
     reach = 0.75 * h
     for a in it.attach.values():
         if a.edge is None or a.normal is None or max(abs(c) for c in a.normal) < 0.94:
@@ -445,7 +465,8 @@ def _stand(it, box, h, rects):
         for share in (0.2, 0.8, 0.5, 0.35, 0.65) if long else (0.5,):
             foot = add(p, sub(q, p), share)
             at = add(foot, a.normal, reach + size / 2)
-            if not any(overlap(rect_at(at, (it.size[0] + 0.3 * h, it.size[1] + 0.3 * h)), r) for r in rects):
+            room = rect_at(at, (it.size[0] + 0.3 * h, it.size[1] + 0.3 * h))
+            if not any(overlap(room, r) for r in rects) and all(apart(outline(room), b) for b in beside):
                 side = ("up" if a.normal[1] > 0 else "down") if level else ("right" if a.normal[0] > 0 else "left")
                 return at, foot, side
     return None
@@ -454,8 +475,8 @@ def _stand(it, box, h, rects):
 def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyond=1, shun=None, beside=()):
     """Lay the items out round box (r0, u0, r1, u1), the part in the annotation plane. h: a one-row label's height;
     margins: {"left", "right", "up", "down": clear space}, at least MARGIN * h; first: the sides linear dimensions
-    take when both are as good; beyond: see lanes(); shun: a side callouts avoid; beside: boxes the labels of the other
-    planes seem to fill in an oblique view, kept clear of where there is a choice. Returns {key: Placed}."""
+    take when both are as good; beyond: see lanes(); shun: a side callouts avoid; beside: the outlines the labels of
+    the other planes seem to have in an oblique view, kept clear of where there is a choice. Returns {key: Placed}."""
     room = {s: max(MARGIN * h, (margins or {}).get(s, 0.0)) for s in ("left", "right", "up", "down")}
     out = {}
     lines, rects = [], []
@@ -468,7 +489,7 @@ def arrange(items, box, h, margins=None, first=("right", "down"), fixed=(), beyo
             groups.setdefault(("f", it.feature) if it.feature is not None else ("k", it.key), []).append(it)
     for name, members in sorted(groups.items(), key=lambda kv: kv[1][0].key):
         if len(members) == 1 and members[0].stands:
-            found = _stand(members[0], box, h, rects + list(beside)) or _stand(members[0], box, h, rects)
+            found = _stand(members[0], box, h, rects, beside) or _stand(members[0], box, h, rects)
             if found is not None:
                 at, foot, side = found
                 out[members[0].key] = Placed(at, side="stands")

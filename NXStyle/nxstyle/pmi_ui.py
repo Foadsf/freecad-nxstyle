@@ -908,6 +908,9 @@ def label_units(obj):
     return w + (gdt.H * BALLOON if obj.Number else 0.0), h
 
 
+EDGE_ON = 0.05            # sine of the angle, about 3 degrees, below which an annotation plane is seen edge-on
+
+
 def label_elements(obj, balloon="left"):
     """What a label is drawn with (see pmi_label.py and svg_shapes.py), its number in a balloon on one side."""
     from . import pmi_label, svg_shapes
@@ -925,6 +928,27 @@ def label_elements(obj, balloon="left"):
         return parts
     left = balloon == "left"
     return pmi_label.shifted(parts, room if left else 0.0) + pmi_label.balloon(obj.Number, 0.0 if left else w - room + 0.2, h)
+
+
+def edge_on_switch(normal):
+    """A node that empties the inheriting switches after it while the annotation plane is seen edge-on: there a label is
+    a line without meaning, often across the labels of the plane that faces the viewer. Drawing and picking only; the
+    label still counts for Fit."""
+    from pivy import coin
+    normal = coin.SbVec3f(normal.x, normal.y, normal.z)
+
+    def look(_data, action):
+        state = action.getState()
+        show = -3                                         # SO_SWITCH_ALL
+        if action.isOfType(coin.SoGLRenderAction.getClassTypeId()) or \
+                action.isOfType(coin.SoRayPickAction.getClassTypeId()):
+            coin.SoCacheElement.invalidate(state)         # another view direction, another answer
+            if abs(coin.SoViewVolumeElement.get(state).getProjectionDirection().dot(normal)) < EDGE_ON:
+                show = -1                                 # SO_SWITCH_NONE
+        coin.SoSwitchElement.set(state, show)
+    node = coin.SoCallback()
+    node.setCallback(look)
+    return node
 
 
 class PMIView:
@@ -1023,8 +1047,12 @@ class PMIView:
             mc = coin.SoCoordinate3()
             mc.point.setValues(0, 1, [(s["dot"].x, s["dot"].y, s["dot"].z)])
             ink += [mc, mk]
-        self.geo.addChild(ink)
-        self.geo.addChild(self.label_node(obj, s))
+        flat_on = coin.SoSwitch()                         # nothing to read when the plane is seen edge-on
+        flat_on.whichChild = coin.SO_SWITCH_INHERIT
+        flat_on.addChild(ink)
+        flat_on.addChild(self.label_node(obj, s))
+        self.geo.addChild(edge_on_switch(s["plane"].n))
+        self.geo.addChild(flat_on)
 
     @staticmethod
     def label_node(obj, s):

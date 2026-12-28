@@ -162,10 +162,19 @@ class Dimensions(unittest.TestCase):
         box = (0.0, 0.0, 100.0, 70.0)
         alone = pl.arrange(items, box, H)
         first = rect_of(items[0], alone["d9"])
-        placed = pl.arrange(items, box, H, beside=[first])
+        placed = pl.arrange(items, box, H, beside=[pl.outline(first)])
         for i in items:
             self.assertFalse(pl.overlap(rect_of(i, placed[i.key]), first), i.key)
         self.assertEqual(pl.problems(items, placed, H), [])
+
+    def test_outlines_apart(self):
+        """Slanted outlines whose boxes overlap can still be apart; a line keeps its distance from an outline."""
+        slanted = ((0.0, 0.0), (10.0, 10.0), (9.0, 11.0), (-1.0, 1.0))
+        square = pl.outline((6.0, 0.0, 9.0, 3.0))
+        self.assertTrue(pl.apart(slanted, square))
+        self.assertFalse(pl.apart(slanted, pl.outline((4.0, 0.0, 9.0, 5.0))))
+        self.assertTrue(pl.apart(((0.0, 4.0), (10.0, 4.0)), square, 0.9))
+        self.assertFalse(pl.apart(((0.0, 4.0), (10.0, 4.0)), square, 1.1))
 
     def test_chained_dimensions_share_a_lane(self):
         a, b = self.item(30), pl.Linear("e", (10, H), (30, 0), (70, 0), (1.0, 0.0), (0, 20), (0, 20))

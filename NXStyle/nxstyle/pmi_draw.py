@@ -467,7 +467,7 @@ def _plane_order(members):
 
 
 def _beside(plane, level, members, others, h):
-    """The boxes in the plane, at depth level, that the labels of other planes seem to fill in FreeCAD's isometric and
+    """The outlines in the plane, at depth level, that the labels of other planes seem to have in FreeCAD's isometric and
     trimetric views: a label there would be drawn over them."""
     shown = {v.Name for p in members for v in p.Views or []}
     out = []
@@ -477,14 +477,10 @@ def _beside(plane, level, members, others, h):
         if s is None:
             continue
         c, (w, tall), there = s["label"], s["size"], s["plane"]
-        flat = []
         for name in ("Isometric", "Trimetric"):
             look = App.Vector(*pmi_views.STANDARD[name][0])
-            for x in (-w / 2, w / 2):
-                for y in (-tall / 2, tall / 2):
-                    p = c + there.r * x + there.u * y
-                    flat.append(plane.flat(p + look * ((level - plane.depth(p)) / look.dot(plane.n))))
-        out.append(tuple(f(p[i] for p in flat) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1))))
+            corners = [c + there.r * (x * w / 2) + there.u * (y * tall / 2) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            out.append(tuple(plane.flat(p + look * ((level - plane.depth(p)) / look.dot(plane.n))) for p in corners))
     return out
 
 
