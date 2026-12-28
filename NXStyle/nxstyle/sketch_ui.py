@@ -268,6 +268,20 @@ def set_constraints_hidden(sk, ids, hidden, title):
         raise
 
 
+def redraw_dimensions(objs):
+    """Draw shown drawing dimensions whole again. FreeCAD's Hide and Show leave a dimension's text and lines hidden on the
+    sheet (1.1.4: a recompute brings back its arrowheads only, reopening the page too); its own Visibility off and on
+    draws all of it. Returns the dimensions done."""
+    done = []
+    for o in objs:
+        vo = getattr(o, "ViewObject", None)
+        if vo is not None and vo.Visibility and o.isDerivedFrom("TechDraw::DrawViewDimension"):
+            vo.Visibility = False
+            vo.Visibility = True
+            done.append(o)
+    return done
+
+
 class Visibility:
     """NX's Hide, Show and Show All, which also reach sketch dimensions and constraints: FreeCAD's own
     commands work on objects only (Std_HideSelection does not hide a picked dimension)."""
@@ -299,8 +313,13 @@ class Visibility:
     def Activated(self):
         sk = edited_sketch()
         if sk is None:
-            if self.kind == "show_all" or Gui.Selection.getSelectionEx("", 0):
+            picked = [s.Object for s in Gui.Selection.getSelectionEx("", 0)]
+            if self.kind == "show_all" or picked:
+                hidden = [o for o in App.ActiveDocument.Objects
+                          if o.isDerivedFrom("TechDraw::DrawViewDimension") and not o.ViewObject.Visibility]
                 Gui.runCommand(self.FREECAD[self.kind])
+                if self.kind != "hide":
+                    redraw_dimensions(hidden)
             elif self.kind == "show":            # NX's Show with nothing selected: pick the hidden objects
                 from . import showhide
                 showhide.show_hidden_dialog()
