@@ -1,7 +1,8 @@
 = NX, JT and Parasolid files
-:description: Which files of Siemens NX and its neighbours open in FreeCAD NX-Style, what is read from each format and version, and what is not.
+:description: Which files of Siemens NX and its neighbours FreeCAD NX-Style opens, edits and saves, what is read and written in each format, and what is not.
 
 FreeCAD NX-Style opens parts and assemblies of Siemens NX, JT files, Parasolid files and PLM XML.
+You can edit what you opened and save it again as Parasolid, JT or PLM XML; an NX `.prt` is saved as Parasolid, see <<saving>>.
 It needs no NX licence, no schema file and no other program, and no file leaves your computer.
 
 It reads the *result* of the NX model: the bodies, exact where the file has them, and the components.
@@ -88,9 +89,75 @@ Every column was measured in FreeCAD 1.1.4 on 28 December 2026; <<measured,the f
 | See <<prtxml>>
 |===
 
-NX-Style *writes* none of these formats.
-To send a part back to someone with NX, use *File › Save to STEP (Parametric)*; NX opens STEP.
-The original file is never changed.
+[#saving]
+== Saving an edited part
+
+*File › Save Back to NX, JT or Parasolid* writes what the document shows to the file it was opened from, or to another one you choose.
+*File › Export* writes the objects you selected.
+
+. The new file is written beside the old one, read back, and compared with the document: the number of bodies, their area and volume.
+. Only if that agrees does it replace the old file. If anything goes wrong, the old file stays as it was and a message says why.
+. The Information window lists what the format could not take.
+
+NX-Style suggests another name, "... edited", when saving over the original would lose something: parts or PMI that could not be read, or changes that somebody else made to the file after you opened it.
+
+[cols="2,2,2,3,3",options="header"]
+|===
+| Format | Geometry | Assembly | Also written | Not written
+
+| Parasolid text `.x_t`, `.xmt_txt` and binary `.x_b`, `.xmt_bin`; schema 13006 (Parasolid 13)
+| Exact solids and sheets
+| Yes, each part once
+| Names, colours of faces, density
+| Meshes, curves, attributes, layers, PMI
+
+| JT `.jt`, version 8.1
+| Exact solids and sheets as Parasolid geometry, and facets for display
+| Yes, in one file
+| Names, colours, attributes, unit (millimetres)
+| PMI, layers, levels of detail, density outside the exact geometry
+
+| PLM XML `.plmxml`
+| A JT file for each part, beside the `.plmxml`
+| Yes
+| Names, attributes
+| Everything but the product structure
+
+| NX `.prt`
+| Not possible, see below
+|
+|
+|
+
+| `.p_t`, `.p_b`, `.xmp_txt`, `.xmp_bin`, `.prtxml`
+| Not written; use `.x_t` or `.plmxml`
+|
+|
+|
+|===
+
+Why not `.prt`?::
+NX keeps its features, sketches and history in a form that Siemens does not publish, and only NX can make such a file.
+A file that only looks like one would be worse than none.
+So Save Back puts `part.x_t` beside `part.prt`. NX opens it with *File › Open*, file type Parasolid, as a body without features.
+
+[IMPORTANT]
+====
+*No file written here has been opened in NX yet.* We have no NX licence, so the check was made without it:
+every file is held against the rules of the published format, which files from NX itself keep, and is read back and compared.
+Open the first file you send in NX, and run *Menu › Analysis › Examine Geometry* there, before you rely on it.
+If NX refuses it, please open an {repo}/issues[issue] with the message.
+====
+
+What Parasolid does not allow is refused with the reason and not repaired in silence:
+
+* a face with a sharp corner inside it; split the face there
+* more than two faces at one edge of a body, such as two blocks that touch along an edge
+* anything more than 500 m from the origin
+* a shape in which FreeCAD itself finds errors
+
+Faces that meet less exactly than 0.00001 mm, which is common at spline surfaces, are written with _tolerant edges_, as Parasolid does it itself.
+The result says how many there are and how wide the widest is.
 
 [#limits]
 == Limits you may meet
@@ -163,7 +230,7 @@ The other samples, among them the JT and PLM XML files of FreeCAD's own tests, w
 
 == Where the knowledge comes from
 
-The Parasolid reader follows the _Parasolid XT Format Reference_ that Siemens publishes, and the JT reader the _JT File Format Reference_ (versions 8.1, 9.5 and 10).
+Reading and writing Parasolid follow the _Parasolid XT Format Reference_ that Siemens publishes, and JT the _JT File Format Reference_ (versions 8.1, 9.5 and 10).
 JT is a file format of Siemens, whose terms allow programs to read and write it with an appropriate notice; the notice is in `jt_core.py`.
 The NX container and its component tree are not published. What is needed of them was worked out from the public NIST files.
 No code of NX, Parasolid or the JT toolkits was used or decompiled, and nothing of them is included.

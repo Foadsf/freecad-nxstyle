@@ -17,7 +17,8 @@ These commands existed before, but several asked for a selection first, blocked 
 
 *File › Open* reads Siemens NX parts and assemblies, JT 8 to 10.5, Parasolid and PLM XML, without NX and without a schema file.
 Exact geometry stays exact, assemblies keep their components, and whatever could not be read is listed.
-xref:file-formats.adoc[See what is read from each format].
+Edit what you opened, and *Save Back to NX, JT or Parasolid* writes it as Parasolid, JT or PLM XML again; an NX part is saved as Parasolid, which NX opens.
+xref:file-formats.adoc[See what is read and written in each format].
 
 == Machines that run live
 
