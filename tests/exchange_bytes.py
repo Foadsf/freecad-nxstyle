@@ -32,12 +32,19 @@ FIELDS = {
     29: "node_id:d attributes:p owner:p next:p previous:p pvec:v",
     30: _GEOMETRY + "pvec:v direction:v",
     50: _GEOMETRY + "pvec:v normal:v x_axis:v",
+    79: "string:c*",
+    80: "next:p identifier:p type_id:d actions:u8 field_names:p legal_owners:l14 fields:u*",
+    81: "node_id:d definition:p owner:p next:p previous:p next_of_type:p previous_of_type:p fields:p*",
+    83: "values:f*",
 }
 _NULL = -3.14158e13
 
 
-def block_records(size, at=(0.0, 0.0, 0.0)):
-    """The records of a solid block, ``size`` and ``at`` in millimetres: ``[(type, number, {field: value})]``."""
+def block_records(size, at=(0.0, 0.0, 0.0), colors=()):
+    """The records of a solid block, ``size`` and ``at`` in millimetres: ``[(type, number, {field: value})]``.
+
+    ``colors`` are up to six (r, g, b) for its sides: -x, +x, -y, +y, -z, +z.
+    """
     size, at = [v / 1000.0 for v in size], [v / 1000.0 for v in at]
     numbers = iter(range(1, 1000))
     body, outside, inside, front, back = (next(numbers) for _ in range(5))
@@ -95,7 +102,33 @@ def block_records(size, at=(0.0, 0.0, 0.0)):
         out.append((16, number, {"tolerance": None, "halfedge": fin[start, end][0], "curve": line, "owner": body,
                                  **chain(edge_numbers, i)}))
         out.append((30, line, {"owner": number, "sense": "+", "pvec": place(start), "direction": along, **chain(lines, i)}))
+    if colors:
+        name, definition = next(numbers), next(numbers)
+        out.append((79, name, {"string": "SDL/TYSA_COLOUR"}))
+        out.append((80, definition, {"identifier": name, "type_id": 8001, "actions": [0] * 8, "legal_owners": [False] * 14,
+                                     "fields": [2]}))
+        for side, color in enumerate(colors):
+            attribute, values = next(numbers), next(numbers)
+            out.append((81, attribute, {"definition": definition, "owner": faces[side], "fields": [values]}))
+            out.append((83, values, {"values": list(color)}))
+            next(v for k, n, v in out if n == faces[side])["attributes"] = attribute
     return [(kind, number, {"node_id": number, **values}) for kind, number, values in out]
+
+
+def _values(kind, values, write):
+    """The fields of a record in order; ``write(code, value)`` writes one."""
+    for name, code in (f.split(":") for f in FIELDS[kind].split()):
+        item = values.get(name)
+        if len(code) == 1:
+            yield write(code, item)
+        else:
+            yield from (write(code[0], v) for v in item)
+
+
+def _length(kind, values):
+    """The number of values in the last field, for the records where that differs."""
+    name, code = FIELDS[kind].split()[-1].split(":")
+    return len(values[name]) if code.endswith("*") else None
 
 
 _MODELLER = ": TRANSMIT FILE created by modeller version 3300171"
@@ -121,6 +154,8 @@ def xt_binary(records, described=False, guise=""):
             return struct.pack(">d", _NULL if item is None else item)
         if code == "c":
             return (item or "+").encode()
+        if code == "l":
+            return bytes([bool(item)])
         return struct.pack({"d": ">i", "u": ">B"}[code], item or 0)
 
     out = [b"PS\0\0", struct.pack(">H", len(modeller)), modeller, struct.pack(">i", len(schema)), schema]
@@ -138,8 +173,9 @@ def xt_binary(records, described=False, guise=""):
             else:
                 out.append(b"\xff")
         seen.add(kind)
-        out.append(pointer(number))
-        out += [value(code, values.get(name)) for name, code in fields]
+        length = _length(kind, values)
+        out.append((b"" if length is None else struct.pack(">i", length)) + pointer(number))
+        out += _values(kind, values, value)
         if described and kind == 18:
             out.append(struct.pack(">i", 7))
     return b"".join(out) + struct.pack(">H", 1) + pointer(0)
@@ -156,11 +192,14 @@ def xt_text(records):
             return "?" if item is None else f"{item!r} "
         if code == "c":
             return item or "+"
+        if code == "l":
+            return "T" if item else "F"
         return f"{item or 0} "
 
     body = f"T{len(_MODELLER)} {_MODELLER}{len(_BARE)} {_BARE}0 "
     for kind, number, values in records:
-        body += f"{kind} {number} " + "".join(value(c, values.get(n)) for n, c in (f.split(":") for f in FIELDS[kind].split()))
+        length = _length(kind, values)
+        body += f"{kind} " + ("" if length is None else f"{length} ") + f"{number} " + "".join(_values(kind, values, value))
     body += "1 0 "
     lines = []
     while body:

@@ -26,6 +26,7 @@ class Body:
     step: str = ""
     faces: int = 0                          # faces in the STEP text
     face_colors: list = field(default_factory=list)   # (r, g, b) or None per face, in STEP order
+    face_corners: list = field(default_factory=list)  # for bodies with face_colors: the corners of each face, mm
     points: list = field(default_factory=list)        # facets: millimetres
     triangles: list = field(default_factory=list)     # facets: index triples
     color: tuple | None = None

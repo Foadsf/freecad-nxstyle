@@ -8,6 +8,8 @@ against what the file says, and every difference is put into words.
 
 from __future__ import annotations
 
+import itertools
+import math
 import os
 import tempfile
 
@@ -89,6 +91,50 @@ def _remarks(body: Body, got) -> list[str]:
         if not all(box.isInside(App.Vector(*p)) for p in body.corners):
             out.append("it does not cover all the corners the file gives it")
     return out
+
+
+def face_colors(body: Body, got) -> tuple[list, int]:
+    """(colour or None for each face of the shape, how many coloured faces could not be told apart).
+
+    OpenCASCADE does not always hand back the faces in the order of the file, so each one
+    is recognised by its corners.
+    """
+    faces = got.Faces
+    slack = max(1e-3, 2 * body.tolerance)
+    cells: dict = {}
+    number = 0
+    wanted = []
+
+    def find(p):
+        cell = [math.floor(v / (4 * slack)) for v in p]
+        for near in itertools.product(*((c - 1, c, c + 1) for c in cell)):
+            for index, q in cells.get(near, ()):
+                if max(abs(a - b) for a, b in zip(p, q)) <= slack:
+                    return index
+        return None
+
+    for corners in body.face_corners:
+        key = set()
+        for p in corners:
+            index = find(p)
+            if index is None:
+                index, number = number, number + 1
+                cells.setdefault(tuple(math.floor(v / (4 * slack)) for v in p), []).append((index, p))
+            key.add(index)
+        wanted.append(frozenset(key))
+    # corners the kernel adds, such as the one on a full circle, are in no list and do not count
+    keys = [frozenset(i for i in (find(tuple(v.Point)) for v in f.Vertexes) if i is not None) for f in faces]
+    if keys == wanted:
+        return list(body.face_colors), 0
+    groups: dict = {}
+    for key, color in zip(wanted, body.face_colors):
+        groups.setdefault(key, set()).add(color)
+    out, unknown = [], 0
+    for key in keys:
+        colors = groups.get(key, {None})
+        out.append(next(iter(colors)) if len(colors) == 1 else None)
+        unknown += len(colors) > 1
+    return out, unknown
 
 
 def mesh(body: Body):

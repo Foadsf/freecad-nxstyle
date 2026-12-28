@@ -85,6 +85,20 @@ def blocks():
         App.closeDocument(doc.Name)
 
 
+def colours():
+    shades = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 1.0, 0.0), (0.0, 1.0, 1.0), (1.0, 0.0, 1.0)]
+    normals = [(-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)]
+    for name, data in (("colour.x_t", made.xt_text(made.block_records((10, 20, 30), colors=shades))),
+                       ("colour.x_b", made.xt_binary(made.block_records((10, 20, 30), colors=shades), True))):
+        body, = exchange_read.read(write(name, data)).bodies
+        shape, _remarks = exchange_occt.shape(body)
+        for order, faces in (("file", shape.Faces), ("another", shape.Faces[::-1]), ("mixed", shape.Faces[2:] + shape.Faces[:2])):
+            other = Part.Compound(faces)
+            got, unknown = exchange_occt.face_colors(body, other)
+            wanted = [shades[normals.index(tuple(round(v) for v in f.normalAt(0, 0)))] for f in other.Faces]
+            check(got == wanted and not unknown, f"{name}: each side has its colour, faces in {order} order", got if got != wanted else "")
+
+
 def facets_only():
     doc = nx_prt_import.open(write("facets.jt", made.jt_block("10.5", (1.0, 2.0, 3.0), unit="Inches")))
     mesh, = of_type(doc, "Mesh::Feature")
@@ -175,7 +189,7 @@ def tubes():
 
 
 def main():
-    for part in (blocks, facets_only, assembly, real_files, refusals, tubes):
+    for part in (blocks, colours, facets_only, assembly, real_files, refusals, tubes):
         try:
             part()
         except Exception:

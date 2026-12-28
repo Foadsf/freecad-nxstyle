@@ -61,10 +61,21 @@ def _body(model, geometry, part, result, name) -> Body | None:
     tolerance = max((n.get("tolerance") or 0.0 for n in model.nodes.values() if n.kind in (M.EDGE, M.VERTEX)), default=0.0)
     colors = [M.rgb(model.attributes(face)) for face in writer.faces]
     corners = [tuple(v * MM for v in model.at(v)) for v in writer.vertices]
+    face_corners = [_corners(model, face) for face in writer.faces] if any(colors) else []
     return Body(name=name, kind="solid" if "SOLID_BREP" in text or "BREP_WITH_VOIDS" in text else "sheet", step=text,
-                faces=len(writer.faces), face_colors=colors if any(colors) else [], color=part.color,
+                faces=len(writer.faces), face_colors=colors if any(colors) else [], face_corners=face_corners, color=part.color,
                 transparency=_translucency(part.attributes), layer=part.layer, density=part.density,
                 tolerance=tolerance * MM, corners=corners)
+
+
+def _corners(model, face) -> list:
+    """The corners around a face, by which it can be told from the others."""
+    out = {}
+    for loop in model.chain(face["loop"], "next", M.LOOP) if face["loop"] else ():
+        for fin in model.fins(loop):
+            if fin.get("vertex"):
+                out[fin["vertex"]] = tuple(v * MM for v in model.at(model.nodes[fin["vertex"]]))
+    return list(out.values())
 
 
 def _translucency(attributes) -> float:
@@ -78,7 +89,7 @@ def _plain(attributes) -> dict:
     """Attributes with a text or a single number, as text; the system's own are left out."""
     out = {}
     for key, values in attributes.items():
-        if key.startswith(("SDL/", "UG", "body_id", "JT_", "XT_", "MONIKER/")):
+        if key.startswith(("SDL/", "UG", "NX/", "ATOM_ID", "body_id", "JT_", "XT_", "MONIKER/")):
             continue
         for value in values:
             if isinstance(value, str) and value.strip("\0 "):

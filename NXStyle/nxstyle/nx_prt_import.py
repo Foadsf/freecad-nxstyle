@@ -34,6 +34,7 @@ class Report:
     def __init__(self, path: str, result: Result) -> None:
         self.path, self.result = path, result
         self.bodies: list = []              # (object, shape or mesh, Body)
+        self.colors: dict = {}              # name of an object: a colour or None for each of its faces
         self.instances = 0
         self.missing = list(result.missing)
         self.root = None
@@ -182,6 +183,11 @@ class _Builder:
             if self.progress:
                 self.progress.next()
         self.report.bodies.append((obj, got, body))
+        if body.face_colors:
+            colors, unknown = exchange_occt.face_colors(body, got)
+            self.report.colors[obj.Name] = colors
+            if unknown:
+                self.result.note(f"{label}: the colours of {unknown} faces are left out, as these faces cannot be told apart")
         self._describe(obj, component)
         if body.layer is not None and 1 <= body.layer <= 256:
             obj.addProperty("App::PropertyInteger", "NXLayer", "NXStyle", "NX layer number (1..256)")
@@ -258,7 +264,8 @@ def _transformed(body, m):
     if body.kind == "facets":
         return replace(body, points=[move(p) for p in body.points],
                        triangles=[(a, c, b) if mirrored else (a, b, c) for a, b, c in body.triangles])
-    return replace(body, corners=[move(p) for p in body.corners], matrix=multiply(m, body.matrix or IDENTITY))
+    return replace(body, corners=[move(p) for p in body.corners],
+                   face_corners=[[move(p) for p in corners] for corners in body.face_corners], matrix=multiply(m, body.matrix or IDENTITY))
 
 
 # ---- colours, in the window only
@@ -269,7 +276,7 @@ def _paint(report: Report) -> None:
         if view is None or not (body.color or body.face_colors):
             continue
         base = body.color or (0.8, 0.8, 0.8)
-        colors = [c or base for c in body.face_colors] if len(getattr(got, "Faces", ())) == len(body.face_colors) else [base]
+        colors = [c or base for c in report.colors.get(obj.Name, ())] or [base]
         views = [view]
         tip = getattr(obj, "Tip", None)
         if tip is not None and tip.ViewObject is not None:
