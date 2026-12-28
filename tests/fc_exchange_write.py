@@ -349,10 +349,12 @@ def main():
         for name in list(App.listDocuments()):
             App.closeDocument(name)
     print(f"{passed} passed, {len(failures)} failed" + (f": {failures}" if failures else ""), flush=True)
-    return 1 if failures else 0
 
 
+try:
+    main()
+except Exception as err:
+    traceback.print_exc()
+    check(False, "unhandled", f"{type(err).__name__}: {err}")
 sys.stdout.flush()
-CODE = main()
-if CODE:
-    os._exit(CODE)          # freecadcmd ends with 0 whatever a script says
+os._exit(1 if failures else 0)
