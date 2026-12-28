@@ -210,6 +210,7 @@ def parasolid_blocks(data: bytes, limit: int = MAX_UNPACKED) -> list[tuple[str, 
     OLE parts hold the streams as they are, the later ones as zlib blocks.  A stream
     that is not packed runs to the start of the next one: read it with ``whole=False``.
     """
+    limit = min(limit, max(1 << 26, 100 * len(data)))      # real streams shrink to a third or so
     out: list[tuple[str, bytes]] = []
     plain = [m.start() for m in _PLAIN.finditer(data)]
     for at, stop in zip(plain, [*plain[1:], len(data)]):

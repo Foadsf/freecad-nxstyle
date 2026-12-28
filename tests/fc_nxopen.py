@@ -17,6 +17,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "NXStyle"))
+sys.path.insert(0, HERE)
 
 import FreeCAD as App  # noqa: E402
 
@@ -29,6 +30,7 @@ import NXOpen.GeometricUtilities  # noqa: E402
 import NXOpen.Layer  # noqa: E402
 import NXOpen.UF  # noqa: E402
 
+import exchange_bytes as made  # noqa: E402
 from nxstyle.nxopen import play  # noqa: E402
 
 OUT = os.environ.get("NXSTYLE_OUT") or tempfile.mkdtemp()
@@ -202,23 +204,18 @@ def case_parts():
     e = again.Features.FindObject("BLOCK(1)").GetExpressions()
     check([x.Value for x in e] == [10.0, 20.0, 30.0], "and its expressions", [(x.Name, x.Value) for x in e])
     raises("a missing file", "not found", lambda: S.Parts.Open(os.path.join(OUT, "nothing.prt")))
-    native = os.path.join(OUT, "native.prt")                    # an NX file: a stand-in for nxprt2fcstd converts it
-    with open(native, "wb") as f:
-        f.write(b"not really a part")
+    native = os.path.join(OUT, "native.prt")                    # a file of NX itself, built from the format
     if os.path.isfile(native[:-4] + ".FCStd"):
         os.remove(native[:-4] + ".FCStd")
-    was = os.environ.pop("NXPRT2FCSTD", None)
-    raises("an NX file without a converter", "nxprt2fcstd", lambda: S.Parts.Open(native))
-    folder = os.path.join(OUT, "converter", "src", "nxprt2fcstd")
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, "__main__.py"), "w", encoding="utf-8") as f:
-        f.write(f"import shutil, sys\nshutil.copyfile({path!r}, sys.argv[-1][:-4] + '.FCStd')\n")
-    os.environ["NXPRT2FCSTD"] = os.path.join(OUT, "converter")
+    with open(native, "wb") as f:
+        f.write(b"not really a part")
+    raises("a .prt that is no NX file", "no NX", lambda: S.Parts.Open(native))
+    check(not os.path.exists(native[:-4] + ".FCStd"), "and nothing is written beside it")
+    with open(native, "wb") as f:
+        f.write(made.nx_part(made.xt_binary(made.block_records((10, 20, 30)), True, "partition")))
     part, _status = S.Parts.OpenBaseDisplay(native)
-    near(volume(only_body(part)), 6000.0, "an NX file is opened through the converter")
-    del os.environ["NXPRT2FCSTD"]
-    if was is not None:
-        os.environ["NXPRT2FCSTD"] = was
+    near(volume(only_body(part)), 6000.0, "an NX file is opened")
+    check(part.FullPath == native[:-4] + ".FCStd", "from the .FCStd made of it", part.FullPath)
 
 
 def case_primitives():

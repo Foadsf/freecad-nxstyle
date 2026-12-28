@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Register first-class native STEP (parametric + PMI) and Siemens NX (.prt) /
-# Parasolid (.x_b / .x_t) file handlers with FreeCAD so File > Open, File > Import,
-# File > Export, drag-and-drop, and CLI opening treat them natively.
+# Tell FreeCAD which files NX-Style opens: STEP with parameters and PMI, Siemens NX parts and
+# assemblies, Parasolid, JT and PLM XML. File > Open, File > Import, dropping a file on the
+# window and the command line all go by this list.
 import FreeCAD
 
 FreeCAD.addImportType("STEP Parametric & PMI (*.step *.stp)", "nxstyle.step_import")
 FreeCAD.addExportType("STEP Parametric & PMI (*.step *.stp)", "nxstyle.step_import")
-FreeCAD.addImportType("Siemens NX Part (*.prt)", "nxstyle.nx_prt_import")
-FreeCAD.addImportType("Parasolid Binary (*.x_b *.xmt_bin)", "nxstyle.nx_prt_import")
-FreeCAD.addImportType("Parasolid Text (*.x_t *.xmt_txt)", "nxstyle.nx_prt_import")
+FreeCAD.addImportType("Siemens NX (*.prt)", "nxstyle.nx_prt_import")
+FreeCAD.addImportType("Parasolid (*.x_t *.x_b *.xmt_txt *.xmt_bin *.xmt *.p_t *.p_b *.xmp_txt *.xmp_bin)",
+                      "nxstyle.nx_prt_import")
+FreeCAD.addImportType("JT (*.jt)", "nxstyle.nx_prt_import")
+FreeCAD.addImportType("PLM XML (*.plmxml *.prtxml)", "nxstyle.nx_prt_import")

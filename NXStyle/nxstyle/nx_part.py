@@ -111,7 +111,7 @@ def _children(out, items, result, folder, done, above) -> None:
         x, y = _square(item.x_axis, item.y_axis)
         z = (x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0])
         place = matrix((x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]), item.origin)
-        out.children.append((child, place, f"{item.part} {count[item.part]}"))
+        out.children.append((child, place, f"{child.name} {count[item.part]}"))
 
 
 def _square(x, y):
@@ -147,7 +147,11 @@ def _version(model: bytes, box) -> str:
     found = re.search(rb"SCH_(\d{6,7})_", model)
     release = ""
     if not found:
-        for _guise, block in nx_container.parasolid_blocks(model)[:1]:
+        try:
+            blocks = nx_container.parasolid_blocks(model)
+        except nx_container.ContainerError:
+            blocks = []                     # already told as missing geometry
+        for _guise, block in blocks[:1]:
             found = re.search(rb"SCH_(\d{6,7})_", block[:400])
     if found:
         number = int(found.group(1))

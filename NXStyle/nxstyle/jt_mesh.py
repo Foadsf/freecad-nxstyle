@@ -82,6 +82,8 @@ def _wrap(value):
 def _bit_length_8(bits, count, length):
     """JT 8: every number carries a change of its field width."""
     text = bits.text
+    if length > len(text):
+        raise JTError("a packet of numbers ends too early")
     values = []
     at = width = 0
     while at < length:
@@ -220,6 +222,8 @@ def _huffman(bits, length, tables, others):
     """JT 8 only.  The order of the heap decides the code words."""
     trees = [_huffman_tree(table) for table in tables]
     text = bits.text
+    if length > len(text):
+        raise JTError("a packet of numbers ends too early")
     current = 0
     node = trees[0]
     values = []

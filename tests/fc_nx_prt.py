@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Native NX .prt import & NX Tube in a real FreeCAD kernel (freecadcmd):
+"""NX, Parasolid, JT and PLM XML files in a real FreeCAD kernel, and the NX Tube:
 
     NXSTYLE_OUT=folder freecadcmd tests/fc_nx_prt.py
 
-Verifies bottom-up OCCT solid construction from a synthetic SPLMSSTR v6 .prt
-carrying a Parasolid X_B cube against a pure-Python divergence-theorem volume
-oracle, verifies a perturbed vertex fails instead of silently sewing, and
-verifies solid and hollow Tube sweeps against analytical cylinder/annulus volumes.
+Files made from the published formats have a known size; the numbers for the real files
+in tests/data/nx come from NX itself or from a second file of the same part (see the
+README there).
 """
 
-import io
 import math
 import os
-from pathlib import Path
 import sys
 import tempfile
 import traceback
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "NXStyle"))
@@ -24,11 +22,13 @@ sys.path.insert(0, HERE)
 import FreeCAD as App  # noqa: E402
 import Part  # noqa: E402
 
-from nxstyle import design_shape, nx_prt_core as core, nx_prt_import, nx_prt_occt as occt  # noqa: E402
-import test_nx_prt as synth  # noqa: E402
+import exchange_bytes as made  # noqa: E402
+from nxstyle import design_shape, exchange_occt, exchange_read, nx_prt_import  # noqa: E402
+from nxstyle.exchange_model import ExchangeError  # noqa: E402
 
 OUT = os.environ.get("NXSTYLE_OUT") or tempfile.mkdtemp()
 os.makedirs(OUT, exist_ok=True)
+REAL = os.path.join(HERE, "data", "nx")
 RESULTS = os.path.join(OUT, "results.txt")
 if os.path.exists(RESULTS):
     os.remove(RESULTS)
@@ -44,74 +44,142 @@ def check(ok, what, detail=""):
         failures.append(what)
 
 
-def main():
-    with tempfile.TemporaryDirectory() as tmp:
-        sch_path = Path(tmp) / "sch_99999.sch_txt"
-        sch_path.write_text(synth.SCHEMA_TEXT, encoding="utf-8")
+def near(got, want, what, slack=1e-6):
+    check(abs(got - want) <= slack * max(1.0, abs(want)), what, f"{got:.6f} for {want:.6f}")
 
-        xb = synth.build_synthetic_cube_xb(0.025)  # 25 mm cube -> 15625 mm^3
-        prt_path = Path(tmp) / "synthetic_cube.prt"
-        prt_path.write_bytes(synth.build_synthetic_prt(xb))
 
-        # Independent pure-Python oracle before OCCT runs
-        schema = core.parse_text_schema(io.StringIO(synth.SCHEMA_TEXT))
-        oracle_vol = core.planar_volume_oracle(
-            core.build_entity_graph(core.decode_xb_records(io.BytesIO(xb), schema)),
-            scale=1000.0,
-        )
+def write(name, data):
+    path = os.path.join(OUT, name)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
 
-        # Native FreeCAD open() hook: wraps decoded solid in an editable PartDesign Body
-        doc = nx_prt_import.open(str(prt_path), schema_path=str(sch_path))
-        bodies = [o for o in doc.Objects if o.TypeId == "PartDesign::Body"]
-        check(
-            len(bodies) == 1 and bodies[0].BaseFeature is not None,
-            "native .prt open creates one editable PartDesign Body",
-            len(bodies),
-        )
-        solid = bodies[0].Shape.Solids[0]
-        check(solid.isValid() and solid.Shells[0].isClosed(), "decoded solid is valid and closed")
-        check(
-            len(solid.Faces) == 6 and len(solid.Edges) == 12 and len(solid.Vertexes) == 8,
-            "decoded topology counts match 6/12/8",
-            (len(solid.Faces), len(solid.Edges), len(solid.Vertexes)),
-        )
-        vol_err = abs(solid.Volume - oracle_vol)
-        check(vol_err < 1e-6, "OCCT volume matches pure-Python oracle", f"{solid.Volume:.6f} vs {oracle_vol:.6f}")
-        check(
-            getattr(bodies[0], "NXSourceFile", "") == "synthetic_cube.prt"
-            and getattr(bodies[0], "NXContainerFormat", "") == "SPLMSSTR",
-            "NX metadata properties attached",
-        )
+
+def of_type(doc, kind):
+    return [o for o in doc.Objects if o.TypeId == kind]
+
+
+def box(shape):
+    b = shape.BoundBox
+    return [round(v, 4) + 0.0 for v in (b.XMin, b.YMin, b.ZMin, b.XMax, b.YMax, b.ZMax)]
+
+
+def blocks():
+    """The same block of 10 x 20 x 30 at 1, 2, 3 in every exact form."""
+    records = made.block_records((10, 20, 30), at=(1, 2, 3))
+    files = {"block.x_t": made.xt_text(records), "block.xmt_bin": made.xt_binary(records, True),
+             "block.prt": made.nx_part(made.xt_binary(records, True, "partition"))}
+    for version in ("8.0", "9.5", "10.5"):
+        files[f"block{version[:-2]}.jt"] = made.jt_block(version, (10.0, 20.0, 30.0), made.xt_binary(records), at=(1.0, 2.0, 3.0))
+    for name, data in files.items():
+        doc = nx_prt_import.open(write(name, data))
+        body, = of_type(doc, "PartDesign::Body")
+        shape = body.Shape
+        check(body.BaseFeature is not None and len(shape.Solids) == 1 and shape.isValid() and shape.Shells[0].isClosed(),
+              f"{name}: one editable Body with a valid, closed solid")
+        near(shape.Volume, 6000.0, f"{name}: volume")
+        near(shape.Area, 2200.0, f"{name}: area")
+        check(box(shape) == [1, 2, 3, 11, 22, 33], f"{name}: position", box(shape))
+        check((len(shape.Faces), len(shape.Edges), len(shape.Vertexes)) == (6, 12, 8), f"{name}: 6 faces, 12 edges, 8 corners")
+        check(body.NXSourceFile == name, f"{name}: the Body names its file")
         App.closeDocument(doc.Name)
 
-        # Negative control: perturbing one vertex off its plane must fail, never sew
-        decoded = core.decode_xb_records(io.BytesIO(xb), schema)
-        graph = core.build_entity_graph(decoded)
-        graph._values[11]["pvec"] = (0.005, 0.005, 0.005)
-        failed_as_required = False
+
+def facets_only():
+    doc = nx_prt_import.open(write("facets.jt", made.jt_block("10.5", (1.0, 2.0, 3.0), unit="Inches")))
+    mesh, = of_type(doc, "Mesh::Feature")
+    near(mesh.Mesh.Volume, 6 * 25.4 ** 3, "facets in inches: volume", 1e-5)
+    check(mesh.Mesh.isSolid() and "(facets)" in mesh.Label, "facets are closed, and their label says what they are", mesh.Label)
+    check(not of_type(doc, "PartDesign::Body"), "facets are not passed off as a Body")
+    App.closeDocument(doc.Name)
+
+
+def assembly():
+    doc = nx_prt_import.open(write("machine.jt", made.jt_assembly("9.5")))
+    links = {o.Label: o for o in of_type(doc, "App::Link")}
+    check(sorted(links) == ["pin", "plate", "plate 2"], "assembly: its components", sorted(links))
+    check(len(of_type(doc, "Assembly::AssemblyObject")) == 1 and len(of_type(doc, "Mesh::Feature")) == 2,
+          "assembly: each different part is there once")
+    base = links["plate 2"].Placement.Base
+    check((base - App.Vector(101.6, 127, 152.4)).Length < 1e-3, "assembly: a position given in inches", tuple(base))
+    turned = links["plate 2"].Placement.Rotation.multVec(App.Vector(1, 0, 0))
+    check((turned - App.Vector(0, 1, 0)).Length < 1e-6, "assembly: a quarter turn", tuple(turned))
+    pin = links["pin"].LinkedObject.Mesh.BoundBox
+    check(abs(pin.ZLength - 30.0) < 1e-4, "assembly: the metric part in the inch assembly has its size", pin.ZLength)
+    doc.saveAs(os.path.join(OUT, "machine.FCStd"))
+    name = doc.Name
+    App.closeDocument(name)
+    doc = App.openDocument(os.path.join(OUT, "machine.FCStd"))
+    check(len(of_type(doc, "App::Link")) == 3, "assembly: it is the same after saving and opening")
+    App.closeDocument(doc.Name)
+
+
+def real_files():
+    doc = nx_prt_import.open(os.path.join(REAL, "hub.prt"))
+    shape = of_type(doc, "PartDesign::Body")[0].Shape
+    check(shape.isValid() and len(shape.Faces) == 23 and shape.isClosed(), "Unigraphics part: valid, 23 faces")
+    near(shape.Volume, 38799753.3479, "Unigraphics part: volume of its Parasolid twin", 1e-9)
+    App.closeDocument(doc.Name)
+    partition = zlib.decompress(open(os.path.join(REAL, "mtc-polycarb.partition.z"), "rb").read())
+    doc = nx_prt_import.open(write("polycarb.prt", made.nx_part(partition)))
+    ours = of_type(doc, "PartDesign::Body")[0].Shape
+    check(ours.isValid() and len(ours.Faces) == 35, "NX part: valid, 35 faces")
+    App.closeDocument(doc.Name)
+    report = nx_prt_import.import_into_document(App.newDocument("one"), os.path.join(REAL, "mtc-one-part.jt"))
+    theirs = of_type(App.ActiveDocument, "PartDesign::Body")[0].Shape
+    near(ours.Volume, theirs.Volume, "NX part: the volume of NX's own JT export of it", 1e-9)
+    near(ours.Area, theirs.Area, "NX part: the area of NX's own JT export of it", 1e-9)
+    check(not report.complete and "INCOMPLETE" in report.text(), "a file with missing parts is called incomplete")
+    check("(incomplete)" in report.root.Label, "and so is the assembly in the tree", report.root.Label)
+    App.closeDocument(App.ActiveDocument.Name)
+
+
+def refusals():
+    before = set(App.listDocuments())
+    for name, data, word in (("creo.prt", b"#UGC:2 PART 1\n", "Creo"), ("cut.prt", open(os.path.join(REAL, "hub.prt"), "rb").read()[:20000], "cut off"),
+                             ("empty.jt", b"", "empty")):
         try:
-            occt.build_solids(graph)
+            nx_prt_import.open(write(name, data))
+            check(False, f"{name} is refused")
+        except ExchangeError as err:
+            check(word in str(err), f"{name} is refused in plain words", err)
+    check(set(App.listDocuments()) == before, "a refused file leaves no document behind")
+    doc = App.newDocument("kept")
+    doc.UndoMode = 1
+    doc.addObject("App::FeaturePython", "Mine")
+    try:
+        nx_prt_import.insert(os.path.join(OUT, "cut.prt"), doc.Name)
+    except ExchangeError:
+        pass
+    check([o.Name for o in doc.Objects] == ["Mine"], "a refused import leaves the document as it was")
+    App.closeDocument(doc.Name)
+    # a corner moved away from its faces: the kernel's result must not pass without a word
+    records = [(k, n, {**v, "pvec": (0.005, 0.005, 0.005)} if k == 29 and v["pvec"] == (0.0, 0.0, 0.0) else v)
+               for k, n, v in made.block_records((10, 20, 30))]
+    try:
+        body, = exchange_read.read(write("bent.x_b", made.xt_binary(records))).bodies
+        _shape, remarks = exchange_occt.shape(body)
+        check(bool(remarks), "a corner away from its faces is reported", remarks)
+    except ExchangeError as err:
+        check(True, "a corner away from its faces is refused", err)
+
+
+def tubes():
+    line_edge = Part.LineSegment(App.Vector(0, 0, 0), App.Vector(0, 0, 50)).toShape()
+    rod = design_shape.tube([line_edge], 10.0, 0.0)
+    check(rod.isValid(), "Tube: valid rod")
+    near(rod.Volume, math.pi * 25.0 * 50.0, "Tube: solid rod", 1e-4)
+    pipe = design_shape.tube([line_edge], 10.0, 6.0)
+    check(pipe.isValid(), "Tube: valid pipe")
+    near(pipe.Volume, math.pi * (25.0 - 9.0) * 50.0, "Tube: hollow pipe", 1e-4)
+
+
+def main():
+    for part in (blocks, facets_only, assembly, real_files, refusals, tubes):
+        try:
+            part()
         except Exception:
-            failed_as_required = True
-        check(failed_as_required, "negative control: perturbed vertex refuses to build")
-
-        # Real OCCT Tube sweep (solid and hollow)
-        line_edge = Part.LineSegment(App.Vector(0, 0, 0), App.Vector(0, 0, 50)).toShape()
-        rod = design_shape.tube([line_edge], 10.0, 0.0)
-        want_rod = math.pi * 5.0 * 5.0 * 50.0
-        check(
-            rod.isValid() and abs(rod.Volume - want_rod) / want_rod < 1e-4,
-            "Tube solid rod volume matches pi*R^2*L",
-            f"{rod.Volume:.3f} vs {want_rod:.3f}",
-        )
-        pipe = design_shape.tube([line_edge], 10.0, 6.0)
-        want_pipe = math.pi * (5.0 * 5.0 - 3.0 * 3.0) * 50.0
-        check(
-            pipe.isValid() and abs(pipe.Volume - want_pipe) / want_pipe < 1e-4,
-            "Tube hollow pipe volume matches pi*(Ro^2-Ri^2)*L",
-            f"{pipe.Volume:.3f} vs {want_pipe:.3f}",
-        )
-
+            check(False, part.__name__, traceback.format_exc())
     print(f"{len(failures)} failed" if failures else "all passed", flush=True)
 
 

@@ -258,11 +258,11 @@
         {"cmd": "NXStyle_PMIShowAll", "label": "Show All PMI"}
       ]},
       {"name": "Exchange", "items": [
-        {"cmd": "NXStyle_OpenCADFile", "label": "Open STEP / NX Part", "size": "large"},
+        {"cmd": "NXStyle_OpenCADFile", "label": "Open STEP, NX or JT", "size": "large"},
         {"cmd": "NXStyle_SaveBackSTEP", "label": "Save to STEP (Parametric)", "size": "large"},
         {"cmd": "NXStyle_RecognizeFeatures", "label": "Recognize Features"},
-        {"cmd": "NXStyle_ImportNXPart", "label": "Import NX Part (.prt)", "size": "large"},
-        {"cmd": "NXStyle_InspectNXPart", "label": "Inspect NX Part (.prt)"},
+        {"cmd": "NXStyle_ImportNXPart", "label": "Import NX, JT or Parasolid", "size": "large"},
+        {"cmd": "NXStyle_InspectNXPart", "label": "Inspect NX, JT or Parasolid"},
         {"cmd": "NXStyle_PMIExportSTEP", "label": "STEP with PMI", "size": "large"},
         {"cmd": "NXStyle_PMIImportSTEP", "label": "Import STEP with PMI", "size": "large"},
         {"cmd": "NXStyle_ExportParametricSTEP", "label": "STEP with Parameters", "size": "large"},

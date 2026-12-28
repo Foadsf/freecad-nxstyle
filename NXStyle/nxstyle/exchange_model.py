@@ -80,7 +80,8 @@ class Result:
         facets = sum(b.kind == "facets" for b in self.bodies)
         if facets:
             total = len(self.bodies)
-            self.note(f"{'all' if facets == total else f'{facets} of'} {total} {'bodies are' if total > 1 else 'body is'} facets "
+            which = "the body is" if total == 1 else f"{'all' if facets == total else f'{facets} of'} {total} bodies are"
+            self.note(f"{which} facets "
                       "(triangles), an approximation; the file has no exact geometry that could be used for them")
         names = sorted(set(self.pmi))
         if names:

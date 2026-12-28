@@ -271,10 +271,12 @@ def is_jt(head):
 
 def _unpack(tool, block):
     try:
-        data = tool.decompress(block, UNPACK_LIMIT)
+        # real segments shrink to a tenth or so; more than a thousandth is no JT data
+        limit = min(UNPACK_LIMIT, max(1 << 24, 1000 * len(block)))
+        data = tool.decompress(block, limit)
     except (zlib.error, lzma.LZMAError) as error:
         raise JTError("a packed segment is damaged (%s)" % error) from None
-    if len(data) >= UNPACK_LIMIT:
+    if len(data) >= limit:
         raise JTError("a packed segment is unreasonably large")
     return data
 

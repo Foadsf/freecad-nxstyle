@@ -8,6 +8,7 @@ first bytes decide.
 from __future__ import annotations
 
 import os
+import struct
 
 from . import jt_core, jt_read, nx_container, nx_part, plmxml_read, xt_core, xt_read
 from .exchange_model import ExchangeError, Result
@@ -15,8 +16,14 @@ from .exchange_model import ExchangeError, Result
 NX, PARASOLID, JT, PLMXML = "Siemens NX part", "Parasolid XT", "JT", "PLM XML"
 SUPPORTED = (NX, PARASOLID, JT, PLMXML)
 
-EXTENSIONS = (".prt", ".x_t", ".x_b", ".xmt_txt", ".xmt_bin", ".xmt", ".p_t", ".p_b", ".xmp_txt", ".xmp_bin", ".jt",
-              ".plmxml", ".prtxml")
+#: What the file dialogs offer; ``NXStyle/Init.py`` tells FreeCAD the same.
+FILTERS = (
+    ("Siemens NX", (".prt",)),
+    ("Parasolid", (".x_t", ".x_b", ".xmt_txt", ".xmt_bin", ".xmt", ".p_t", ".p_b", ".xmp_txt", ".xmp_bin")),
+    ("JT", (".jt",)),
+    ("PLM XML", (".plmxml", ".prtxml")),
+)
+EXTENSIONS = tuple(e for _name, group in FILTERS for e in group)
 
 _OTHERS = (
     (b"#UGC:", "a Creo or Pro/ENGINEER file (they use .prt and .asm as well). Export it as STEP from there"),
@@ -85,8 +92,50 @@ def _read(path: str, _depth: int) -> Result:
         raise ExchangeError(f"{os.path.basename(path)} cannot be opened: {err.strerror}.") from err
     except (RecursionError, MemoryError) as err:
         raise ExchangeError(f"{os.path.basename(path)} is damaged or too large to be read ({type(err).__name__}).") from err
+    except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError, struct.error) as err:
+        # the readers check what they use; whatever slips through a check is still a damaged file, not a crash
+        raise ExchangeError(f"{os.path.basename(path)} is damaged, or holds something that is not known here "
+                            f"({type(err).__name__}: {err}).") from err
     result.files.append(path)
     if not result.bodies:
         raise ExchangeError("Nothing in this Parasolid file could be read"
                             + (": " + "; ".join(result.missing[:12]) if result.missing else "") + ".")
     return result
+
+
+def describe(path: str) -> str:
+    """What a file holds, in words, without building anything from it."""
+    result = read(path)
+    parts = list(result.root.walk())
+    counts = {kind: sum(b.kind == kind for b in result.bodies) for kind in ("solid", "sheet", "facets")}
+    lines = [os.path.basename(path), f"Kind: {result.format}" + (f", {result.version}" if result.version else ""),
+             "Different bodies: " + (", ".join(f"{n} {kind}" for kind, n in counts.items() if n) or "none"),
+             f"Different parts and assemblies: {len(parts)}, from {max(1, len(result.files))} file(s)"]
+    layers = sorted({b.layer for b in result.bodies if b.layer is not None})
+    if layers:
+        lines.append("Layers: " + ", ".join(str(n) for n in layers))
+    lines.append("")
+    left = 200
+
+    def show(component, name, depth):
+        nonlocal left
+        left -= 1
+        if left < 0:
+            return
+        more = f" [{component.name}]" if name and component.name and name != component.name else ""
+        lines.append("  " * depth + (name or component.name or "(no name)") + more)
+        for body in component.bodies:
+            size = f"{len(body.triangles)} triangles" if body.kind == "facets" else f"{body.faces} faces, exact"
+            lines.append("  " * (depth + 1) + f"- {body.kind} {body.name}: {size}")
+        if depth < 1:
+            lines.extend("  " * (depth + 1) + f"{k} = {v}" for k, v in list(component.attributes.items())[:40])
+        for child, _place, label in component.children:
+            show(child, label, depth + 1)
+
+    show(result.root, "", 0)
+    if left < 0:
+        lines.append(f"and {-left} more")
+    for title, texts in (("Not read:", result.missing), ("Good to know:", result.notes)):
+        if texts:
+            lines += ["", title] + [f"  - {t}" for t in texts]
+    return "\n".join(lines)

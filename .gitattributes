@@ -4,3 +4,8 @@
 *.cmd text eol=crlf
 *.ico binary
 *.icns binary
+*.prt binary
+*.x_t -text
+*.jt binary
+*.bin binary
+*.z binary

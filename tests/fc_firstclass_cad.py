@@ -52,7 +52,7 @@ if "nxstyle.qt" not in sys.modules:
     )
 
 from nxstyle import direct_feature, feature_rec_occt, nx_prt_import, step_import  # noqa: E402
-import test_nx_prt as synth  # noqa: E402
+import exchange_bytes as made  # noqa: E402
 
 OUT = Path(os.environ.get("NXSTYLE_OUT", ROOT / "out_firstclass_cad"))
 OUT.mkdir(parents=True, exist_ok=True)
@@ -199,19 +199,17 @@ def main() -> None:
         # ------------------------------------------------------------------
         # 3. Siemens NX .prt -> editable Body -> live Parametric PullFace -> Feature Rec -> Save STEP
         # ------------------------------------------------------------------
-        sch_path = tmp / "sch_99999.sch_txt"
-        sch_path.write_text(synth.SCHEMA_TEXT, encoding="utf-8")
-        xb = synth.build_synthetic_cube_xb(0.025)  # 25 mm cube -> 15625 mm^3
+        xb = made.xt_binary(made.block_records((25, 25, 25)), described=True, guise="partition")  # 15625 mm^3
         prt_path = tmp / "nx_cube.prt"
-        orig_prt_bytes = synth.build_synthetic_prt(xb)
+        orig_prt_bytes = made.nx_part(xb)
         prt_path.write_bytes(orig_prt_bytes)
 
-        doc_p = nx_prt_import.open(str(prt_path), schema_path=str(sch_path))
+        doc_p = nx_prt_import.open(str(prt_path))
         pbodies = [o for o in doc_p.Objects if o.TypeId == "PartDesign::Body"]
         pmeta = step_import.get_exchange_meta(doc_p)
         check(
             "prt_open_editable_body_and_meta",
-            len(pbodies) == 1 and pbodies[0].BaseFeature is not None and pmeta is not None and pmeta["source_format"] == "splmsstr",
+            len(pbodies) == 1 and pbodies[0].BaseFeature is not None and pmeta is not None and pmeta["source_format"] == "Siemens NX part",
             f"bodies={len(pbodies)} meta={pmeta}",
         )
 
