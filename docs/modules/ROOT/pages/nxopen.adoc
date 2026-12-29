@@ -134,6 +134,6 @@ Display and load preferences are accepted and do nothing; the end of the output 
 == Differences to know
 
 * `.prt` names are written as `.FCStd`: `plate.prt` in a journal is `plate.FCStd` on disk, and `FullPath` returns the real name.
-* An existing NX `.prt` file can be opened if the separate converter _nxprt2fcstd_ is installed (set `NXPRT2FCSTD` to its folder): the solid comes in, without its features. It is not part of NX-Style, because it needs a schema file that belongs to Siemens. Otherwise export STEP from NX.
+* An existing NX `.prt` file opens with `Parts.Open`: NX-Style writes a `.FCStd` beside it with its bodies and components, without its features. What could not be read is in the notes of the run. See xref:file-formats.adoc[].
 * Journal identifiers such as `EXTRUDE(2)` count as NX's do within a part made here. `EDGE * 1 * 2 …` and `FACE 1 {…}` identifiers are matched by the position they contain, so a journal recorded in NX finds its edges when the geometry is the same.
 * A body is a PartDesign Body: Create starts one, Unite and Subtract continue the target's.

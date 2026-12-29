@@ -1,0 +1,252 @@
+= NX, JT and Parasolid files
+:description: Which files of Siemens NX and its neighbours FreeCAD NX-Style opens, edits and saves, what is read and written in each format, and what is not.
+
+FreeCAD NX-Style opens parts and assemblies of Siemens NX, JT files, Parasolid files and PLM XML.
+You can edit what you opened and save it again as Parasolid, JT or PLM XML; an NX `.prt` is saved as Parasolid, see <<saving>>.
+It needs no NX licence, no schema file and no other program, and no file leaves your computer.
+
+It reads the *result* of the NX model: the bodies, exact where the file has them, and the components.
+It does not read how the model was made: sketches, features and expressions of NX stay behind, and so does PMI.
+
+== Opening a file
+
+Any of these ways gives the same result:
+
+* *File › Open* or *File › Import*, or drop the file on the window.
+* *File › Open STEP, NX or JT*: one dialog for everything NX-Style opens.
+* *File › Import NX, JT or Parasolid* adds the file to the document you have open.
+* In a journal, `Parts.Open` with the name of a `.prt`; see xref:nxopen.adoc[].
+
+*File › Inspect NX, JT or Parasolid* lists what a file holds, and what of it cannot be read, without opening it.
+
+The content of the file decides, not its extension: `.prt` is also used by Creo and others.
+A file of another kind is refused with its name, for example "is a Creo or Pro/ENGINEER file".
+
+For an assembly, keep the files of its parts in the same folder or up to two folders below it, as you received them.
+Only the names of the parts are used to find them there; folders on other computers that the file mentions are never opened.
+
+== What you get
+
+A solid:: An editable Body. Its first feature is the imported shape; add features, or use synchronous modeling and *Recognize Features* on it.
+A sheet body:: An object with the surface.
+Facets:: A mesh with "(facets)" in its name. Some JT files hold triangles only. They are an approximation: do not take measurements for manufacturing from them.
+An assembly:: An Assembly with a link for each component. Each different part is in the document once, in the hidden group *Parts*. There are no joints, because the files hold positions and not constraints that can be read.
+
+If anything could not be read, the Information window lists it, the document keeps the list, and "(incomplete)" is added to the name.
+Check that list before you use the model.
+Each solid is also checked after import: valid geometry, no missing faces, a closed surface, and edges that meet within 0.01 mm or twice what the file itself states.
+
+[#matrix]
+== What is read from each format
+
+"Exact" means the surfaces of the original as FreeCAD geometry.
+Every column was measured in FreeCAD 1.1.4 on 28 December 2026; <<measured,the files are listed below>>.
+
+[cols="2,2,2,2,3,3",options="header"]
+|===
+| Format and version | Geometry | Assembly | Units | Also read | Not read
+
+| NX `.prt`, later releases (measured: Parasolid 33.0 to 34.0, up to NX 2027)
+| Exact
+| Yes: components, their parts and positions
+| Geometry in the true size. Positions are taken as millimetres, see <<limits>>
+| Part attributes, density; colours of bodies and faces if they are in the Parasolid data, which is so for some parts only
+| Features, sketches, expressions, PMI, drawings, layers, names of components, constraints, reference sets, arrangements
+
+| NX and Unigraphics `.prt` in the older container (measured: Parasolid 11.0 and 25.0)
+| Exact
+| No. The result names the parts that such a file refers to
+| True size
+| As above
+| As above, and the component tree
+
+| Parasolid text and binary: `.x_t`, `.x_b`, `.xmt_txt`, `.xmt_bin`, `.xmt`, `.p_t`, `.p_b`, `.xmp_txt`, `.xmp_bin` (measured: 9.0 to 35.1)
+| Exact
+| Yes, inside the file
+| True size; the format is always in metres
+| Names, colours of bodies and faces, translucency, density, attributes, layers (no file at hand had one)
+| Wire bodies, lattices and facet bodies. Files from before Parasolid 5 and the machine-dependent "bare" binary are refused
+
+| JT 8.0 to 10.5 (measured: 8.0, 8.1, 9.5, 10.3, 10.5)
+| Exact if the file has Parasolid geometry, else facets in the finest level
+| Yes, in one file or over several
+| From the file, also inch and metric mixed
+| Names, colours, translucency, user attributes
+| PMI, layers, curves and points without faces, exact geometry in the forms "JT B-rep" and "ULP" (the facets are used), hidden components (named in the result)
+
+| PLM XML, `.plmxml` (measured: schema 4)
+| That of the JT, NX or Parasolid files it refers to
+| Yes
+| From the file
+| Names, attributes
+| Several views of one product, everything about processes and requirements
+
+| `.prtxml`
+| Read as PLM XML if that is what it holds, else refused
+|
+|
+|
+| See <<prtxml>>
+|===
+
+[#saving]
+== Saving an edited part
+
+*File › Save Back to NX, JT or Parasolid* writes what the document shows to the file it was opened from, or to another one you choose.
+*File › Export* writes the objects you selected.
+
+. The new file is written beside the old one, read back, and compared with the document: the number of bodies, their area and volume.
+. Only if that agrees does it replace the old file. If anything goes wrong, the old file stays as it was and a message says why.
+. The Information window lists what the format could not take.
+
+NX-Style suggests another name, "... edited", when saving over the original would lose something: parts or PMI that could not be read, or changes that somebody else made to the file after you opened it.
+
+[cols="2,2,2,3,3",options="header"]
+|===
+| Format | Geometry | Assembly | Also written | Not written
+
+| Parasolid text `.x_t`, `.xmt_txt` and binary `.x_b`, `.xmt_bin`; schema 13006 (Parasolid 13)
+| Exact solids and sheets
+| Yes, each part once
+| Names, colours of faces, density
+| Meshes, curves, attributes, layers, PMI
+
+| JT `.jt`, version 8.1
+| Exact solids and sheets as Parasolid geometry, and facets for display
+| Yes, in one file
+| Names, colours, attributes, unit (millimetres)
+| PMI, layers, levels of detail, density outside the exact geometry
+
+| PLM XML `.plmxml`
+| A JT file for each part, beside the `.plmxml`
+| Yes
+| Names, attributes
+| Everything but the product structure
+
+| NX `.prt`
+| Not possible, see below
+|
+|
+|
+
+| `.p_t`, `.p_b`, `.xmp_txt`, `.xmp_bin`, `.prtxml`
+| Not written; use `.x_t` or `.plmxml`
+|
+|
+|
+|===
+
+Why not `.prt`?::
+NX keeps its features, sketches and history in a form that Siemens does not publish, and only NX can make such a file.
+A file that only looks like one would be worse than none.
+So Save Back puts `part.x_t` beside `part.prt`. NX opens it with *File › Open*, file type Parasolid, as a body without features.
+
+[IMPORTANT]
+====
+*No file written here has been opened in NX yet.* We have no NX licence, so the check was made without it:
+every file is held against the rules of the published format, which files from NX itself keep, and is read back and compared.
+Open the first file you send in NX, and run *Menu › Analysis › Examine Geometry* there, before you rely on it.
+If NX refuses it, please open an {repo}/issues[issue] with the message.
+====
+
+What Parasolid does not allow is refused with the reason and not repaired in silence:
+
+* a face with a sharp corner inside it; split the face there
+* more than two faces at one edge of a body, such as two blocks that touch along an edge
+* anything more than 500 m from the origin
+* a shape in which FreeCAD itself finds errors
+
+Faces that meet less exactly than 0.00001 mm, which is common at spline surfaces, are written with _tolerant edges_, as Parasolid does it itself.
+The result says how many there are and how wide the widest is.
+
+[#limits]
+== Limits you may meet
+
+Inch assemblies of NX::
+An NX assembly file does not say, in any place we have found, in which unit it keeps the positions of its components.
+They are taken as millimetres, which was proved on a metric assembly only: all 36 positions agree with NX's own JT export within 0.00001 mm.
+The Information window reminds you at each assembly. If the assembly was made in inches, check one distance, or ask for a JT or STEP file.
+
+Freeform parts::
+Surfaces that FreeCAD's kernel has no equivalent for, such as some blends and offsets, are approximated to the tolerance of the file.
+On old freeform models the faces may then meet within some hundredths of a millimetre only; the result says by how much.
+A face that cannot be made at all leaves out its whole body, and the body is named.
+
+Large files::
+Reading is done in Python. Most parts take one or two seconds, a part with 500 faces up to 25 seconds, and the slowest file measured 57 seconds.
+
+NX releases in between::
+We had NX files with Parasolid 11, 25 and 33 to 34, and none of the releases between them.
+Such files use the same two containers, and Parasolid data describe their own layout, so they should open; it is not proved.
+
+A drawing or an assembly without its parts::
+A `.prt` that holds a drawing or refers to parts that are not there is refused or marked as incomplete.
+
+[#prtxml]
+=== About .prtxml
+
+We looked for a description of `.prtxml` in what Siemens publishes and in open source code, and found neither a description nor one sample file.
+So the sources do not settle what it contains.
+NX-Style looks inside: PLM XML is read as such, and any other XML is refused with the name of its root element.
+If you have such a file that may be made public, please attach it to an {repo}/issues[issue].
+
+== Other files that come with NX data
+
+In the order in which we expect people to meet them; this order is our judgement and not a statistic.
+
+. *STEP* (`.stp`, `.step`): opens, with PMI from AP242. When you can choose, ask for this one.
+. *DXF and DWG*, drawings and flat patterns: FreeCAD's own import; DWG needs a converter that you install.
+. *IGES* (`.igs`): FreeCAD's own import; surfaces often need repair.
+. *PDF and CGM* drawings: not opened as geometry.
+. *Creo* (`.prt`, `.asm`), *SolidWorks* (`.sldprt`) and *Solid Edge* (`.par`): not opened; ask for STEP or Parasolid.
+. *NX CAE and CAM* (`.fem`, `.sim`, tool paths): not opened, and not tested.
+
+[#measured]
+== The files this was measured on
+
+120 files, each opened in FreeCAD 1.1.4 by the code that opens them for you:
+
+[cols="3,1,1,3",options="header"]
+|===
+| Files | Number | Without remarks | The rest
+
+| NX `.prt`, later container | 26 | 26 |
+| NX and Unigraphics `.prt`, older container | 18 | 12 | Four opened with faces that meet only within 0.08 to 0.93 mm, with invalid geometry in one body, or with both; one lacks one of its bodies; one is refused
+| Parasolid | 34 | 28 | The same Unigraphics models as Parasolid files
+| JT | 38 | 38 | 33 of them hold facets only
+| PLM XML | 4 | 4 |
+|===
+
+How we know that the results are right:
+
+* Volume and area of a NIST part agree with NX's own mass properties in the file: 272.2753 mm³ and 777.134 mm².
+* 21 of the NIST parts exist as STEP files as well, written by other software. For 19 of them the volume agrees within 0.002 %. The two files of test case 7 differ from their STEP files by 0.05 %, because they hold another state of the design: a deeper pocket and holes in another place, as the records in the NX file say.
+* The assembly of NIST, read from its `.prt` files and from NX's JT file, has the same 36 components and the same volume.
+* The twelve Unigraphics parts exist as Parasolid files as well; both give the same volume.
+* A block built byte by byte from the published formats has the volume, area and position it must have, in every version of JT and in Parasolid text and binary.
+
+Writing was measured on the same files. 81 of them hold exact geometry that can be read, 479 bodies; many models are there twice, as `.prt` and as `.x_t`.
+Each body was written as Parasolid text, read back and compared:
+
+* 472 bodies came back with the same number of faces, every corner in place within 0.01 mm, and the same area and volume within 1 %. The volume is equal within 0.05 % for all of them, and within 0.01 % for all but five.
+* Seven bodies were refused, with the reason: the car, the phone and one part of the BNC connector, each from two or three files. FreeCAD finds errors in these shapes, or their faces do not meet.
+* None came back with something missing or changed that the check did not report.
+* All 472 files keep the rules of the published format, by a separate program that looks at the records and at how the geometry fits. Tried on 71 real files, that program finds nothing in 69 and one kind of slip in each of the other two; it finds all 25 mistakes that were planted for it.
+
+All 120 files were also opened, saved as JT and opened again, and solids, volume, area, facets and the space they take compared:
+
+* 110 came back the same, among them the NIST assembly with its 36 components, whether from `.prt` or from JT.
+* The car is refused by Parasolid, so its JT file has only facets of it; the result says so.
+* One assembly of 822 meshes came back with 0.3 % fewer facets. In a part whose meshes have one colour they become one mesh, and FreeCAD then drops facets where two of them touch. The JT file itself has them all.
+* The BNC connector (three files) and the phone (two) are refused, as FreeCAD cannot make facets of the shapes with errors. The casting (two) cannot be opened.
+
+PLM XML was written from test assemblies, the NIST assembly and three single parts, and not from all files.
+The sources are the https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0[NIST MBE PMI models], whose use is allowed without restrictions, and the https://github.com/usnistgov/engineering-design-models[NIST Engineering Design Model Repository], a public-domain collection; we thank NIST for both.
+The other samples, among them the JT and PLM XML files of FreeCAD's own tests, were read for the measurement and are not part of NX-Style.
+
+== Where the knowledge comes from
+
+Reading and writing Parasolid follow the _Parasolid XT Format Reference_ that Siemens publishes, and JT the _JT File Format Reference_ (versions 8.1, 9.5 and 10).
+JT is a file format of Siemens, whose terms allow programs to read and write it with an appropriate notice; the notice is in `jt_core.py`.
+The NX container and its component tree are not published. What is needed of them was worked out from the public NIST files.
+No code of NX, Parasolid or the JT toolkits was used or decompiled, and nothing of them is included.

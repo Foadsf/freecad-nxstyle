@@ -408,6 +408,7 @@
   ],
   "step-exchange": [
     "NXStyle_OpenCADFile",
+    "NXStyle_SaveBackCAD",
     "NXStyle_SaveBackSTEP"
   ],
   "resize-blend": [

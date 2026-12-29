@@ -25,10 +25,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "NXStyle"))
 try:
     import numpy as np
+    import scipy.sparse  # noqa: F401  the solver's
 except ImportError:
     if os.environ.get("NXSTYLE_REQUIRE_QT") == "1":
         raise
-    raise unittest.SkipTest("numpy is not installed") from None
+    raise unittest.SkipTest("numpy or scipy is not installed") from None
 from nxstyle import topopt_core as tc  # noqa: E402
 
 

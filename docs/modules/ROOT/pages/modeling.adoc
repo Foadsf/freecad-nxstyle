@@ -12,7 +12,7 @@ kbd:[Ctrl+N] works like NX's *Model* template: the new part already has a Body, 
 Units are millimetres and kilograms (FreeCAD's Standard schema), whatever FreeCAD itself was set to; see `units` in xref:settings.adoc[].
 
 The part gets its name at the first save (kbd:[Ctrl+S]).
-Files are FreeCAD `.FCStd` files, not `.prt`.
+Files are FreeCAD `.FCStd` files, not `.prt`; NX's own files can be opened, see xref:file-formats.adoc[].
 
 == The feature workflow
 

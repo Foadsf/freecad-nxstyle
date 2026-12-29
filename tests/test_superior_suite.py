@@ -5,7 +5,7 @@
 - 2D/3D nonlinear tolerance sensitivity & Cogorno fastener joints (tolerance_nd)
 - NX 1-256 Layer Settings & Categories (layers_core)
 - Stackup Datum Shift, Simultaneous vs Separate Requirements & fast Monte Carlo (stackup)
-- Theme stylesheet cache & TextSchema O(1) lookup (theme, nx_prt_core)
+- Theme stylesheet cache (theme)
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ sys.path.insert(0, str(ROOT / "NXStyle"))
 from nxstyle import (  # noqa: E402
     assembly_config_core,
     layers_core,
-    nx_prt_core,
     p21,
     part_family_core,
     stackup,
@@ -189,15 +188,6 @@ class PerformanceUpgradeTests(unittest.TestCase):
             self.assertIs(theme.stylesheet("ribbon.qss"), s_dark)
         finally:
             theme.set_variant("light")
-
-    def test_text_schema_o1_index(self):
-        n1 = nx_prt_core.NodeDefinition(10, "A", "", 1, 0, False, (), 1)
-        n2 = nx_prt_core.NodeDefinition(20, "B", "", 1, 0, False, (), 2)
-        sch = nx_prt_core.TextSchema(30, 2, 0, 100, (n1, n2), 5, 1)
-        self.assertIs(sch.node(10), n1)
-        self.assertIs(sch.node(20), n2)
-        with self.assertRaises(KeyError):
-            sch.node(99)
 
 
 if __name__ == "__main__":

@@ -30,6 +30,14 @@ The last three open from the *Examples* groups of the Assemblies, PMI and Motion
 The Information window opens as tall as its text, so the last line of a report is no longer cut off. Long sentences wrap at a width that can be read, and only a table makes the window wider.
 A drawing dimension that you hide and show again comes back whole; FreeCAD's own Show leaves its text and lines away.
 Lines and edges in the graphics window are drawn smoothly from the first start, and sketch colours follow the background, so that fully constrained curves can be read on a light one.
+
+== NX, JT and Parasolid files
+
+*File › Open* reads Siemens NX parts and assemblies, JT 8 to 10.5, Parasolid and PLM XML, without NX and without a schema file.
+Exact geometry stays exact, assemblies keep their components, and whatever could not be read is listed.
+Edit what you opened, and *Save Back to NX, JT or Parasolid* writes it as Parasolid, JT or PLM XML again; an NX part is saved as Parasolid, which NX opens.
+xref:file-formats.adoc[See what is read and written in each format].
+
 == Machines that run live
 
 *Motion › Machine* puts DC motors, stepper motors, servos and sensors on the joints of an assembly, and runs the mechanism live.

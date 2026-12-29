@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""First-class STEP & Siemens NX .prt Open, Feature Recognition, and Save-Back UI.
+"""STEP, NX, JT and Parasolid: Open, Feature Recognition, and Save-Back UI.
 
-- NXStyle_OpenCADFile: unified open dialog for .step, .stp, .prt, .x_b, .x_t, .FCStd
-  routing directly through NX-Style's parametric STEP and clean-room NX .prt handlers.
+- NXStyle_OpenCADFile: one open dialog for STEP, NX, Parasolid, JT, PLM XML and FreeCAD files,
+  through ``step_import`` and ``nx_prt_import``.
 - NXStyle_RecognizeFeatures: analytical B-rep Feature Recognition dialog inspecting any
   solid (STEP / .prt / Part::Feature) and rebuilding a verified DoF-0 PartDesign Body
   driven by the Expressions spreadsheet.
+- NXStyle_SaveBackCAD: writes the edited document back to the Parasolid, JT or PLM XML file it
+  came from; a .prt gets a Parasolid file beside it (``exchange_write``).
 - NXStyle_SaveBackSTEP: atomic save-back to dual-model parametric STEP (ISO 10303-42 +
   55/108) targeting the opened .step file directly (or <stem>.step beside an opened .prt).
 """
@@ -15,13 +17,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import feature_rec_core
-from .qt import QtWidgets
+from . import exchange_read, feature_rec_core
+from .qt import QtCore, QtWidgets
 
 UNIFIED_FILTER = (
-    "All CAD Parts (*.step *.stp *.prt *.x_b *.x_t *.FCStd);;"
+    f"All CAD Files (*.step *.stp {' '.join('*' + e for e in exchange_read.EXTENSIONS)} *.FCStd);;"
     "STEP (*.step *.stp);;"
-    "Siemens NX & Parasolid (*.prt *.x_b *.x_t *.xmt_bin *.xmt_txt);;"
+    + "".join(f"{name} ({' '.join('*' + e for e in group)});;" for name, group in exchange_read.FILTERS) +
     "FreeCAD (*.FCStd);;"
     "All files (*)"
 )
@@ -81,8 +83,8 @@ class FeatureRecognitionDialog(QtWidgets.QDialog):
 class OpenCADFileCommand:
     def GetResources(self):
         return {
-            "MenuText": "Open STEP / NX Part",
-            "ToolTip": "Open a STEP (.step/.stp), Siemens NX (.prt), Parasolid (.x_b/.x_t), or FreeCAD (.FCStd) file as an editable parametric part",
+            "MenuText": "Open STEP, NX or JT",
+            "ToolTip": "Open a STEP, Siemens NX (.prt), Parasolid (.x_t, .x_b), JT, PLM XML or FreeCAD (.FCStd) file",
             "Pixmap": "",
         }
 
@@ -96,7 +98,7 @@ class OpenCADFileCommand:
 
         parent = Gui.getMainWindow()
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
-            parent, "Open CAD Part (STEP / NX .prt / FreeCAD)", "", UNIFIED_FILTER
+            parent, "Open CAD File", "", UNIFIED_FILTER
         )
         if not path or not os.path.isfile(path):
             return None
@@ -104,11 +106,11 @@ class OpenCADFileCommand:
         try:
             if ext in (".step", ".stp"):
                 return step_import.open(path)
-            if ext in (".prt", ".x_b", ".x_t", ".xmt_bin", ".xmt_txt"):
+            if ext in exchange_read.EXTENSIONS:
                 return nx_prt_import.open(path)
             return App.openDocument(path)
         except Exception as exc:
-            QtWidgets.QMessageBox.warning(parent, "Open CAD Part", str(exc))
+            QtWidgets.QMessageBox.warning(parent, "Open CAD File", str(exc))
             return None
 
 
@@ -147,6 +149,54 @@ class SaveBackSTEPCommand:
             return None
 
 
+class SaveBackCADCommand:
+    def GetResources(self):
+        return {
+            "MenuText": "Save Back to NX, JT or Parasolid",
+            "ToolTip": "Write everything shown to the Parasolid, JT or PLM XML file it was opened from, or to another one. "
+                       "An NX part (.prt) gets a Parasolid file beside it, which NX opens",
+            "Pixmap": "",
+        }
+
+    def IsActive(self):
+        import FreeCAD as App
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        import FreeCAD as App
+        import FreeCADGui as Gui
+        from . import exchange_write, step_import
+        from .commands import show_information
+
+        doc, parent, title = App.ActiveDocument, Gui.getMainWindow(), "Save Back"
+        default, why = exchange_write.default_path(doc)
+        kinds = [f"{name} ({' '.join('*' + e for e in group)})" for name, group in exchange_write.FILTERS]
+        first = next((k for k in kinds if f"*{Path(default).suffix}" in k), kinds[0])
+        path, chosen = QtWidgets.QFileDialog.getSaveFileName(parent, title, default, ";;".join(kinds), first)
+        if not path:
+            return None
+        if not Path(path).suffix:
+            path += next((group[0] for k, (_n, group) in zip(kinds, exchange_write.FILTERS) if k == chosen), ".x_t")
+        meta = step_import.get_exchange_meta(doc) or {}
+        source = meta.get("source_path", "")
+        if why and source and os.path.normcase(os.path.abspath(path)) == os.path.normcase(source):
+            answer = QtWidgets.QMessageBox.question(
+                parent, title, "Replace the file that was opened?\n\n" + "\n".join(why),
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No)
+            if answer != QtWidgets.QMessageBox.Yes:
+                return None
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            report = exchange_write.save_back(doc, path)
+        except Exception as exc:
+            QtWidgets.QApplication.restoreOverrideCursor()
+            QtWidgets.QMessageBox.warning(parent, title, str(exc))
+            return None
+        QtWidgets.QApplication.restoreOverrideCursor()
+        show_information(report.text())
+        return report.path
+
+
 class RecognizeFeaturesCommand:
     def GetResources(self):
         return {
@@ -181,6 +231,7 @@ class RecognizeFeaturesCommand:
 
 COMMANDS = {
     "NXStyle_OpenCADFile": OpenCADFileCommand(),
+    "NXStyle_SaveBackCAD": SaveBackCADCommand(),
     "NXStyle_SaveBackSTEP": SaveBackSTEPCommand(),
     "NXStyle_RecognizeFeatures": RecognizeFeaturesCommand(),
 }
