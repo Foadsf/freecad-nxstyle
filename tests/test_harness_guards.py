@@ -176,10 +176,11 @@ class CatalogueCounts(unittest.TestCase):
         # Model Compare, CNC/Molding DFM Check, Variable-Radius Blend & Law Extension add 4 (198);
         # Cost-Optimal Tolerance Allocation, Principal Inertia/FEA/DFA, Derived 3D Curves &
         # ISO 10303-42 Clothoid add 4 (202); Move Face & Delete Face add 2 (204); Move to Layer 1 (205);
-        # Assembly Constraints, Distance and Bond 3 (208); Save Back to NX, JT or Parasolid 1 (209).
+        # Assembly Constraints, Distance and Bond 3 (208); Topology Optimization 1 (209);
+        # Save Back to NX, JT or Parasolid 1 (210).
         # Smoke asserts 100% materialize.
         groups = json.loads(source("NXStyle", "nxstyle", "resources", "icon-theme.json"))
-        self.assertEqual(len({c for commands in groups.values() for c in commands}), 209)
+        self.assertEqual(len({c for commands in groups.values() for c in commands}), 210)
 
     def test_smoke_asserts_the_exact_counts(self):
         # source check (FreeCAD-only path)

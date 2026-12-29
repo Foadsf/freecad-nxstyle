@@ -17,6 +17,7 @@ GitHub Actions builds it on every push to `main` and publishes it to the `gh-pag
 | `docs/modules/ROOT/images/` | Screenshots.
 | `docs/modules/ROOT/partials/` | Reused fragments; `generated/` is made by `tools/gen_docs.py`.
 | `docs/results/tutorials.json` | The tutorial replay's results.
+| `docs/results/pictures.json` | Which replay picture each picture is.
 | `docs/ui/` | NX-Style's additions to Antora's default UI: header, footer, `css/nxstyle.css`.
 |===
 
@@ -32,6 +33,7 @@ Reference tables are generated from the code so they cannot drift from it:
 | `settings.adoc` | `NXStyle/nxstyle/config.py` (`DEFAULTS` and their comments)
 | `ribbon-*.adoc`, `applications.adoc` | `NXStyle/nxstyle/resources/ribbons/*.json`
 | `tutorial-*.adoc`, `tutorial-summary.adoc`, `tutorial-meta.adoc` | `docs/results/tutorials.json`
+| `tutorial-gallery.adoc` | The tutorial pages: title and last picture.
 |===
 
 They are not committed.
@@ -69,8 +71,42 @@ The build stops on any AsciiDoc warning (a broken cross reference, a missing inc
 * Screenshots come from the self-test and the tutorial replay, so they show the current UI. Name them after what they show (`ui-…`, `tutorial-X-…`).
 * Say what differs from NX plainly; no promises about what FreeCAD will do later.
 
-== Maintaining the overview
+[#pictures]
+== Pictures
 
+Every picture shows the real program: the tutorial replay and the self-test take them in FreeCAD's window.
+Nothing is drawn, generated or painted over; to change a picture, change the step that takes it and run it again.
+
+There are two kinds, both from `NXStyle/nxstyle/pictures.py`:
+
+`part`:: The model alone, for a result. 1600 × 1000 pixels, FreeCAD's trimetric view (35° up, 30° round) or the view the step needs, the model filling the picture with 9 % free round it, on NX-Style's light background. Sketches, datums and joint markers are hidden, and everything is put back afterwards.
+`window`:: The whole window, where a dialog, the ribbon or the navigator matters. The model is fitted when it would be small or cut off, a navigator that a wide dialog pushed open goes back to its usual width, and a part nobody gave a colour is shown in blue instead of FreeCAD's grey.
+
+The colours are few and quiet, so that a page of pictures looks like one set: a single part is blue (`#5B93BD`), an assembly takes blue, orange, steel, brass, teal, graphite and so on in this order, or the ones its tutorial names.
+Never publish a picture with a user's name, a home folder or a client's part in it: look at file dialogs, report texts and window titles.
+
+`docs/results/pictures.json` says which picture of the replay each picture of the documentation is.
+To retake some:
+
+[source,bash]
+----
+python launch_nx.py --tutorial out --tutorials BH,BI
+----
+
+[source,bash]
+----
+python tools/pictures.py out
+----
+
+`tools/ui_pictures.py` takes those of the user interface that no tutorial shows (its first lines say how).
+Use an output folder whose path names nobody: some reports print it.
+`python tools/pictures.py --list` names the few that none of them makes.
+Look at each new picture at full size before you commit it.
+On the site a click opens it at that size, so small text in a window may be small on the page, but it has to be sharp.
+
+The xref:tutorials/index.adoc[tutorial index] shows the last picture of every tutorial page, by the subjects in `GALLERY` (`tools/gen_docs.py`).
+
+== Maintaining the overview
 The overview's `page-role: home` selects the landing-page styles in `docs/ui/css/nxstyle.css`.
 Other pages keep Antora's sidebar and page outline.
 Keep the overview focused on entry points; put detailed options and limitations in the linked guides.

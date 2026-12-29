@@ -13,6 +13,24 @@ These commands existed before, but several asked for a selection first, blocked 
 * The *Analysis* checks stay open beside the model and follow it. Draft analysis finds real undercuts, and the DFM check measures walls everywhere and finds corners no cutter reaches. xref:modeling.adoc#checks[Read about checking a part].
 * *Layers* have *Move to Layer*, a work layer for new objects and your own categories. *Part Families* and the *Reuse Library* work from the part's own expressions and holes.
 
+== PMI that reads like a drawing
+
+PMI labels now lay themselves out in annotation planes round the part: sizes left and right with leaders that do not cross, distances with extension lines, frames under the size they belong to, datum triangles on their feature.
+Move a label and it stays where you put it; *Arrange Labels* lays them out again.
+xref:pmi.adoc#labels[How the layout works].
+
+image::tutorial-BJ-01-pmi.png[A bearing flange with datums, sizes, frames and lengths laid out automatically]
+
+== Examples to take apart
+
+Four new tutorials with parts drawn for them: a xref:tutorials/bh.adoc[fan rotor] with twisted blades, a xref:tutorials/bi.adoc[guide wheel] to assemble and explode, the xref:tutorials/bj.adoc[bearing flange] above and a xref:tutorials/bk.adoc[piston engine] at 3000 rpm.
+The last three open from the *Examples* groups of the Assemblies, PMI and Motion tabs. The xref:tutorials/index.adoc[tutorial index] now shows every result as a picture.
+
+*Edit Exploded View* moves parts further in an exploded view, one move after the other.
+The Information window opens as tall as its text, so the last line of a report is no longer cut off. Long sentences wrap at a width that can be read, and only a table makes the window wider.
+A drawing dimension that you hide and show again comes back whole; FreeCAD's own Show leaves its text and lines away.
+Lines and edges in the graphics window are drawn smoothly from the first start, and sketch colours follow the background, so that fully constrained curves can be read on a light one.
+
 == NX, JT and Parasolid files
 
 *File › Open* reads Siemens NX parts and assemblies, JT 8 to 10.5, Parasolid and PLM XML, without NX and without a schema file.
@@ -30,6 +48,12 @@ image::machine-running.png[The motorised arm running, with its signals in the di
 
 xref:machines.adoc[Read about motors, sensors and running machines].
 It is a virtual twin, not real time and not hardware in the loop.
+
+== Topology optimization of plates
+
+*Topology Optimization* on the Pre/Post ribbon takes a plate with its bores, locks and loads, and finds where the material is needed.
+The design grows on the plate while it is computed, and OK makes a body that you can edit, re-run and export as checked STEP.
+xref:topology-optimization.adoc[Read about topology optimization].
 
 == NX journals
 

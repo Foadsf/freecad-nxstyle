@@ -5,7 +5,7 @@ kbd:[Ctrl+Shift+M] opens the *Sheet Metal* application, as in NX.
 Its features come from FreeCAD's https://github.com/shaise/FreeCAD_SheetMetal[SheetMetal add-on] (LGPL), which NX-Style bundles in `vendor/FreeCAD_SheetMetal` and the launcher loads.
 NX-Style gives it NX's ribbon and names, and adds what NX keeps per part: the *Sheet Metal Preferences* and a *Flat Pattern* that uses them.
 
-image::tutorial-W-01-ribbon.png[The Sheet Metal application's Home tab]
+image::tutorial-W-01-ribbon.png[The Sheet Metal application with a bracket and its flat pattern]
 
 == The Home tab
 

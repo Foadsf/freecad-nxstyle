@@ -461,6 +461,7 @@ class MotionTutorials:
         self.mo_close()
         Gui.SendMsgToActiveView("ViewFit")
         self.mo_shot("BE_workspace.png")
+        self.result_picture("BE_workspace-part.png")
         self.step("Where the tool can get", where, SAME if "20000 positions" in text else FAIL, " ".join(text.split())[:500])
         self.wait = 300
 

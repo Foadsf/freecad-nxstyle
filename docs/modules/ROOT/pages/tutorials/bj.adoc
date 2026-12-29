@@ -1,0 +1,64 @@
+= Tutorial BJ: A bearing flange documented with 3D PMI
+:description: Document a bearing flange in 3D: datums, fits, geometric tolerances and lengths that lay themselves out round the part, and the inspection plan made from them.
+
+[horizontal]
+Source:: The part is ours: *PMI › Examples › Bearing Flange* opens it
+You learn:: Datum Feature Symbol, Feature Control Frame, Rapid Dimension with an ISO fit and a quantity, Inspection Plan, labels that arrange themselves
+Sizes:: Ø100 × 12 with a Ø56 boss to 40, a Ø35 bore and six Ø9 holes on Ø80
+
+image::tutorial-BJ-01-pmi.png[The bearing flange with its datums, sizes, frames and lengths]
+
+== Step by step
+
+=== 1. The part and its standard
+
+*PMI › Examples › Bearing Flange*. *Tolerancing* sets ISO and the general tolerance ISO 2768-mK for all that gets no tolerance of its own.
+
+=== 2. The mounting face
+
+Select the underside and click *Datum Feature Symbol*, letter A, MB2.
+Select it again: *Feature Control Frame*, Flatness, 0.03.
+The datum symbol hangs under the frame, as on a drawing.
+
+=== 3. The bearing's seat
+
+. Select the bore and click *Rapid Dimension*. Type `H7` as the fit and tick *Envelope*.
+. *Datum Feature Symbol*, letter B.
+. *Feature Control Frame*, Perpendicularity, Ø0.02 to A.
+
+=== 4. The boss
+
+*Rapid Dimension* with `h8`, then *Feature Control Frame*, Circular Runout, 0.05 to B.
+
+=== 5. The bolt holes
+
+Select one hole: *Rapid Dimension*, *Quantity* 6, fit `H13`.
+Then *Feature Control Frame*, Position, Ø0.2 to A and B.
+
+=== 6. Two lengths
+
+Select the underside and the top of the boss: *Rapid Dimension*, ±0.1.
+Select the underside and the top of the plate: ±0.05.
+
+You have not placed a single label. They stand in the Front and Top planes, clear of the part and of each other; click where a label should go to place it yourself, or drag it later.
+xref:pmi.adoc#labels[Where the labels go] explains the rules.
+
+image::tutorial-BJ-02-front.png[The labels of the Front plane, seen square on]
+
+=== 7. The inspection plan
+
+*Inspection Plan* lists every characteristic with its limits and a way to measure it. The balloons on the labels are the plan's numbers.
+
+image::tutorial-BJ-03-plan.png[The inspection plan of the bearing flange]
+
+== The replay
+
+include::partial$generated/tutorial-BJ.adoc[]
+
+include::partial$outcome-legend.adoc[]
+
+== What differs from NX
+
+* NX asks for the annotation plane first. Here each label finds its plane from the face it belongs to.
+* The inspection plan has no NX counterpart in this form.
+* The tolerances show the commands. They are plausible for a bearing seat, but not calculated for a load or a bearing.

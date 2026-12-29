@@ -26,11 +26,11 @@ FreeCAD 1.0+ · Separate settings profile · Free software
 
 [.nx-hero-visual]
 ====
-image::home-guide-bush-pmi.png[FreeCAD NX-Style with the PMI ribbon and a guide bush annotated with dimensions and geometric tolerances,link="{imagesdir}/home-guide-bush-pmi.png"]
+image::tutorial-BJ-01-pmi.png["A bearing flange in NX-Style with its datums, sizes, geometric tolerances and lengths in 3D",link="tutorials/bj.html"]
 
 [.nx-caption]
-Real parts. Documented intent. +
-xref:tutorials/t.adoc[Explore the guide bush and its 3D PMI →]
+Real parts. Documented intent. The labels laid themselves out. +
+xref:tutorials/bj.adoc[Annotate this bearing flange →]
 ====
 --
 
@@ -89,41 +89,76 @@ Work through a part, inspect the result and see what differs from NX. Each tutor
 --
 [.nx-tutorial-card]
 ====
-image::tutorial-AN-03-plate.png["Arbor Press Plate with a block, datum plane, datum axis and six holes",link="tutorials/an.html",loading=lazy]
+image::tutorial-BI-04-exploded.png["A guide wheel in an exploded view: bracket, axle, bushes, wheel and cap nut",link="tutorials/bi.html",loading=lazy]
 
 [.nx-kicker]
-SOLID MODELING / TUTORIAL AN
+ASSEMBLIES / TUTORIAL BI
 
-*xref:tutorials/an.adoc[Build an Arbor Press Plate →]*
+*xref:tutorials/bi.adoc[Assemble a guide wheel, then take it apart →]*
 
-Start with Block, add a datum plane and axis, then drill six holes.
+Six loose parts, one Fit after the other, a parts list and an exploded view.
 ====
 
 [.nx-tutorial-card]
 ====
-image::tutorial-AH-01-impeller.png[An impeller blade sketch defined by four tangent arcs,link="tutorials/ah.html",loading=lazy]
+image::tutorial-BH-03-fan.png[A fan rotor with nine twisted blades in a ring,link="tutorials/bh.html",loading=lazy]
 
 [.nx-kicker]
-SKETCHING / TUTORIAL AH
+SOLID MODELING / TUTORIAL BH
 
-*xref:tutorials/ah.adoc[Constrain an impeller blade →]*
+*xref:tutorials/bh.adoc[Model a fan rotor with twisted blades →]*
 
-Shape four arcs with tangent constraints, fixed geometry and precise radii.
+Skin one blade through three sections, then pattern it round the hub.
 ====
 
 [.nx-tutorial-card]
 ====
-image::tutorial-AL-04-rebuilt.png[A STEP import rebuilt as editable FreeCAD features with a Parameters spreadsheet,link="tutorials/al.html",loading=lazy]
+image::tutorial-BK-01-engine.png[A cutaway piston engine with its crankshaft and flywheel,link="tutorials/bk.html",loading=lazy]
 
 [.nx-kicker]
-DATA EXCHANGE / TUTORIAL AL
+MOTION / TUTORIAL BK
 
-*xref:tutorials/al.adoc[Send design intent through STEP →]*
+*xref:tutorials/bk.adoc[Run a piston engine at 3000 rpm →]*
 
-Export a parameter-driven plate, check the file and rebuild its supported history.
+Drive the crankshaft, watch the piston and check its stroke by hand.
+====
+
+[.nx-tutorial-card]
+====
+image::tutorial-AX-01-casing.png[The upper casing of an impeller,link="tutorials/ax.html",loading=lazy]
+
+[.nx-kicker]
+SOLID MODELING / TUTORIAL AX
+
+*xref:tutorials/ax.adoc[Build an impeller casing →]*
+
+Primitives, sketches and Boolean operations add up to a real housing.
+====
+
+[.nx-tutorial-card]
+====
+image::tutorial-R-05-frames.png[A tube and a grid of frames that open towards a point,link="tutorials/r.html",loading=lazy]
+
+[.nx-kicker]
+ALGORITHMIC MODELING / TUTORIAL R
+
+*xref:tutorials/r.adoc[Let a point shape a wall of frames →]*
+
+Wire a graph instead of drawing: the frames follow an attractor.
+====
+
+[.nx-tutorial-card]
+====
+image::tutorial-BA-01-pmi.png[An impeller with 3D PMI,link="tutorials/ba.html",loading=lazy]
+
+[.nx-kicker]
+DOCUMENTATION / TUTORIAL BA
+
+*xref:tutorials/ba.adoc[Put PMI on an impeller →]*
+
+Dimensions and tolerances on the model, then a drawing made from them.
 ====
 --
-
 [.nx-browse]
 xref:tutorials/index.adoc[Browse all tutorials →]
 

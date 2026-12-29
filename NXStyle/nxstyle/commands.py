@@ -2,6 +2,8 @@
 """FreeCAD commands that NX has and FreeCAD does not: Snap View, Invert Shown
 and Hidden, Show and Hide, Expressions, Repeat Command, background presets."""
 
+import re
+
 import FreeCAD as App
 import FreeCADGui as Gui
 
@@ -495,6 +497,37 @@ class ObjectInfo:
         show_information(object_information())
 
 
+PROSE_WIDTH = 900           # px: a sentence longer than this wraps; about 120 characters are as many as one reads in a line
+
+
+def is_table_row(text):
+    """Whether a line has columns: a wide gap inside it."""
+    return re.search(r"\S {3,}\S", text) is not None
+
+
+def information_size(widths, line, extra, main, tables=()):
+    """(width, height) of the Information window: as wide as its widest table row, so a table keeps its columns; sentences
+    wrap at PROSE_WIDTH; all within the main window. widths: of the lines; line: the height of one; extra: what surrounds
+    the text; tables: the indices of the lines that are table rows."""
+    tables = set(tables)
+    need = max(w if i in tables else min(w, PROSE_WIDTH) for i, w in enumerate(widths))
+    wide = min(max(560, need + extra[0]), max(560, int(0.85 * main[0])))
+    room = wide - extra[0]
+    word = min(80, room // 4)            # a wrapped line ends up to a word short of the edge
+    rows = sum(1 if w <= room else -(-w // (room - word)) for w in widths)
+    return wide, min(max(150, rows * line + extra[1]), max(360, int(0.75 * main[1])))
+
+
+def information_line(box):
+    """The height (px) a line of the text box takes, as Qt lays it out."""
+    from .qt import QtWidgets
+    page, wrap = box.document(), box.lineWrapMode()
+    box.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)      # a first line wrapped in a box not shown yet counts as one
+    tall = page.documentLayout().blockBoundingRect(page.firstBlock()).height()
+    box.setLineWrapMode(wrap)
+    return int(-(-tall // 1))
+
+
 def show_information(text):
     """NX's Information window: a non-modal text window (also echoed to the Report view)."""
     from .qt import QtCore, QtGui, QtWidgets
@@ -511,12 +544,25 @@ def show_information(text):
     dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     dlg.setObjectName("NXInformation")
     dlg.setWindowTitle("Information")
-    dlg.resize(560, 360)
     lay = QtWidgets.QVBoxLayout(dlg)
     box = QtWidgets.QPlainTextEdit(text)
     box.setReadOnly(True)
-    box.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+    font = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
+    crisp = QtGui.QFont("Consolas", font.pointSize())         # reads better than Windows' Courier New
+    if QtGui.QFontInfo(crisp).family() == "Consolas":
+        font = crisp
+    box.setFont(font)
     lay.addWidget(box)
+    metrics, edge = QtGui.QFontMetrics(font), lay.contentsMargins()
+    # the height a line really takes: the font's own line spacing is a pixel short, so the last line of a report was cut
+    line = information_line(box)
+    lines = text.splitlines() or [""]
+    main = Gui.getMainWindow().size()
+    # room for the document's margins, the frame and a scroll bar
+    dlg.resize(*information_size([metrics.horizontalAdvance(s) for s in lines], line,
+                                 (edge.left() + edge.right() + 44, edge.top() + edge.bottom() + 24),
+                                 (main.width(), main.height()),
+                                 [i for i, s in enumerate(lines) if is_table_row(s)]))
     dlg.show()
     _info_dialog = dlg
     return dlg
@@ -1425,6 +1471,12 @@ class EditParameters:
         return hole_ui.editable(sel[0]) if len(sel) == 1 else None
 
     @staticmethod
+    def _topopt():
+        from . import topopt_ui
+        sel = Gui.Selection.getSelection()
+        return sel[0] if len(sel) == 1 and topopt_ui.editable(sel[0]) is not None else None
+
+    @staticmethod
     def _modelling():
         """A dress-up (Edge Blend, Chamfer, Draft, Shell), Pattern, Mirror or Rib feature:
         (module, feature) for its NX dialog. Rib is checked before the controller, whose
@@ -1484,6 +1536,12 @@ class EditParameters:
         if hole is not None:
             Gui.Selection.clearSelection()
             hole_ui.start(feature=hole)
+            return
+        topopt = self._topopt()
+        if topopt is not None:
+            from . import topopt_ui
+            Gui.Selection.clearSelection()
+            topopt_ui.start(existing=topopt)
             return
         modelling = self._modelling()
         if modelling is not None:
@@ -1604,7 +1662,7 @@ def register(apps):
                    clearance, collector_ui, dfm_check_ui, direct_ui, drafting_ui, dressup_ui, gdt_ui, inertia_dfa_ui, layers_ui, model_compare_ui, model_health_ui, motion_ui, move_ui,
                    msa_ui, nx_prt_ui, parametric_ui, part_family_ui, pattern_ui, pmi_ui, package_ui, position_ui,
                    primitive_ui, sheetmetal_ui, sketch_ui, stackup_ui, surface_analysis_ui, thread_ui,
-                   titleblock_ui, tol_alloc_ui, tolerance_nd_ui)
+                   titleblock_ui, tol_alloc_ui, tolerance_nd_ui, topopt_ui)
     table.update(collector_ui.COMMANDS)
     table.update(cad_exchange_ui.COMMANDS)
     table.update(nx_prt_ui.COMMANDS)
@@ -1619,6 +1677,7 @@ def register(apps):
     table.update(assembly_config_ui.COMMANDS)
     table.update(tolerance_nd_ui.COMMANDS)
     table.update(tol_alloc_ui.COMMANDS)
+    table.update(topopt_ui.COMMANDS)
     table.update(layers_ui.COMMANDS)
     # tranche 2 modelling interiors: the single NX Edge Blend dialog supersedes the
     # collector-then-stock route; Chamfer/Draft/Shell/Pattern/Mirror replace stock dialogs
@@ -1649,6 +1708,8 @@ def register(apps):
     table["NXStyle_DatumFeatureSymbol"] = gdt_ui.DatumFeatureSymbol()
     table["NXStyle_ToleranceStackup"] = stackup_ui.ToleranceStackup()
     table.update(pmi_ui.COMMANDS)
+    from . import samples
+    table.update(samples.COMMANDS)
     table.update(parametric_ui.COMMANDS)
     table["NXStyle_PublishPackage"] = package_ui.PublishPackage()
     table.update(carbon_ui.commands())

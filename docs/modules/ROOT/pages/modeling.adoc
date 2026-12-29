@@ -4,7 +4,7 @@
 The *Modeling* application is FreeCAD's PartDesign workbench with NX's ribbon.
 kbd:[Ctrl+M] switches to it from any other application.
 
-image::tutorial-E-saddle-bracket.png[The Saddle Bracket in Modeling, features renamed in the Part Navigator]
+image::tutorial-E-saddle-bracket.png[The Saddle Bracket of tutorial E after its design changes]
 
 == A new part
 

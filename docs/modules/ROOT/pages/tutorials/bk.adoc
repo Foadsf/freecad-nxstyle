@@ -1,0 +1,55 @@
+= Tutorial BK: A piston engine at 3000 rpm
+:description: Run a cutaway piston engine: joints and links from an ordinary assembly, a driver at 3000 rpm, the solved stroke against its closed form, animation and a graph.
+
+[horizontal]
+Source:: The engine is ours: *Motion › Examples › Piston Engine* opens it
+You learn:: Mechanism Check, Solution, Driver, Solve, Animation, Graph
+Needs:: JModelica, installed once (xref:motion.adoc#install[how])
+Sizes:: Crank radius 25, rod 88 between the pins, piston Ø44, in steel
+
+image::tutorial-BK-01-engine.png[The piston engine, its cylinder cut open]
+
+== Step by step
+
+=== 1. The engine
+
+*Application › Motion*, then *Examples › Piston Engine*. The crankcase is cut open to show what moves. Three Revolute joints, _Main_, _BigEnd_ and _SmallEnd_, and a Slider, _Cylinder_, hold the crankshaft, the rod and the piston.
+
+=== 2. What moves
+
+*Mechanism Check* finds 1 degree of freedom: the crankshaft's angle decides everything else.
+
+=== 3. Two turns at full speed
+
+*Solution*: 0.04 s, 360 steps.
+
+Select the joint _Main_ and click *Driver*: *Constant*, 18000 deg/s, which is 3000 rpm.
+
+=== 4. Solve
+
+*Solve* compiles the model and runs it. The piston's stroke is 50 mm, twice the crank radius.
+
+At every instant its height can be checked by hand. With the crank at the angle _a_ above the horizontal, the crank pin is _r_ cos _a_ beside the axis, so the piston pin is _r_ sin _a_ + √(_l_² − _r_² cos² _a_) above the crankshaft. The table below gives the largest difference.
+
+=== 5. Watch it run
+
+In the *Animation* dialog, *Speed* 0.02 shows a fiftieth of the real speed. *Play*; *Close* puts the parts back.
+
+image::tutorial-BK-02-animation.png[The engine in the Animation dialog]
+
+=== 6. Travel and torque
+
+*Graph*, and tick _Cylinder displacement_ and _Main driver torque_. Nothing burns here: the torque is only what it takes to speed the rod and the piston up and slow them down again.
+
+image::tutorial-BK-03-graph.png[The piston's travel and the torque at the crankshaft over two turns]
+
+== The replay
+
+include::partial$generated/tutorial-BK.adoc[]
+
+include::partial$outcome-legend.adoc[]
+
+== What differs from NX
+
+* NX Motion works in a simulation file with links of its own. Here the assembly's parts are the links.
+* The solver is a Modelica model that you can read, edit and solve again (xref:motion.adoc[]).

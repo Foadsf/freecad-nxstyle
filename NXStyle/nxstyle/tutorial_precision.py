@@ -28,6 +28,17 @@ def _out():
     return os.environ.get("NXSTYLE_TUTORIAL_OUT", "")
 
 
+def set_aside(path):
+    """Rename what an earlier replay left at path (path.1, path.2 ...), so that this one starts without it."""
+    if not os.path.exists(path):
+        return None
+    n = 1
+    while os.path.exists(f"{path}.{n}"):
+        n += 1
+    os.rename(path, f"{path}.{n}")
+    return f"{path}.{n}"
+
+
 class PrecisionTutorials:
     """Mixin for tutorial.Replay."""
 
@@ -235,7 +246,7 @@ class PrecisionTutorials:
     def s_profile(self):
         import Part
         import Sketcher
-        sk = self.edited_sketch()
+        sk = self.sketch_opened()
         if sk is None:
             raise RuntimeError("no sketch in edit")
         pts = self.S_PROFILE + [self.S_PROFILE[0]]
@@ -1025,6 +1036,8 @@ class PrecisionTutorials:
         App.setActiveDocument(doc.Name)
         Gui.getDocument(doc.Name)
         self._v_root = os.path.join(_out(), "V_project")
+        for name in ("V_project", "packages", "packages_reissued"):   # its releases would be this run's too
+            set_aside(os.path.join(_out(), name))
         os.makedirs(self._v_root, exist_ok=True)
         doc.saveAs(os.path.join(self._v_root, "GuideBush.FCStd"))
         self._v_doc = doc
@@ -1268,8 +1281,21 @@ class PrecisionTutorials:
                                         subfolder="packages_reissued", state="Obsolete")
         self.wait = 400
 
+    def v_history_picture(self):
+        """The project's versions and releases beside the part, for the documentation."""
+        from .tutorial import qtest
+        try:
+            Gui.activateView("Gui::View3DInventor", True)
+            self.shell.ribbon.select("PLM")
+            self.v_panel().raise_()
+            qtest().qWait(800)
+            self.shot("V_history.png")
+        except Exception as e:
+            self.info["V_history.png"] = str(e)
+
     def v_done(self):
         import csv
+        self.v_history_picture()
         rows = {}
         for rev, folder in (("A", self._v_pkg_a2), ("B", self._v_pkg_b)):
             try:
@@ -1490,6 +1516,7 @@ class PrecisionTutorials:
         self.view().viewIsometric()
         self.fit()
         QtWidgets.QApplication.processEvents()
+        self.shot("W_window.png")
         self.check_drawn("The bracket and its flat pattern in the graphics window", "W_bracket.png")
         App.ActiveDocument.save()
 
@@ -1821,14 +1848,10 @@ class PrecisionTutorials:
         self.wait = 300
 
     def x_tidy_labels(self):
-        """Labels keep their offset from their feature, so features that moved carry them out of the
-        column: put them back, one row each, as dragging them would."""
-        from . import pmi_ui
-        objs = [self._x_pmi[k] for k in ("hole1", "slot", "pin1", "pin2") if k in self._x_pmi]
-        for o in objs:
-            o.LabelOffset = App.Vector()
-        for o in objs:
-            o.LabelOffset = pmi_ui.default_offset(o)
+        """Labels keep their offset from their feature, so features that moved carry them along: PMI > Arrange
+        Labels lays them out again."""
+        Gui.Selection.clearSelection()
+        self.click_ribbon("Arrange Labels", "PMI")
 
     def x_base(self):
         self.x_rebuild(200.0, True)
@@ -1878,10 +1901,16 @@ class PrecisionTutorials:
         self.wait = 300
 
     def x_show(self):
+        from . import pmi_ui
+        labels = [p.ViewObject for p in pmi_ui.all_pmi(App.ActiveDocument) if p.ViewObject.Visibility]
+        for vo in labels:                            # the picture is of the parts: the labels reach far past them
+            vo.Visibility = False
         self.view().viewIsometric()
         self.fit()
         QtWidgets.QApplication.processEvents()
         self.check_drawn("The bench, the module on its pins and the beam", "X_layout.png")
+        for vo in labels:
+            vo.Visibility = True
         App.ActiveDocument.save()
 
     # ================================================================ tutorial Y

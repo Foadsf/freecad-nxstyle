@@ -92,40 +92,9 @@ def rotate(q, v):
     return (v[0] + w * t[0] + c[0], v[1] + w * t[1] + c[1], v[2] + w * t[2] + c[2])
 
 
-def label_point(corners, size, direction, up, row):
-    """Where the row-th PMI label of a view sits: a column left of the part as the view shows it, rows
-    downwards from its top edge, in the plane through the part's centre facing the viewer.
-    corners: the 8 corners of the part's box."""
-    right, u, _ = frame(direction, up)
-    xs = [_dot(c, right) for c in corners]
-    ys = [_dot(c, u) for c in corners]
-    centre = tuple(sum(c[i] for c in corners) / len(corners) for i in range(3))
-    along_r = min(xs) - 0.35 * size - _dot(centre, right)
-    along_u = max(ys) + 0.1 * size - 0.14 * size * row - _dot(centre, u)
-    return tuple(centre[i] + right[i] * along_r + u[i] * along_u for i in range(3))
-
-
-def label_row(corners, size, direction, up, point, exact=False):
-    """The row a label at point is in (the inverse of label_point); exact: unrounded, for a label that
-    spans rows and sits between them."""
-    _, u, _ = frame(direction, up)
-    top = max(_dot(c, u) for c in corners) + 0.1 * size
-    r = (top - _dot(point, u)) / (0.14 * size)
-    return r if exact else round(r)
-
-
-def rows_taken(centre, span):
-    """The rows a label spanning span rows, centred at row centre, occupies."""
-    first = round(centre - (span - 1) / 2)
-    return set(range(first, first + span))
-
-
-def free_rows(used, span):
-    """The first run of span rows none of which is used; returns the centre row of the run."""
-    r = 0
-    while any(x in used for x in range(r, r + span)):
-        r += 1
-    return r + (span - 1) / 2
+def square(direction):
+    """Whether a view looks straight along a model axis (Front, Top ...), not obliquely (Isometric)."""
+    return max(abs(c) for c in _unit(direction)) > 1 - 1e-6
 
 
 def shown(views, work):

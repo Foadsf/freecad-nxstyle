@@ -15,7 +15,10 @@ image::tutorial-G-shaft-support.png[The Shaft Support assembly]
 . The Bearing: *Touch/Align* on its bottom face, *Align Axes* on both holes. After the first axis it can still turn; after the second it cannot.
 . The Collar: Touch/Align, Align Axes, *Parallel*.
 . Two Cap-Screws: *Align/Lock* on the hole axis, Touch/Align on the counterbore's seat.
-. A change to the Bearing reaches the assembly; *Reports › Bill of Materials* lists the parts.
+. A change to the Bearing reaches the assembly. *Exploded View* lifts the Collar and a Cap-Screw, and *Restore Assembly* puts them back.
+. *Reports › Bill of Materials* lists the parts.
+
+image::tutorial-G-exploded.png[The Collar and a Cap-Screw lifted out of the Shaft Support]
 
 == Step by step
 
@@ -27,5 +30,5 @@ include::partial$outcome-legend.adoc[]
 
 * There is no *Show Degrees of Freedom*: the replay moves a part, solves, and checks whether it stays or snaps back.
 * A Parallel joint between faces that start exactly perpendicular is dropped by FreeCAD 1.1.4's solver; delete it, turn the part a little, apply it again (G11).
-* *Exploded View* takes a direction and one distance for the picked components; the tutorial moves them separately, so G16 is skipped.
+* *Exploded View* moves the parts you pick a distance along an axis, one move after the other in the same view. There is no Auto-explode by constraints.
 * The parts list is a spreadsheet rather than a table on the drawing.

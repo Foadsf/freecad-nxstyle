@@ -63,6 +63,8 @@ Live dimensions (*Aligned Dimension*) and *Custom Preview* colours have no Katyd
 
 image::tutorial-R-04-baked.png[The baked tube and frames]
 
+image::tutorial-R-05-frames.png[The tube and its 72 frames without the canvas: the frames open towards the attractor]
+
 == The replay
 
 include::partial$generated/tutorial-R.adoc[]

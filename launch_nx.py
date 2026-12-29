@@ -1376,7 +1376,7 @@ TUTORIAL_OUTCOMES = ("same", "differs", "missing", "limit", "skipped", "FAILED")
 TUTORIAL_KEYS = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R",
                  "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH",
                  "AJ", "AK", "AL", "AM", "AN", "AO", "AP", "AQ", "AR", "AS", "AT", "AU", "AV", "AW", "AX",
-                 "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG")
+                 "AY", "AZ", "BA", "BB", "BC", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BK")
 
 # A run's time limit grows with what it plans to do, so adding self-test steps or tutorials does not push a
 # healthy run over a fixed limit, while a run that hangs still ends. The self-test's 87 steps took 679 s on an
@@ -1922,7 +1922,7 @@ def main(argv: list[str] | None = None) -> int:
                          "BB Hex bolt drawing: hidden lines, dimensions, a thread note with a leader (runs AQ first), "
 
                          "BC release to manufacturing in Carbon (runs T and V first), "
-                         "BD a crank-rocker linkage driven and solved in Motion, BE a robot arm taught two moves, BF the linkage's accuracy and clearance, BG the lightest linkage for a swing (these need JModelica))")
+                         "BD a crank-rocker linkage driven and solved in Motion, BE a robot arm taught two moves, BF the linkage's accuracy and clearance, BG the lightest linkage for a swing (these need JModelica), BH a fan rotor, BI a guide wheel assembled and exploded, BJ a bearing flange with 3D PMI, BK a piston engine (needs JModelica))")
     ap.add_argument("--keep-open", action="store_true", help="with --smoke-test: leave FreeCAD open afterwards")
     ap.add_argument("--require-all", action="store_true",
                     help="with --smoke-test: a check skipped because this FreeCAD lacks what it needs (no pythonocc, "

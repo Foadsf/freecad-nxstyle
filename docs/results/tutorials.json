@@ -52,9 +52,9 @@
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
    "n": 7,
    "nx": "Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs",
-   "replay": "D key, values applied",
+   "replay": "D key + MB1 on the right edge; Cancel; values applied",
    "outcome": "differs",
-   "detail": "D starts FreeCAD's Dimension tool. FreeCAD does not show NX's dynamic dimensions on click, and there is no 'scale the whole sketch to the first dimension?' prompt"
+   "detail": "D, then the line: the Dimension dialog opens with its length (18.7 mm). The value is typed in that dialog, not on the dimension, and its option scales a fresh sketch to the first dimension"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -118,7 +118,7 @@
    "nx": "Slot depth 0.75, OK",
    "replay": "'lengthEdit' = 19.05 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "volume 121366.7 mm^3, expected 121366.7; 1 solid(s); same solid as the reference: 0 mm³ differ, box within 0 mm, 12 faces (12 in the reference)"
+   "detail": "volume 121366.7 mm^3, expected 121366.7; 1 solid(s); same solid as the reference: 0 mm³ differ, box within 7.1e-15 mm, 12 faces (12 in the reference)"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -134,7 +134,7 @@
    "nx": "Save (Ctrl+S)",
    "replay": "file name given once by script (the system file dialog is not driven); a change, then the Ctrl+S key",
    "outcome": "same",
-   "detail": "Adjuster.FCStd rewritten by Ctrl+S (1.1 s later), part unmodified afterwards (modified before the key: True); FreeCAD format, not .prt"
+   "detail": "Adjuster.FCStd rewritten by Ctrl+S: the file holds the change and the part is unmodified afterwards (modified before the key: True); FreeCAD format, not .prt"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -444,7 +444,7 @@
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
    "n": 8,
    "nx": "Plane = the back face (on the YZ plane), OK; Unite",
-   "replay": "plane 'Base YZ-plane', MB2 = OK",
+   "replay": "plane 'YZ-plane', MB2 = OK",
    "outcome": "same",
    "detail": "volume 102158.6 mm^3, expected 102158.6; 1 solid(s); inside a Body the mirror unites by itself, so NX's separate Unite step is not needed"
   },
@@ -478,13 +478,13 @@
    "nx": "Pattern Feature, Layout = Circular",
    "replay": "leader selected + ribbon 'Home › Pattern > Circular Pattern'",
    "outcome": "differs",
-   "detail": "NX has one Pattern Feature with a Layout list; FreeCAD has separate linear and circular buttons"
+   "detail": "Circular Pattern opens the Pattern Feature dialog with Layout = Circular"
   },
   {
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
    "n": 13,
    "nx": "Axis X, Count and Span: 5 over 360°, OK",
-   "replay": "axis 'Base X-axis', 'spinOccurrences' = 5, MB2 = OK",
+   "replay": "axis 'X-axis', 'nxPatternCount' = 5, MB2 = OK",
    "outcome": "same",
    "detail": "volume 98136.6 mm^3, expected 98136.6; 1 solid(s)"
   },
@@ -494,7 +494,7 @@
    "nx": "The finished part is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "12.6% of the view shows the part"
+   "detail": "12.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
@@ -836,7 +836,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 12,
    "nx": "Radius 1 = 0.15, OK",
-   "replay": "'filletRadius' = 3.81 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 3.81 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 324249.4 mm^3, expected 324249.3; 1 solid(s)"
   },
@@ -852,15 +852,15 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 14,
    "nx": "Thickness 0.125, OK",
-   "replay": "'Value' = 3.175 mm, 'Make thickness inwards' on (default), MB2 = OK",
+   "replay": "'nxShellThickness' = 3.175 mm, MB2 = OK",
    "outcome": "limit",
-   "detail": "FreeCAD 1.1.4 does not shell the part after the edge blend (FreeCAD: 'Input error: Failed to make thick solid'); the same faces and thickness work before the blend (next steps). NX shells it in the book's order"
+   "detail": "FreeCAD 1.1.4 does not shell the part after the edge blend (FreeCAD: 'Failed to make thick solid'); the same faces and thickness work before the blend (next steps). NX shells it in the book's order"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 15,
    "nx": "Workaround: undo the shell and the blend",
-   "replay": "Ctrl+Z x2",
+   "replay": "Ctrl+Z x1",
    "outcome": "differs",
    "detail": "back to the part before the edge blend"
   },
@@ -876,7 +876,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 17,
    "nx": "Thickness 0.125, OK (before the blend)",
-   "replay": "'Value' = 3.175 mm, 'Make thickness inwards' on (default), MB2 = OK",
+   "replay": "'nxShellThickness' = 3.175 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 75365.9 mm^3 (solid 324425.9); outer box kept True; 1.6 mm inside each wall is material [True, True, True, True], deeper in is hollow [True, True, True, True, True]"
   },
@@ -892,9 +892,9 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 19,
    "nx": "Radius 1 = 0.15, OK (after the shell)",
-   "replay": "'filletRadius' = 3.81 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 3.81 mm, MB2 = OK",
    "outcome": "limit",
-   "detail": "volume 75352.7 mm^3, 13.24 mm^3 rounded off; inside the previous box True; feature valid False; no Part API reference (it failed: class StdFail_NotDone BRep_API: command not done); FreeCAD 1.1.4 refuses this round on the shelled walls"
+   "detail": "volume 75365.9 mm^3, 0.00 mm^3 rounded off; inside the previous box True; feature valid False; no Part API reference (it failed: class StdFail_NotDone BRep_API: command not done); FreeCAD 1.1.4 refuses this round on the shelled walls"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
@@ -908,7 +908,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 21,
    "nx": "Radius 1 = 0.10, OK (after the shell)",
-   "replay": "'filletRadius' = 2.54 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 2.54 mm, MB2 = OK",
    "outcome": "differs",
    "detail": "volume 75284.3 mm^3, expected 75284.3; 1 solid(s); the workaround changes the design: R0.10 instead of the book's R0.15"
   },
@@ -942,15 +942,15 @@
    "nx": "Pattern Feature, Layout = Linear, select the cut, MB2",
    "replay": "leader selected + ribbon 'Home › Pattern > Pattern Feature'",
    "outcome": "differs",
-   "detail": "FreeCAD's Linear Pattern is the Linear layout of NX's Pattern Feature"
+   "detail": "the cut is selected first; NX starts the command, then selects"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 26,
    "nx": "Direction 1: X, Count 5, Pitch -0.58; Use Direction 2: Y, Count 10, Pitch -0.25; OK",
-   "replay": "X axis {'axis': 'Base X-axis', 'mode': 'Spacing', 'count typed': 5, 'spacing': 0.58, 'reversed': True}; 'enableCheckbox'; Y axis {'axis': 'Base Y-axis', 'mode': 'Spacing', 'count typed': 10, 'spacing': 0.25, 'reversed': True}; MB2 = OK",
+   "replay": "Direction 1 (X axis) {'layout': 'Linear', 'count': 'nxPatternCount', 'mode': 'Pitch', 'pitch': 'nxPatternPitch', 'reversed': 'nxPatternReversed'}; Direction 2 (Y axis) {'ticked': 'nxPatternSecond', 'count': 'nxPatternCount2', 'mode': 'Pitch', 'pitch': 'nxPatternPitch2', 'reversed': 'nxPatternReversed2'}; MB2 = OK",
    "outcome": "same",
-   "detail": "volume 73645.6 mm^3, expected 73645.6; 1 solid(s); feature counts {'Occurrences': 5, 'Occurrences2': 10, 'Offset': 14.732, 'Offset2': 6.35, 'SpacingPattern': '[14.732]', 'SpacingPattern2': '[6.35]', 'Spacings': '[-1.0, -1.0, -1.0, -1.0]', 'Spacings2': '[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]'}; NX's negative pitch is FreeCAD's spacing with Reverse"
+   "detail": "volume 73645.6 mm^3, expected 73645.6; 1 solid(s); feature counts {'Occurrences': 5, 'Occurrences2': 10, 'Offset': 14.732, 'Offset2': 6.35, 'SpacingPattern': '[0.0]', 'SpacingPattern2': '[0.0]', 'Spacings': '[-1.0, -1.0, -1.0, -1.0]', 'Spacings2': '[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]'}; NX's negative pitch is the pitch with Reverse Direction"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
@@ -1004,7 +1004,7 @@
    "tutorial": "G: Shaft Support assembly (metric parts of the replay's own)",
    "n": 5,
    "nx": "Touch Align: Bearing bottom face to the Base-Plate top face",
-   "replay": "ribbon 'Assemblies › Assembly Constraints > Touch Align', Face5 + Face3, MB2 = OK",
+   "replay": "Face5 + Face3 selected, ribbon 'Assemblies › Assembly Constraints > Touch/Align', OK",
    "outcome": "same",
    "detail": "joint Distance; Bearing now from z = 0.000 mm"
   },
@@ -1028,7 +1028,7 @@
    "tutorial": "G: Shaft Support assembly (metric parts of the replay's own)",
    "n": 8,
    "nx": "Add Component: Collar, Constrain, Touch Align on the boss's top face",
-   "replay": "ribbon 'Assemblies › Assembly > Add Component' + 'Assemblies › Assembly Constraints > Touch Align', Face2 + Face15",
+   "replay": "ribbon 'Assemblies › Assembly > Add Component', Face2 + Face15 selected, 'Assemblies › Assembly Constraints > Touch/Align', OK",
    "outcome": "same",
    "detail": "Collar from z = 35.000 mm"
   },
@@ -1068,7 +1068,7 @@
    "tutorial": "G: Shaft Support assembly (metric parts of the replay's own)",
    "n": 13,
    "nx": "Touch Align: the head on the counterbore's seat",
-   "replay": "'Assemblies › Assembly Constraints > Touch Align', Face2 + Face16",
+   "replay": "Face2 + Face16 selected, 'Assemblies › Assembly Constraints > Touch/Align', OK",
    "outcome": "same",
    "detail": "head underside at z = 15.000 mm; moved 7 mm and solved: back True"
   },
@@ -1084,7 +1084,7 @@
    "tutorial": "G: Shaft Support assembly (metric parts of the replay's own)",
    "n": 15,
    "nx": "Touch Align: the head on the counterbore's seat",
-   "replay": "'Assemblies › Assembly Constraints > Touch Align', Face2 + Face16",
+   "replay": "Face2 + Face16 selected, 'Assemblies › Assembly Constraints > Touch/Align', OK",
    "outcome": "same",
    "detail": "head underside at z = 15.000 mm; moved 7 mm and solved: back True"
   },
@@ -1092,9 +1092,9 @@
    "tutorial": "G: Shaft Support assembly (metric parts of the replay's own)",
    "n": 16,
    "nx": "Exploded view: New Explosion, Collar 1.5 in and a Cap-Screw 2.0 in up; Auto-explode",
-   "replay": "-",
-   "outcome": "skipped",
-   "detail": "FreeCAD 1.1's New Explosion moves parts only by dragging a 3D handle (no distance field like NX's); the replay does not drag 3D handles"
+   "replay": "ribbon 'Assemblies › Exploded Views > Exploded View', Along Z, for each part; again with nothing selected, Restore Assembly",
+   "outcome": "differs",
+   "detail": "types New Exploded View, Edit Exploded View, Saved Exploded View; moved up 38.1 and 50.8 mm; back in place True. There is no Auto-explode by constraints"
   },
   {
    "tutorial": "G: Shaft Support assembly (metric parts of the replay's own)",
@@ -1118,7 +1118,7 @@
    "nx": "The assembly is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "20.0% of the view shows the part"
+   "detail": "19.6% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
@@ -1140,9 +1140,9 @@
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
    "n": 3,
    "nx": "Drafting Preferences: ASME standard",
-   "replay": "Preferences > TechDraw > Dimensions > Standard and Style = ASME Inlined",
-   "outcome": "differs",
-   "detail": "was ISO Oriented; NX sets the drafting standard in Drafting Preferences"
+   "replay": "ribbon 'Home › Drawing > Drafting Preferences', Drafting Standard = ASME, This Sheet Only, OK",
+   "outcome": "same",
+   "detail": "was ISO"
   },
   {
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
@@ -1172,39 +1172,39 @@
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
    "n": 7,
    "nx": "Basic dimension 25.4 (C to the hole)",
-   "replay": "two vertices + ribbon 'Home › Dimension > Horizontal', then basic",
+   "replay": "two vertices + ribbon 'Home › Dimension > Horizontal', Dimension = Basic, OK",
    "outcome": "differs",
-   "detail": "measured 25.4; NX: Basic is a Tolerance type in the dimension dialog, TechDraw: the Theoretical Exact property draws the box"
+   "detail": "measured 25.4; NX: Basic is a Tolerance type in the dimension dialog; here it is under Presentation"
   },
   {
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
    "n": 8,
    "nx": "Basic dimension 50.8 (hole spacing)",
-   "replay": "two vertices + ribbon 'Home › Dimension > Horizontal', then basic",
+   "replay": "two vertices + ribbon 'Home › Dimension > Horizontal', Dimension = Basic, OK",
    "outcome": "differs",
-   "detail": "measured 50.800000000000004; NX: Basic is a Tolerance type in the dimension dialog, TechDraw: the Theoretical Exact property draws the box"
+   "detail": "measured 50.800000000000004; NX: Basic is a Tolerance type in the dimension dialog; here it is under Presentation"
   },
   {
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
    "n": 9,
    "nx": "Basic dimension 25.4 (B to the hole)",
-   "replay": "two vertices + ribbon 'Home › Dimension > Vertical', then basic",
+   "replay": "two vertices + ribbon 'Home › Dimension > Vertical', Dimension = Basic, OK",
    "outcome": "differs",
-   "detail": "measured 25.4; NX: Basic is a Tolerance type in the dimension dialog, TechDraw: the Theoretical Exact property draws the box"
+   "detail": "measured 25.4; NX: Basic is a Tolerance type in the dimension dialog; here it is under Presentation"
   },
   {
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
    "n": 10,
    "nx": "Basic dimension 50.8 (hole spacing)",
-   "replay": "two vertices + ribbon 'Home › Dimension > Vertical', then basic",
+   "replay": "two vertices + ribbon 'Home › Dimension > Vertical', Dimension = Basic, OK",
    "outcome": "differs",
-   "detail": "measured 50.800000000000004; NX: Basic is a Tolerance type in the dimension dialog, TechDraw: the Theoretical Exact property draws the box"
+   "detail": "measured 50.800000000000004; NX: Basic is a Tolerance type in the dimension dialog; here it is under Presentation"
   },
   {
    "tutorial": "H: GD&T plate drawing (book in inches, typed in mm)",
    "n": 11,
    "nx": "Hole note: 4X Ø12.954-13.716 (.510-.540 in)",
-   "replay": "hole edge + ribbon 'Home › Dimension > Diameter'; 4X and ±0.381 in the dimension's properties",
+   "replay": "hole edge + ribbon 'Home › Dimension > Diameter'; Tolerance = Symmetric 0.381, Decimals 3, Prefix 4X, OK",
    "outcome": "differs",
    "detail": "diameter 13.335; FreeCAD shows Ø13.335 ±0.381 (NX can also show the limits 13.716/12.954)"
   },
@@ -1276,9 +1276,9 @@
    "tutorial": "I: The Gasket (millimetres)",
    "n": 3,
    "nx": "Profile (outline), Circle, Line ending on the bottom line, tangent to the circle",
-   "replay": "Z key + 4 MB1 clicks, O key + 2 clicks, L key + 2 clicks, MB2 after each",
+   "replay": "Z key + 4 MB1 clicks, O key + 2 clicks, L key + 2 clicks, MB2 after each; line + circle selected, ribbon Tangent",
    "outcome": "same",
-   "detail": "geometry ['GeomCircle', 'GeomLineSegment', 'GeomLineSegment', 'GeomLineSegment', 'GeomLineSegment']; tangent picked up while drawing True"
+   "detail": "geometry ['GeomCircle', 'GeomLineSegment', 'GeomLineSegment', 'GeomLineSegment', 'GeomLineSegment']; tangent picked up while drawing False; Tangent applied: [('Tangent', 4, 1, 3, 0)]"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1286,7 +1286,7 @@
    "nx": "Extend: the top line up to the circle, MB2",
    "replay": "E key, MB1 near the line's end, MB1 on the circle, MB2",
    "outcome": "same",
-   "detail": "line now ends at x = 94.949 (meets the circle at 94.953)"
+   "detail": "line now ends at x = 94.906 (meets the circle at 94.913)"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1294,7 +1294,7 @@
    "nx": "Quick Trim: the bottom line past the slanted line, the lower part of the circle, MB2",
    "replay": "T key, MB1 on each part to remove, MB2",
    "outcome": "same",
-   "detail": "bottom line now ends at x = 88.798 (slanted line at 88.798); 1 arc, 0 full circle; outline closed True; geometry 5 -> 5"
+   "detail": "bottom line now ends at x = 88.837 (slanted line at 88.837); 1 arc, 0 full circle; outline closed True; geometry 5 -> 5"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1302,7 +1302,7 @@
    "nx": "The book's dimensions: centre in line with the top line (0.0), its horizontal location, the radius, the corner on the origin; horizontal/vertical constraints confirmed; fully defined",
    "replay": "constraints: centre on the top line, radius, horizontal location of the centre, height of the centre, angle of the slanted line; H/V: Vertical 1 implied, Horizontal 2",
    "outcome": "same",
-   "detail": "centre -1.287 -> -0.000 mm from the top line; outline closed True; solver: 'Fully constrained' (0 DoF). NX sets a 0.0 location dimension; FreeCAD has a point-on-object constraint for it; implied already: left edge on the origin, bottom edge on the origin"
+   "detail": "centre -1.329 -> -0.000 mm from the top line; outline closed True; solver: 'Fully constrained' (0 DoF). NX sets a 0.0 location dimension; FreeCAD has a point-on-object constraint for it; implied already: left edge on the origin, bottom edge on the origin"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1318,7 +1318,7 @@
    "nx": "Finish Sketch, End 5 mm, OK",
    "replay": "Ctrl+Q, 'lengthEdit' = 5 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "volume 56106.6 mm^3, expected 56106.6; 1 solid(s); outline area 11221.3 mm^2"
+   "detail": "volume 56168.2 mm^3, expected 56168.2; 1 solid(s); outline area 11233.6 mm^2"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1334,7 +1334,7 @@
    "nx": "Project Curve (the whole face), Offset 15 mm, Reverse Direction to the inside, OK",
    "replay": "9 edges projected; ribbon 'Sketch › Edit Curve > Offset Curve', 'Add offset constraint', MB1 15 mm inside; Select Redundant Constraints + Delete; offset dimension typed 15",
    "outcome": "differs",
-   "detail": "9 projected curves, 9 offset curves; the click gave 14.802 mm. FreeCAD's own offset constraints left the sketch unsolvable (solver: 'Redundant constraints:'; selected ['Constraint17']); after deleting it the sketch solves (True). NX types the distance and flips the side with Reverse Direction; FreeCAD takes the side and distance from the click, the exact value from its offset dimension"
+   "detail": "9 projected curves, 9 offset curves; the click gave 14.699 mm. FreeCAD's own offset constraints left the sketch unsolvable (solver: 'Redundant constraints:'; selected ['Constraint17']); after deleting it the sketch solves (True). NX types the distance and flips the side with Reverse Direction; FreeCAD takes the side and distance from the click, the exact value from its offset dimension"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1350,15 +1350,15 @@
    "nx": "Boolean Subtract, Reverse Direction, Through All, inner loop only, OK",
    "replay": "'Through all', MB2 = OK",
    "outcome": "same",
-   "detail": "volume 29310.1 mm^3, expected 29310.1; 1 solid(s); the projected outline is reference geometry here, so only the inner loop cuts"
+   "detail": "volume 29327.4 mm^3, expected 29327.4; 1 solid(s); the projected outline is reference geometry here, so only the inner loop cuts"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
    "n": 13,
    "nx": "Change the overall height to 150 mm: the offset follows",
-   "replay": "the centre's height dimension: 78.39 -> 119.99 (+ R30.01 = 150)",
+   "replay": "the centre's height dimension: 78.39 -> 119.93 (+ R30.07 = 150)",
    "outcome": "same",
-   "detail": "overall height 108.398 -> 150.0000 mm; inner loop 15.0 mm inside the outline"
+   "detail": "overall height 108.462 -> 150.0000 mm; inner loop 15.0 mm inside the outline"
   },
   {
    "tutorial": "I: The Gasket (millimetres)",
@@ -1366,7 +1366,7 @@
    "nx": "The part is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.2% of the view shows the part"
+   "detail": "5.3% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "J: Parametric constraints and relations (book in inches, typed in mm)",
@@ -1422,7 +1422,7 @@
    "nx": "Undo, then Coincident: the left corner on the sketch origin",
    "replay": "Ctrl+Z (DoF back to 2); Vertex1 + origin + ribbon 'Sketch › Constraints > Coincident'",
    "outcome": "same",
-   "detail": "corner at (0.000, -0.000); DoF 0; 'Fully constrained'"
+   "detail": "corner at (0.000, 0.000); DoF 0; 'Fully constrained'"
   },
   {
    "tutorial": "J: Parametric constraints and relations (book in inches, typed in mm)",
@@ -1502,23 +1502,23 @@
    "nx": "The part is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.4% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "6.5% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "K: Parameter-driven flat bar (Leake, book in inches, typed in mm)",
    "n": 1,
    "nx": "Tools > Expressions (Ctrl+E): L = 48, N = 5, D = 2 (in)",
-   "replay": "Ctrl+E opens NXStyle's Expressions sheet; names and values typed into its cells",
+   "replay": "Ctrl+E opens the Expressions dialog; names and formulas typed into its list",
    "outcome": "differs",
-   "detail": "cells {'A2': \"'L\", 'B2': '=1219.2 mm', 'A3': \"'N\", 'B3': '5', 'A4': \"'D\", 'B4': '=50.8 mm'}; NX lists expressions in a dialog, FreeCAD keeps them in a spreadsheet"
+   "detail": "values {'L': '1219.2 mm', 'N_holes': '5', 'D': '50.8 mm'}; N refused in the dialog () and renamed N_holes, as a unit symbol cannot be an expression name here"
   },
   {
    "tutorial": "K: Parameter-driven flat bar (Leake, book in inches, typed in mm)",
    "n": 2,
    "nx": "Names L, N, D and the equation hole_spacing = (L - 2D)/(N - 1)",
-   "replay": "alias per value cell (cell properties); equation typed into B5",
+   "replay": "equation added as an expression in the dialog",
    "outcome": "differs",
-   "detail": "hole_spacing = 279.400 mm (279.400 expected, the book's 11 in); names refused: N (Invalid alias: a unit symbol, newton); used {'L': 'L', 'N': 'N_holes', 'D': 'D'}"
+   "detail": "hole_spacing = 279.400 mm (279.400 expected, the book's 11 in); used {'L': 'L', 'N': 'N_holes', 'D': 'D'}"
   },
   {
    "tutorial": "K: Parameter-driven flat bar (Leake, book in inches, typed in mm)",
@@ -1564,7 +1564,7 @@
    "tutorial": "K: Parameter-driven flat bar (Leake, book in inches, typed in mm)",
    "n": 8,
    "nx": "Hole Ø0.5 through",
-   "replay": "'Diameter' = 12.7 mm, 'Through all', MB2 = OK",
+   "replay": "'nxHoleDiameter' = 12.7 mm, 'Through All', MB2 = OK",
    "outcome": "same",
    "detail": "volume 784970.3 mm^3, expected 784970.3; 1 solid(s)"
   },
@@ -1572,7 +1572,7 @@
    "tutorial": "K: Parameter-driven flat bar (Leake, book in inches, typed in mm)",
    "n": 9,
    "nx": "Rectangular array of the hole: count N, spacing hole_spacing",
-   "replay": "hole + ribbon 'Home › Pattern > Pattern Feature', X axis, {'axis': 'Base X-axis', 'mode': 'Spacing', 'count typed': 5, 'spacing': 11.0}; count and spacing tied to N and hole_spacing (f(x))",
+   "replay": "hole + ribbon 'Home › Pattern > Pattern Feature', X axis, {'count': 'nxPatternCount', 'mode': 'Pitch', 'pitch': 'nxPatternPitch'}; count and spacing tied to N and hole_spacing (f(x))",
    "outcome": "differs",
    "detail": "length 1219.200 mm, 5 holes, first at 50.800 mm, last 1168.400 mm, pitch 279.4000 mm (279.4000 wanted); volume 778535 mm^3 (778535 wanted); NX: the array's count and pitch fields take the expression names directly"
   },
@@ -1580,7 +1580,7 @@
    "tutorial": "K: Parameter-driven flat bar (Leake, book in inches, typed in mm)",
    "n": 10,
    "nx": "Configuration B: L 36, N 8, D 1",
-   "replay": "values typed into the sheet's cells",
+   "replay": "values edited in the Expressions dialog",
    "outcome": "same",
    "detail": "length 914.400 mm, 8 holes, first at 25.400 mm, last 889.000 mm, pitch 123.3714 mm (123.3714 wanted); volume 577064 mm^3 (577064 wanted)"
   },
@@ -1590,7 +1590,7 @@
    "nx": "The part is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "2.9% of the view shows the part"
+   "detail": "2.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "L: The Locator (millimetres)",
@@ -1606,7 +1606,7 @@
    "nx": "File > Applications > Modeling",
    "replay": "ribbon 'Application › Design > Modeling'",
    "outcome": "same",
-   "detail": "application modeling; the new part stays the active one: True (Unnamed1 : 1[*])"
+   "detail": "application modeling; the new part stays the active one: True (Unnamed : 1[*])"
   },
   {
    "tutorial": "L: The Locator (millimetres)",
@@ -1667,14 +1667,6 @@
   {
    "tutorial": "L: The Locator (millimetres)",
    "n": 10,
-   "nx": "(FreeCAD) the projected edge to reference",
-   "replay": "ribbon 'Convert To/From Reference'",
-   "outcome": "differs",
-   "detail": "profile edges 2 -> 1. FreeCAD 1.1 projects a picked edge as defining geometry, which would leave an open wire; NX makes regions"
-  },
-  {
-   "tutorial": "L: The Locator (millimetres)",
-   "n": 11,
    "nx": "End 40, Boolean Unite, Flip (upward), OK",
    "replay": "'lengthEdit' = 40 mm, 'checkBoxReversed' on, MB2 = OK",
    "outcome": "same",
@@ -1682,7 +1674,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 12,
+   "n": 11,
    "nx": "Extrude, the top face of the cylinder",
    "replay": "select Face6 + ribbon 'Home › Feature > Extrude (Subtract)'",
    "outcome": "differs",
@@ -1690,7 +1682,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 13,
+   "n": 12,
    "nx": "Circle on the sketch origin, MB2; diameter 30",
    "replay": "O key + 2 MB1 clicks + MB2; diameter applied",
    "outcome": "differs",
@@ -1698,7 +1690,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 14,
+   "n": 13,
    "nx": "Boolean Subtract, Through All, Flip (downward), OK",
    "replay": "'Through all', MB2 = OK",
    "outcome": "same",
@@ -1706,7 +1698,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 15,
+   "n": 14,
    "nx": "Hole (a placed feature): Simple, a point on the base's top face",
    "replay": "select Face5 + ribbon 'Home › Feature > Hole'",
    "outcome": "differs",
@@ -1714,7 +1706,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 16,
+   "n": 15,
    "nx": "Location dimensions 25 and 30",
    "replay": "O key + 2 MB1 clicks + MB2; centre placed by values",
    "outcome": "differs",
@@ -1722,15 +1714,15 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 17,
+   "n": 16,
    "nx": "Diameter 20, Depth Limit = Through Body, OK",
-   "replay": "'Diameter' = 20 mm, 'Through all', MB2 = OK",
+   "replay": "'nxHoleDiameter' = 20 mm, 'Through All', MB2 = OK",
    "outcome": "same",
    "detail": "volume 87076.9 mm^3, expected 87076.9; 1 solid(s)"
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 18,
+   "n": 17,
    "nx": "Extrude, the right vertical face of the base",
    "replay": "select Face3 + ribbon 'Home › Feature > Extrude (Subtract)'",
    "outcome": "differs",
@@ -1738,7 +1730,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 19,
+   "n": 18,
    "nx": "More > Project Curve: the top and bottom edges, OK",
    "replay": "ribbon 'Project Curve' + MB1 on each edge + MB2",
    "outcome": "same",
@@ -1746,7 +1738,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 20,
+   "n": 19,
    "nx": "Rectangle aligned to the top and bottom edges; dimensions 15 and 20",
    "replay": "R key + 2 MB1 clicks + MB2; on the projected edges; values applied",
    "outcome": "same",
@@ -1754,15 +1746,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 21,
-   "nx": "(FreeCAD) the projected edges to reference",
-   "replay": "ribbon 'Convert To/From Reference'",
-   "outcome": "differs",
-   "detail": "profile edges 6 -> 4"
-  },
-  {
-   "tutorial": "L: The Locator (millimetres)",
-   "n": 22,
+   "n": 20,
    "nx": "Subtract, End = Until Next (into the hole), OK",
    "replay": "'To first' (FreeCAD's Until Next), MB2 = OK",
    "outcome": "limit",
@@ -1770,7 +1754,7 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 23,
+   "n": 21,
    "nx": "Workaround: the slot's depth = 25 (to the hole's axis)",
    "replay": "slot selected + ribbon 'Home › Edit Feature > Edit Parameters', 'Dimension', 'lengthEdit' = 25 mm, MB2 = OK",
    "outcome": "same",
@@ -1778,11 +1762,11 @@
   },
   {
    "tutorial": "L: The Locator (millimetres)",
-   "n": 24,
+   "n": 22,
    "nx": "The finished Locator is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "22.5% of the view shows the part"
+   "detail": "22.6% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "M: The U-Bracket, parent/child relations (book in inches, typed in mm)",
@@ -2022,7 +2006,7 @@
    "nx": "The U-Bracket is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "13.1% of the view shows the part"
+   "detail": "13.2% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "N: The U-Bracket drawing, associative (book in inches, typed in mm)",
@@ -2046,7 +2030,7 @@
    "nx": "Base View: Front; View Style: hidden lines dashed 0.35, visible lines 0.70; place it low on the sheet",
    "replay": "body selected + ribbon 'Home › View > Base View', MB2; the view's style properties",
    "outcome": "differs",
-   "detail": "16 visible, 34 hidden edges. NX sets the style in the view's Settings dialog; TechDraw has Hard Hidden and the line widths in the view's properties"
+   "detail": "16 visible, 0 hidden edges. NX sets the style in the view's Settings dialog; TechDraw has Hard Hidden and the line widths in the view's properties"
   },
   {
    "tutorial": "N: The U-Bracket drawing, associative (book in inches, typed in mm)",
@@ -2084,9 +2068,9 @@
    "tutorial": "N: The U-Bracket drawing, associative (book in inches, typed in mm)",
    "n": 8,
    "nx": "Drafting Preferences: dimension text Horizontal (ANSI)",
-   "replay": "Preferences > TechDraw > Dimensions > Standard and Style = ASME Inlined",
+   "replay": "ribbon 'Home › Drawing > Drafting Preferences', Drafting Standard = ASME, This Sheet Only, OK",
    "outcome": "differs",
-   "detail": "was ASME Inlined"
+   "detail": "was ISO; the standard sets the text's direction, NX also has it as a setting of its own"
   },
   {
    "tutorial": "N: The U-Bracket drawing, associative (book in inches, typed in mm)",
@@ -2494,7 +2478,7 @@
    "nx": "File > New (Ctrl+N), Model template",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": ""
+   "detail": "new document ['Unnamed'], with a Body: True"
   },
   {
    "tutorial": "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)",
@@ -2582,7 +2566,7 @@
    "nx": "Requirement: the groove takes a DIN 471 ring for a Ø10 shaft, so A-B >= 1.1",
    "replay": "Minimum ticked, 1.1 typed",
    "outcome": "differs",
-   "detail": "verdict: worst case FAILS, adjusted RSS FAILS; Monte Carlo 2,230 ppm out (100000 assemblies). The book states no requirement: this one shows what the numbers mean"
+   "detail": "verdict: worst case FAILS, adjusted RSS FAILS; Monte Carlo 2,120 ppm out (100000 assemblies). The book states no requirement: this one shows what the numbers mean"
   },
   {
    "tutorial": "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)",
@@ -2614,7 +2598,7 @@
    "nx": "The pin and its stack-up loop in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "10.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "10.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2726,7 +2710,7 @@
    "nx": "The bush with its PMI in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.3% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "4.5% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2734,7 +2718,7 @@
    "nx": "PMI > STEP with PMI: the bush and its PMI as STEP AP242 data",
    "replay": "ribbon 'PMI › Exchange > STEP with PMI', the file name typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; read back by OpenCASCADE: {'datums': 2, 'dimensions': 4, 'geometric_tolerances': 2}. NX writes PMI to STEP AP242 too; FreeCAD's own STEP export drops it. The envelope Ⓔ and the ISO 2768 note have no semantic AP242 form in OpenCASCADE and are listed as not written"
+   "detail": "schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; read back by OpenCASCADE: {'datums': 2, 'dimensions': 4, 'geometric_tolerances': 2}. NX writes PMI to STEP AP242 too; FreeCAD's own STEP export drops it. The envelope Ⓔ and the ISO 2768 note have no semantic AP242 form in OpenCASCADE and are listed as not written"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2886,7 +2870,7 @@
    "nx": "Publish the release package of rev A",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev A (Released)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2910,7 +2894,7 @@
    "nx": "Compare V1 with V2",
    "replay": "ribbon 'PLM › Versions > Compare', From V1, To V2",
    "outcome": "same",
-   "detail": "1 document changed · 7 feature changes: GuideBush | Dimension004: Added · DrawViewDimension | Dimension001: Deleted · DrawViewDimension | Diameter 16.000: 2 parameters |   Callout: Ø16.000 H7 (+0.018/0) Ⓔ  →  Ø16.000 F7 (+0.034/+0.016) Ⓔ |   Fit: H7  →  F7 | ToleranceStackup: 8 parameters |   AdjustedMax: 0.0363213  →  0.0523213 |   AdjustedMin: 0.00467873  →  0.0206787 |   Nominal: 0.0205  →  0.0365 |   RSSMax: 0.0310475  →  0.0470475 "
+   "detail": "1 document changed · 5 feature changes: GuideBush | Dimension004: Added · DrawViewDimension | Dimension001: Deleted · DrawViewDimension | Diameter 16.000: 2 parameters |   Callout: Ø16.000 H7 (+0.018/0) Ⓔ  →  Ø16.000 F7 (+0.034/+0.016) Ⓔ |   Fit: H7  →  F7 | ToleranceStackup: 8 parameters |   AdjustedMax: 0.0363213  →  0.0523213 |   AdjustedMin: 0.00467873  →  0.0206787 |   Nominal: 0.0205  →  0.0365 |   RSSMax: 0.0310475  →  0.0470475 "
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2924,9 +2908,9 @@
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
    "n": 10,
    "nx": "Releases: rev A marked obsolete",
-   "replay": "ribbon 'PLM › Release > Releases', row A, 'Mark obsolete', Yes",
+   "replay": "ribbon 'PLM › Release > Releases', row A, 'Obsolete...', reason 'Replaced by rev B', Obsolete",
    "outcome": "same",
-   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]"
+   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; reason 'Replaced by rev B'"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2934,7 +2918,7 @@
    "nx": "Publish the release package of rev B",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev B (Released)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_B.FCStd, model/BUSH-100_B.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: F7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_B.FCStd, model/BUSH-100_B.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: F7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2942,7 +2926,7 @@
    "nx": "Publish rev A again (now obsolete), after the change",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev A (Obsolete)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -3006,7 +2990,7 @@
    "nx": "The bracket and its flat pattern in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "13.4% of the view shows the part"
+   "detail": "13.4% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "W: Sheet metal, the actuator bracket and its flat pattern (Shih ch. 13)",
@@ -3070,7 +3054,7 @@
    "nx": "The bench, the module on its pins and the beam",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "2.4% of the view shows the part"
+   "detail": "6.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "Y: PMI in model views",
@@ -3230,7 +3214,7 @@
    "nx": "The imported plate with its PMI",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.5% of the view shows the part"
+   "detail": "5.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AA: Composite position of a hole pattern, evaluated from CMM data",
@@ -3286,7 +3270,7 @@
    "nx": "The cover plate with its composite frame",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.8% of the view shows the part"
+   "detail": "7.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AB: Measurement capability: uncertainty, TUR, guard bands and gauge studies",
@@ -3350,7 +3334,7 @@
    "nx": "The bearing plate with its PMI",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.5% of the view shows the part"
+   "detail": "6.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AC: The title block and revision block from the release (runs T and V first)",
@@ -3366,7 +3350,7 @@
    "nx": "Drafting > Populate Title Block: from release B, the revision block from the releases",
    "replay": "ribbon 'Home › Drawing > Populate Title Block'; the fields come filled; 'Revision block' ticked; OK button",
    "outcome": "differs",
-   "detail": "dialog: {'drawing_number': 'BUSH-100', 'revision_index': 'B', 'title': 'Guide bush', 'general_tolerances': 'ISO 2768-mK'}; sheet: number BUSH-100, rev B, Released, by NX-Style replay, tolerancing 'ISO 2768-mK'; revision block rows [('A', 'Guide bush', '2026-10-26', 'NX-Style replay'), ('B', 'ECO-001: bore F7', '2026-10-26', 'NX-Style replay')]. NX: Populate Title Block from DB_PART_NO and DB_PART_REV (Teamcenter); here from Strata"
+   "detail": "dialog: {'drawing_number': 'BUSH-100', 'revision_index': 'B', 'title': 'Guide bush', 'general_tolerances': 'ISO 2768-mK'}; sheet: number BUSH-100, rev B, Released, by NX-Style replay, tolerancing 'ISO 2768-mK'; revision block rows [('A', 'Guide bush', '2026-12-28', 'NX-Style replay'), ('B', 'ECO-001: bore F7', '2026-12-28', 'NX-Style replay')]. NX: Populate Title Block from DB_PART_NO and DB_PART_REV (Teamcenter); here from Strata"
   },
   {
    "tutorial": "AD: A laser-cut tray with tabs and slots (LCInterlocking)",
@@ -3374,7 +3358,7 @@
    "nx": "File > New (Ctrl+N)",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed1']"
   },
   {
    "tutorial": "AD: A laser-cut tray with tabs and slots (LCInterlocking)",
@@ -3430,7 +3414,7 @@
    "nx": "Export the outlines for the laser cutter (File > Export)",
    "replay": "the outlines exported as SVG (FreeCAD's importSVG, what File > Export > SVG runs)",
    "outcome": "differs",
-   "detail": "Tray_flat.svg: 108 paths for 5 outlines, 28612 bytes. NX writes DXF from File > Export; FreeCAD writes DXF the same way, SVG needs no extra library"
+   "detail": "Tray_flat.svg: 108 paths for 5 outlines, 29872 bytes. NX writes DXF from File > Export; FreeCAD writes DXF the same way, SVG needs no extra library"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3438,7 +3422,7 @@
    "nx": "File > New (Ctrl+N), Model template",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed5']"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3462,7 +3446,7 @@
    "nx": "Finish Sketch: the Extrude dialog, Boolean inferred None (New Body)",
    "replay": "Ctrl+Q; the NX command box above FreeCAD's Pad panel",
    "outcome": "same",
-   "detail": "Boolean 'None' (list enabled True); Intersect offered but disabled True; status 'None (a new body): ready (OK or MB2 commits one undo step)'; OK enabled True; not supported shown: True"
+   "detail": "Boolean 'None' (list enabled True); Intersect offered and enabled True; status 'None (a new body): ready (OK or MB2 commits one undo step)'; OK enabled True; not supported shown: True"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3493,12 +3477,20 @@
    "n": 8,
    "nx": "Boolean Intersect",
    "replay": "chose 'Intersect' in the Boolean list",
-   "outcome": "differs",
-   "detail": "refused in the panel, not approximated: 'Intersect refused: Intersect is not offered: PartDesign has no intersecting extrude, and NX-Style does not approximate it.'; Boolean back to 'Unite', the Pad unchanged True"
+   "outcome": "same",
+   "detail": "Boolean 'Intersect', Common wrapper ['Intersect'], status 'Intersect leaves nothing: the extrusion does not meet the target body'"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
    "n": 9,
+   "nx": "Boolean back to Unite",
+   "replay": "chose 'Unite' in the Boolean list",
+   "outcome": "same",
+   "detail": "Boolean 'Unite', Common wrappers left [], status 'Unite: ready (OK or MB2 commits one undo step)', OK True"
+  },
+  {
+   "tutorial": "AE: One Extrude, every way (command controller acceptance)",
+   "n": 10,
    "nx": "End = Value 10, Boolean Unite, OK",
    "replay": "'lengthEdit' = 10 mm, MB2 = OK",
    "outcome": "same",
@@ -3506,7 +3498,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 10,
+   "n": 11,
    "nx": "Top face, Extrude (X): rectangle 8 x 6 near the corner",
    "replay": "select face + X; R key + 2 MB1 clicks + MB2; sizes applied",
    "outcome": "same",
@@ -3514,7 +3506,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 11,
+   "n": 12,
    "nx": "Boolean Subtract (was inferred Unite)",
    "replay": "'Subtract' in the Boolean list",
    "outcome": "same",
@@ -3522,7 +3514,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 12,
+   "n": 13,
    "nx": "End = Value 5 into the part, OK",
    "replay": "'lengthEdit' = 5 mm, MB2 = OK",
    "outcome": "same",
@@ -3530,15 +3522,15 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 13,
+   "n": 14,
    "nx": "Extrude (X), pick the XC-ZC plane (Type Filter set to Edge before)",
    "replay": "X key, plane row + MB2",
    "outcome": "same",
-   "detail": "picked XZ-plane (Base plane); Type Filter during the command: 'Edge', gate None, enabled False"
+   "detail": "picked XZ-plane (Base plane); Type Filter during the command: 'No Selection Filter', gate None, enabled False"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 14,
+   "n": 15,
    "nx": "Circle 6 mm radius, 100 mm from the part",
    "replay": "O key + 2 MB1 clicks + MB2; size applied",
    "outcome": "same",
@@ -3546,7 +3538,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 15,
+   "n": 16,
    "nx": "Inferred Unite with a section that misses the part; MB2",
    "replay": "MB2 = OK",
    "outcome": "same",
@@ -3554,7 +3546,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 16,
+   "n": 17,
    "nx": "Boolean None (a new body)",
    "replay": "'None' in the Boolean list",
    "outcome": "same",
@@ -3562,7 +3554,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 17,
+   "n": 18,
    "nx": "End = Value 15, Boolean None (a new body), OK",
    "replay": "'lengthEdit' = 15 mm, MB2 = OK",
    "outcome": "same",
@@ -3570,7 +3562,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 18,
+   "n": 19,
    "nx": "MB3 on the first Extrude in the Part Navigator > Edit Parameters",
    "replay": "MB3 menu entry",
    "outcome": "same",
@@ -3578,7 +3570,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 19,
+   "n": 20,
    "nx": "Preview 35 mm, then Cancel",
    "replay": "'lengthEdit' = 35 mm, Cancel button",
    "outcome": "same",
@@ -3586,7 +3578,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 20,
+   "n": 21,
    "nx": "Design change: Edit Parameters, End 20 -> 25, OK",
    "replay": "ribbon 'Home › Edit Feature > Edit Parameters' (panel True), 'lengthEdit' = 25 mm, MB2 = OK",
    "outcome": "same",
@@ -3594,7 +3586,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 21,
+   "n": 22,
    "nx": "Undo (Ctrl+Z) twice, Redo (Ctrl+Y) twice",
    "replay": "Ctrl+Z, Ctrl+Z, Ctrl+Y, Ctrl+Y",
    "outcome": "same",
@@ -3602,7 +3594,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 22,
+   "n": 23,
    "nx": "Command Finder: 'Extrude (Subtract)', Enter; Cancel the plane pick",
    "replay": "typed into the Command Finder + Enter; Cancel button",
    "outcome": "same",
@@ -3610,7 +3602,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 23,
+   "n": 24,
    "nx": "Save (Ctrl+S)",
    "replay": "file name given once by script (the system file dialog is not driven); a change, then the Ctrl+S key",
    "outcome": "same",
@@ -3618,7 +3610,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 24,
+   "n": 25,
    "nx": "Reopen the part",
    "replay": "close, File > Open (by script)",
    "outcome": "same",
@@ -3626,7 +3618,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 25,
+   "n": 26,
    "nx": "Reopened part: Edit Parameters on the pocket, 12 mm, Esc",
    "replay": "ribbon 'Home › Edit Feature', typed 12, Esc",
    "outcome": "same",
@@ -3670,7 +3662,7 @@
    "nx": "Equal Length: the two slanted lines, then the two long vertical lines",
    "replay": "two lines + ribbon 'Sketch › Constraints > Equal', twice",
    "outcome": "same",
-   "detail": "slanted 67.07 / 67.07, verticals 124.45 / 124.45 mm; DoF 13"
+   "detail": "slanted 67.27 / 67.27, verticals 124.63 / 124.63 mm; DoF 13"
   },
   {
    "tutorial": "AF: Arbor Press Base (NX 12 for Engineering Design, 3.5.1)",
@@ -3678,7 +3670,7 @@
    "nx": "Collinear, then Equal Length: the two bottom lines",
    "replay": "two lines + ribbon 'Sketch › Constraints > Collinear'; two lines + 'Equal'",
    "outcome": "same",
-   "detail": "the bottom lines 0.0000 mm apart (Collinear added 1 point-on-curve constraint, solver 0), lengths 38.77 / 38.77 mm; DoF 11"
+   "detail": "the bottom lines 0.0000 mm apart (Collinear added 1 point-on-curve constraint, solver 0), lengths 40.24 / 40.24 mm; DoF 11"
   },
   {
    "tutorial": "AF: Arbor Press Base (NX 12 for Engineering Design, 3.5.1)",
@@ -3686,7 +3678,7 @@
    "nx": "Tangent: the arc and each vertical line at its ends (only where it is missing)",
    "replay": "arc + line + ribbon 'Tangent' where missing",
    "outcome": "same",
-   "detail": "already tangent from Profile: ['Edge2']; added [('Edge4', 0)]; arc radius 21.670 mm about (0.000, 0.000); DoF 10"
+   "detail": "already tangent from Profile: ['Edge2']; added [('Edge4', 0)]; arc radius 21.456 mm about (0.000, 0.000); DoF 10"
   },
   {
    "tutorial": "AF: Arbor Press Base (NX 12 for Engineering Design, 3.5.1)",
@@ -3702,7 +3694,7 @@
    "nx": "Collinear, then Equal: the two short lines at the top",
    "replay": "two lines + ribbon 'Sketch › Constraints > Collinear'; two lines + 'Equal'",
    "outcome": "same",
-   "detail": "the top lines 0.0000 mm apart (Collinear added 1 point-on-curve constraint, solver 0), lengths 16.06 / 16.06 mm; DoF 8; the notch's two sides are then equal too (the book's last Equal is implied)"
+   "detail": "the top lines 0.0000 mm apart (Collinear added 1 point-on-curve constraint, solver 0), lengths 14.99 / 14.99 mm; DoF 8; the notch's two sides are then equal too (the book's last Equal is implied)"
   },
   {
    "tutorial": "AF: Arbor Press Base (NX 12 for Engineering Design, 3.5.1)",
@@ -3710,7 +3702,7 @@
    "nx": "Rapid Dimension: eight dimensions, then the values, biggest first; the sketch is fully defined",
    "replay": "picks + ribbon 'Sketch › Constraints > Distance', the value typed in FreeCAD's dimension dialog, 8 times",
    "outcome": "differs",
-   "detail": "height 190.94, width 130, side 125, top 95, notch width 65, notch depth 65, slot 40, centre 35; DoF 0, fully constrained True ('Fully constrained'); corners within 1.5e-13 mm of the book's figure. NX places all dimensions first and edits them; FreeCAD asks for each value as the dimension is made"
+   "detail": "height 190.94, width 130, side 125, top 95, notch width 65, notch depth 65, slot 40, centre 35; DoF 0, fully constrained True ('Fully constrained'); corners within 1.3e-13 mm of the book's figure. NX places all dimensions first and edits them; FreeCAD asks for each value as the dimension is made"
   },
   {
    "tutorial": "AF: Arbor Press Base (NX 12 for Engineering Design, 3.5.1)",
@@ -3742,7 +3734,7 @@
    "nx": "Create a new file in inches (Impeller_lower_casing)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed1']"
   },
   {
    "tutorial": "AG: Impeller Lower Casing (NX 12 for Engineering Design, 3.5.2; book in inches, typed in mm)",
@@ -3806,7 +3798,7 @@
    "nx": "Move Curve: the 4 curves, Distance 0.5 along YC, Copy Original",
    "replay": "4 curves selected + ribbon 'Sketch › Edit Curve > Move Curve', base point, offset typed",
    "outcome": "same",
-   "detail": "4 copies made; largest error 5.2e-06 mm"
+   "detail": "4 copies made; largest error 6.6e-05 mm"
   },
   {
    "tutorial": "AG: Impeller Lower Casing (NX 12 for Engineering Design, 3.5.2; book in inches, typed in mm)",
@@ -3822,7 +3814,7 @@
    "nx": "Move Curve: the lower curve, -1.5 along YC, Copy Original",
    "replay": "4 curves selected + ribbon 'Sketch › Edit Curve > Move Curve', base point, offset typed",
    "outcome": "same",
-   "detail": "4 copies made; largest error 6.6e-05 mm"
+   "detail": "4 copies made; largest error 5.3e-06 mm"
   },
   {
    "tutorial": "AG: Impeller Lower Casing (NX 12 for Engineering Design, 3.5.2; book in inches, typed in mm)",
@@ -3838,7 +3830,7 @@
    "nx": "Move Curve: the outer end line, -0.5 along XC, Copy Original",
    "replay": "1 curves selected + ribbon 'Sketch › Edit Curve > Move Curve', base point, offset typed",
    "outcome": "same",
-   "detail": "1 copies made; largest error 5.6e-07 mm"
+   "detail": "1 copies made; largest error 4.1e-07 mm"
   },
   {
    "tutorial": "AG: Impeller Lower Casing (NX 12 for Engineering Design, 3.5.2; book in inches, typed in mm)",
@@ -3910,7 +3902,7 @@
    "nx": "Arc by Center and Endpoints: R1.5 about the origin point, R0.5 about the other point",
    "replay": "A key, MB1 on the centre point, the start, round to the end, MB2 (twice)",
    "outcome": "same",
-   "detail": "arcs made; centres on the points True; radii 1.482, 0.526 in (sized below)"
+   "detail": "arcs made; centres on the points True; radii 1.461, 0.498 in (sized below)"
   },
   {
    "tutorial": "AH: Impeller (NX 12 for Engineering Design, 3.5.3; book in inches, typed in mm)",
@@ -3942,7 +3934,7 @@
    "nx": "Rapid Dimension: the radii 1.5 and 0.5 at the ends, 18 and 15 between",
    "replay": "arc + ribbon 'Radius / Diameter', the value typed in FreeCAD's dialog, 4 times",
    "outcome": "same",
-   "detail": "R18, R15, R1.5, R0.5; DoF 0 ('Fully constrained'); every arc within 1.9e-13 mm of the solved figure (centres, radii, ends)"
+   "detail": "R18, R15, R1.5, R0.5; DoF 0 ('Fully constrained'); every arc within 2.1e-13 mm of the solved figure (centres, radii, ends)"
   },
   {
    "tutorial": "AH: Impeller (NX 12 for Engineering Design, 3.5.3; book in inches, typed in mm)",
@@ -3966,7 +3958,7 @@
    "nx": "A new part (mm)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed3']"
   },
   {
    "tutorial": "AJ: Circular Base (NX 12 for Engineering Design, exercise 3.6.1)",
@@ -4006,7 +3998,7 @@
    "nx": "Each semicircle's centre on its axis, its radius, and its distance from the middle",
    "replay": "centre + axis + 'Coincident', arc + 'Radius / Diameter', centre + origin + 'Distance', per slot",
    "outcome": "differs",
-   "detail": "12 of 12 constraints; semicircles within 4.4e-21 mm; DoF 4 (the outer ends stay free outside the disc); added by hand: top: Vertical on a side (1); right: Horizontal on a side (1); bottom: Vertical on a side (1); left: Horizontal on a side (1)"
+   "detail": "12 of 12 constraints; semicircles within 2.5e-21 mm; DoF 4 (the outer ends stay free outside the disc); added by hand: top: Vertical on a side (1); right: Horizontal on a side (1); bottom: Vertical on a side (1); left: Horizontal on a side (1)"
   },
   {
    "tutorial": "AJ: Circular Base (NX 12 for Engineering Design, exercise 3.6.1)",
@@ -4014,7 +4006,7 @@
    "nx": "Finish Sketch, Extrude the four slots through, Boolean Subtract",
    "replay": "Ctrl+Q; Boolean 'Subtract', 'lengthEdit' = 20 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "Boolean 'Subtract'; same solid as the reference: 0 mm³ differ, box within 3.6e-13 mm, 18 faces (18 in the reference); controller: committed subtract, undo step 'Extrude', 1 step(s) added"
+   "detail": "Boolean 'Subtract'; same solid as the reference: 0 mm³ differ, box within 1.8e-13 mm, 18 faces (18 in the reference); controller: committed subtract, undo step 'Extrude', 1 step(s) added"
   },
   {
    "tutorial": "AJ: Circular Base (NX 12 for Engineering Design, exercise 3.6.1)",
@@ -4030,7 +4022,7 @@
    "nx": "A new part in inches (Holder)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed1']"
+   "detail": "new document ['Unnamed4']"
   },
   {
    "tutorial": "AK: Holder (NX 12 for Engineering Design, exercise 3.6.2; book in inches, typed in mm)",
@@ -4086,7 +4078,7 @@
    "nx": "Quick Trim: the Ø3.50 circle between the slot's sides, MB2",
    "replay": "T key, MB1 on the circle inside the slot, MB2",
    "outcome": "same",
-   "detail": "1 arc R1.75, full circle left False; its ends held to the slot's sides 2 of 2; DoF 0 ('Fully constrained'); geometry 10 -> 10; 1 tangency FreeCAD's trim dropped put back by NX-Style"
+   "detail": "1 arc R1.75, full circle left False; its ends held to the slot's sides 2 of 2; DoF 0 ('Fully constrained'); geometry 10 -> 10; 0 tangencies FreeCAD's trim dropped put back by NX-Style"
   },
   {
    "tutorial": "AK: Holder (NX 12 for Engineering Design, exercise 3.6.2; book in inches, typed in mm)",
@@ -4134,7 +4126,7 @@
    "nx": "Rotate Curve: the lug and its hole, 2 copies 120° apart, about the origin (NX: Pattern Curve)",
    "replay": "4 curves selected + ribbon 'Sketch › Edit Curve > Rotate Curve', Copies 2, MB1 at the origin, 0° and 240° typed in the on-view fields",
    "outcome": "same",
-   "detail": "8 copies made; largest error 3.6e-06 mm; DoF 29"
+   "detail": "8 copies made; largest error 4.9e-07 mm; DoF 29"
   },
   {
    "tutorial": "AK: Holder (NX 12 for Engineering Design, exercise 3.6.2; book in inches, typed in mm)",
@@ -4182,7 +4174,7 @@
    "nx": "Check STEP: the file against ISO 10303-21 and the EXPRESS schemas of Parts 42, 43, 55, 108, 111 and 112",
    "replay": "ribbon 'PMI › Exchange > Check STEP', file name typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "0 error(s), 7 warning(s), 8 note(s); the warnings name the places where the standards contradict themselves. NX has no such check"
+   "detail": "0 error(s), 7 warning(s), 2 note(s); the warnings name the places where the standards contradict themselves. NX has no such check"
   },
   {
    "tutorial": "AL: Design intent through STEP (ISO 10303-55, -108, -111)",
@@ -4206,7 +4198,7 @@
    "nx": "The rebuilt plate after the change",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "22.6% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "22.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AM: Receiving STEP: the application protocol, the BOM and an ISO 10303-112 sketch",
@@ -4222,7 +4214,7 @@
    "nx": "Check STEP with 'Download the AP's schema': the application protocol named, every entity and every rule checked against AP242's own long form, the product structure listed",
    "replay": "ribbon 'PMI › Exchange > Check STEP', file name typed, the box ticked, MB2 = OK",
    "outcome": "differs",
-   "detail": "1 error(s), 0 warning(s), 2 note(s) (the protocol name FreeCAD writes: True); rules: 1715 evaluated, 1 violated, 0 not evaluated; checked against AP242's long form: True; parts list: 1 x BasePlate; 2 x Bracket; 4 x Bolt; 1 x BasePlate; 4 x Bolt; 2 x Bracket. NX has no STEP checker; its BOM comes from the assembly navigator"
+   "detail": "1 error(s), 0 warning(s), 2 note(s) (the protocol name FreeCAD writes: True); rules: 1720 evaluated, 1 violated, 0 not evaluated; checked against AP242's long form: True; parts list: 1 x BasePlate; 2 x Bracket; 4 x Bolt; 1 x BasePlate; 4 x Bolt; 2 x Bracket. NX has no STEP checker; its BOM comes from the assembly navigator"
   },
   {
    "tutorial": "AM: Receiving STEP: the application protocol, the BOM and an ISO 10303-112 sketch",
@@ -4270,7 +4262,7 @@
    "nx": "Create a new file (Arborpress_plate)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed5']"
   },
   {
    "tutorial": "AN: Arbor Press Plate (NX 12 for Engineering Design, 4.2.1, 4.3 and 4.5.1; book in inches, typed in mm)",
@@ -4284,7 +4276,7 @@
    "tutorial": "AN: Arbor Press Plate (NX 12 for Engineering Design, 4.2.1, 4.3 and 4.5.1; book in inches, typed in mm)",
    "n": 3,
    "nx": "Block: Origin and Edge Lengths, Point Dialog at (0, 0, 0), Length 65, Width 85, Height 20, OK",
-   "replay": "ribbon 'Home › Feature > Block', Type 'Origin and Edge Lengths', XC/YC/ZC 0 and the lengths typed (1651, 2159, 508 mm), OK",
+   "replay": "ribbon 'Home › More > Block', Type 'Origin and Edge Lengths', XC/YC/ZC 0 and the lengths typed (1651, 2159, 508 mm), OK",
    "outcome": "same",
    "detail": "Boolean None; block 1651.0 x 2159.0 x 508.0 mm from (0, 0, 0); one undo step ['Block']. The Point Dialog's XC, YC, ZC are fields in the Block dialog (NX opens it as its own window)"
   },
@@ -4356,7 +4348,7 @@
    "tutorial": "AN: Arbor Press Plate (NX 12 for Engineering Design, 4.2.1, 4.3 and 4.5.1; book in inches, typed in mm)",
    "n": 12,
    "nx": "Simple Hole: Diameter 8, Depth 25, Tip Angle 118°, Boolean Subtract, OK",
-   "replay": "dialog open True; 'Diameter' = 203.2 mm, 'Dimension', 'Depth' = 635 mm, 'DrillPointAngle' = 118°, MB2 = OK",
+   "replay": "dialog open True; 'nxHoleDiameter' = 203.2 mm, 'Dimension', 'nxLimitValue' = 635 mm, 'nxTipAngle' = 118°, MB2 = OK",
    "outcome": "same",
    "detail": "volume 1711926130.6 mm^3, expected 1711926130.6; 1 solid(s); the plate is 20 thick, so the holes go through it; values as typed True; FreeCAD's Hole always subtracts from its body"
   },
@@ -4406,13 +4398,13 @@
    "nx": "OK: the revolved wall",
    "replay": "OK clicked",
    "outcome": "same",
-   "detail": "volume 10035706.5 mm^3, expected 10035706.5; 1 solid(s); Profile the 10 curves True; below the sketch plane True; one undo step True (['Revolve'])"
+   "detail": "volume 10035678.6 mm^3, expected 10035678.6; 1 solid(s); Profile the 10 curves True; below the sketch plane True; one undo step True (['Revolve'])"
   },
   {
    "tutorial": "AO: Impeller Lower Casing, Extrude and Revolve (NX 12 for Engineering Design, 4.4; book in inches, typed in mm)",
    "n": 5,
    "nx": "Extrude, Single Curve, the outer curves of the casing (its edge)",
-   "replay": "ribbon 'Home › Feature > Extrude' (plane asked: True), Curve Rule 'Single Curve', MB1 on each curve: 9 by QuickPick, 1 by click",
+   "replay": "ribbon 'Home › Feature > Extrude' (plane asked: True), Curve Rule 'Single Curve', MB1 on each curve: 4 by QuickPick, 6 by click",
    "outcome": "same",
    "detail": "the section holds 10 curves, the edge's True; where a curve lies on the wall's face, QuickPick lists it (the book's note: press and hold MB1)"
   },
@@ -4422,15 +4414,15 @@
    "nx": "Extrude it 0.5 in along -ZC, OK",
    "replay": "Boolean 'None' in the box; 'lengthEdit' = 12.7 mm and Reversed clicked (True) in FreeCAD's panel; OK clicked",
    "outcome": "same",
-   "detail": "volume 381783.6 mm^3, expected 381783.6; z -12.70 to 0.00 mm; its own body (2 bodies): with Unite it would touch the wall only along a line, two solids in one body, so the edge is a body of its own, as the book's Solid Body filter in the next step shows"
+   "detail": "volume 381783.3 mm^3, expected 381783.3; z -12.70 to 0.00 mm; its own body (2 bodies): with Unite it would touch the wall only along a line, two solids in one body, so the edge is a body of its own, as the book's Solid Body filter in the next step shows"
   },
   {
    "tutorial": "AO: Impeller Lower Casing, Extrude and Revolve (NX 12 for Engineering Design, 4.4; book in inches, typed in mm)",
    "n": 7,
    "nx": "Mirror the edge through the centre plane, Copy",
-   "replay": "the edge's body made the work body and its Extrude selected (Part Navigator) + ribbon 'Home › Pattern > Mirror Feature', plane 'Base XZ-plane', MB2 = OK",
+   "replay": "the edge's body made the work body and its Extrude selected (Part Navigator) + ribbon 'Home › Pattern > Mirror Feature', plane 'XZ-plane001', MB2 = OK",
    "outcome": "differs",
-   "detail": "the edge's body holds 2 solids, 763567.1 mm^3 (twice 381783.6), symmetric about XZ (y -419.1 to 419.1 mm). NX's Edit > Transform copies the solid unparametrised; Mirror Feature keeps the copy following the edge"
+   "detail": "the edge's body holds 2 solids, 763566.5 mm^3 (twice 381783.3), symmetric about XZ (y -419.1 to 419.1 mm). NX's Edit > Transform copies the solid unparametrised; Mirror Feature keeps the copy following the edge"
   },
   {
    "tutorial": "AO: Impeller Lower Casing, Extrude and Revolve (NX 12 for Engineering Design, 4.4; book in inches, typed in mm)",
@@ -4454,7 +4446,7 @@
    "nx": "OK: the flange, united with the wall",
    "replay": "OK clicked",
    "outcome": "same",
-   "detail": "volume 10377414.8 mm^3, expected 10377414.8; 1 solid(s); the flange's volume added to the wall's"
+   "detail": "volume 10377387.0 mm^3, expected 10377387.0; 1 solid(s); the flange's volume added to the wall's"
   },
   {
    "tutorial": "AO: Impeller Lower Casing, Extrude and Revolve (NX 12 for Engineering Design, 4.4; book in inches, typed in mm)",
@@ -4462,7 +4454,7 @@
    "nx": "The lower casing: the wall with its flange, the edge on both sides",
    "replay": "compared with the book's curves revolved and extruded by the Part API",
    "outcome": "same",
-   "detail": "wall and flange: same solid as the reference: 0 mm³ differ, box within 0 mm, 14 faces (14 in the reference); edges: same solid as the reference: 0 mm³ differ, box within 0 mm, 24 faces (24 in the reference)"
+   "detail": "wall and flange: same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 14 faces (14 in the reference); edges: same solid as the reference: 0 mm³ differ, box within 0 mm, 24 faces (24 in the reference)"
   },
   {
    "tutorial": "AO: Impeller Lower Casing, Extrude and Revolve (NX 12 for Engineering Design, 4.4; book in inches, typed in mm)",
@@ -4478,7 +4470,7 @@
    "nx": "Create a new file (Impeller_shaft)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed6']"
   },
   {
    "tutorial": "AP: Impeller Shaft (NX 12 for Engineering Design, 4.2.2; book in inches, typed in mm)",
@@ -4500,7 +4492,7 @@
    "tutorial": "AP: Impeller Shaft (NX 12 for Engineering Design, 4.2.2; book in inches, typed in mm)",
    "n": 4,
    "nx": "Cylinder: Axis, Diameter, and Height; ZC Axis; Point Dialog (0, 0, 0); Diameter 4, Height 18; OK",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0 typed, Diameter 101.6 and Height 457.2 typed, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, Diameter 101.6 and Height 457.2 typed, Boolean 'None', OK",
    "outcome": "same",
    "detail": "volume 3706666.6 mm^3, expected 3706666.6; 1 solid(s); origin (0.0, 0.0, 0.0); one undo step ['Cylinder']"
   },
@@ -4516,17 +4508,17 @@
    "tutorial": "AP: Impeller Shaft (NX 12 for Engineering Design, 4.2.2; book in inches, typed in mm)",
    "n": 6,
    "nx": "Cone: Diameters and Height; ZC Axis; Point Constructor, Arc/Ellipse/Sphere Center on the cylinder's top edge; Base Diameter 4, Top Diameter 6, Height 10; Unite with the cylinder; OK",
-   "replay": "ribbon 'Home › Feature', Type 'Diameters and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 on the edge at pixel (557, 98): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 457.2, Base 101.6, Top 152.4, Height 254 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Diameters and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 at pixel (519, 97): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 457.2, Base 101.6, Top 152.4, Height 254 typed, Boolean 'Unite', OK",
    "outcome": "same",
-   "detail": "volume 6967160.3 mm^3, expected 6967160.3; 1 solid(s); origin (0.0, 0.0, 457.2); one undo step ['Cone']; united with Body"
+   "detail": "volume 6967160.3 mm^3, expected 6967160.3; 1 solid(s); origin (0.0, 0.0, 457.2); one undo step ['Cone']; with Body"
   },
   {
    "tutorial": "AP: Impeller Shaft (NX 12 for Engineering Design, 4.2.2; book in inches, typed in mm)",
    "n": 7,
    "nx": "Cylinder: ZC Axis; Arc/Ellipse/Sphere Center on the cone's top edge; Diameter 6, Height 20; Unite; OK",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 on the edge at pixel (557, 96): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 711.2, Diameter 152.4 and Height 508 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 at pixel (519, 95): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 711.2, Diameter 152.4 and Height 508 typed, Boolean 'Unite', OK",
    "outcome": "same",
-   "detail": "volume 16233826.7 mm^3, expected 16233826.7; 1 solid(s); origin (0.0, 0.0, 711.2); one undo step ['Cylinder']; united with Body"
+   "detail": "volume 16233826.7 mm^3, expected 16233826.7; 1 solid(s); origin (0.0, 0.0, 711.2); one undo step ['Cylinder']; with Body"
   },
   {
    "tutorial": "AP: Impeller Shaft (NX 12 for Engineering Design, 4.2.2; book in inches, typed in mm)",
@@ -4550,7 +4542,7 @@
    "nx": "Create a new file (Impeller_hexa-bolt)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed1']"
+   "detail": "new document ['Unnamed7']"
   },
   {
    "tutorial": "AQ: Hexagonal Screw (NX 12 for Engineering Design, 4.7.1; book in inches, typed in mm)",
@@ -4572,7 +4564,7 @@
    "tutorial": "AQ: Hexagonal Screw (NX 12 for Engineering Design, 4.7.1; book in inches, typed in mm)",
    "n": 4,
    "nx": "Cylinder: ZC, centre at the origin, Diameter 0.25, Height 1.5, OK",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, Diameter 6.35 and Height 38.1 typed, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, Diameter 6.35 and Height 38.1 typed, Boolean 'None', OK",
    "outcome": "same",
    "detail": "volume 1206.6 mm^3, expected 1206.6; 1 solid(s); origin (0.0, 0.0, 0.0); one undo step ['Cylinder']"
   },
@@ -4580,7 +4572,7 @@
    "tutorial": "AQ: Hexagonal Screw (NX 12 for Engineering Design, 4.7.1; book in inches, typed in mm)",
    "n": 5,
    "nx": "Cylinder Ø0.387 x 0.0156: Arc/Ellipse/Sphere Center on the shank's top face, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 at pixel (557, 303): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 38.1, Diameter 9.8298 and Height 0.39624 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 at pixel (519, 299): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 38.1, Diameter 9.8298 and Height 0.39624 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "volume 1236.7 mm^3, expected 1236.7; 1 solid(s); origin (0.0, 0.0, 38.1); one undo step ['Cylinder']; with Body"
   },
@@ -4604,7 +4596,7 @@
    "tutorial": "AQ: Hexagonal Screw (NX 12 for Engineering Design, 4.7.1; book in inches, typed in mm)",
    "n": 8,
    "nx": "Cylinder Ø0.387 x 0.1875 on top of the Ø0.387 cylinder",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 at pixel (758, 286): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 38.4962, Diameter 9.8298 and Height 4.7625 typed, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', 'Arc/Ellipse/Sphere Center', MB1 at pixel (718, 283): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 38.4962, Diameter 9.8298 and Height 4.7625 typed, Boolean 'None', OK",
    "outcome": "same",
    "detail": "a body of its own, volume 361.42 mm^3, expected 361.42; seen in Static Wireframe (View › 'View › Style'), the hexagon around it; origin (0.0, 0.0, 38.49624); one undo step ['Cylinder']"
   },
@@ -4612,7 +4604,7 @@
    "tutorial": "AQ: Hexagonal Screw (NX 12 for Engineering Design, 4.7.1; book in inches, typed in mm)",
    "n": 9,
    "nx": "Sphere: centre at the bottom of the last cylinder, Diameter 0.55, Intersect, Target the hexagonal head, OK",
-   "replay": "ribbon 'Home › Feature', Type 'Center Point and Diameter', 'Arc/Ellipse/Sphere Center', MB1 at pixel (758, 286): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 38.4962, Diameter 13.97 typed, Boolean 'Intersect', Select Body 'Body001' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Center Point and Diameter', 'Arc/Ellipse/Sphere Center', MB1 at pixel (718, 283): Select Object (1)  Arc/Ellipse/Sphere Center: 0, 0, 38.4962, Diameter 13.97 typed, Boolean 'Intersect', Select Body 'Body001' from the list, OK",
    "outcome": "same",
    "detail": "the head 475.09 mm^3, expected 475.09 (hexagon within the sphere); the other bodies unchanged; origin (0.0, 0.0, 38.49624); one undo step ['Sphere']; with Body001"
   },
@@ -4628,7 +4620,7 @@
    "tutorial": "AQ: Hexagonal Screw (NX 12 for Engineering Design, 4.7.1; book in inches, typed in mm)",
    "n": 11,
    "nx": "Thread: Detailed, Right Hand, the bolt's shank, the values it shows kept, OK",
-   "replay": "ribbon 'Home › Feature > Thread', Type 'Detailed', Rotation 'Right Hand', MB1 on the shank, OK",
+   "replay": "ribbon 'Home › More > Thread', Type 'Detailed', Rotation 'Right Hand', MB1 on the shank, OK",
    "outcome": "same",
    "detail": "the dialog filled in 1/4-20 UNC: major 6.35, minor 4.97518, pitch 1.27, angle 60°, length 38.1 mm; the thread took 264.059 mm^3 from the shank, a helical sweep of that profile takes 264.060; 1 solid; undo Thread"
   },
@@ -4646,7 +4638,7 @@
    "nx": "Create a new file (Impeller_hexa-nut)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed2']"
+   "detail": "new document ['Unnamed8']"
   },
   {
    "tutorial": "AR: Hexagonal Nut (NX 12 for Engineering Design, 4.7.2; book in inches, typed in mm)",
@@ -4684,7 +4676,7 @@
    "tutorial": "AR: Hexagonal Nut (NX 12 for Engineering Design, 4.7.2; book in inches, typed in mm)",
    "n": 6,
    "nx": "Sphere: Center Point (0, 0, 0.125) in the Point Dialog, Diameter 0.57, Boolean Intersect, OK",
-   "replay": "ribbon 'Home › Feature', Type 'Center Point and Diameter', XC/YC/ZC 0/0/3.175 typed, Diameter 14.478 typed, Boolean 'Intersect', OK",
+   "replay": "ribbon 'Home › More', Type 'Center Point and Diameter', XC/YC/ZC 0/0/3.175 typed, Diameter 14.478 typed, Boolean 'Intersect', OK",
    "outcome": "same",
    "detail": "volume 433.2 mm^3, expected 433.2; 1 solid(s); origin (0.0, 0.0, 3.175); one undo step ['Sphere']; with Body"
   },
@@ -4692,9 +4684,9 @@
    "tutorial": "AR: Hexagonal Nut (NX 12 for Engineering Design, 4.7.2; book in inches, typed in mm)",
    "n": 7,
    "nx": "Edit > Transform: the model, Mirror Through a Plane, its flat side, Copy",
-   "replay": "the Intersect selected + ribbon 'Home › Pattern > Mirror Feature', Transform body True, plane 'Select reference…' and the flat top face by QuickPick (['Body › Origin › XZ-plane', 'Body › Origin › YZ-plane', 'Face4 of Body › Intersect', 'Face2 of Body › Intersect']) (Face4), MB2 = OK",
+   "replay": "the Intersect selected + ribbon 'Home › Pattern > Mirror Feature', mode 'Body in Place (united)' chosen, Specify Plane and the flat top face by click (Face4), MB2 = OK",
    "outcome": "differs",
-   "detail": "plane shown 'Intersect:Face4'; 1 solid, 866.4 mm^3 (twice 433.2), z -0.000 to 6.350 mm. NX's Transform copies the body unparametrised; Mirror Feature keeps the copy following the half"
+   "detail": "plane shown 'Face4 of Intersect'; 1 solid, 866.4 mm^3 (twice 433.2), z -0.000 to 6.350 mm. NX's Transform copies the body unparametrised; Mirror Feature keeps the copy following the half"
   },
   {
    "tutorial": "AR: Hexagonal Nut (NX 12 for Engineering Design, 4.7.2; book in inches, typed in mm)",
@@ -4702,13 +4694,13 @@
    "nx": "Combine > Unite: the two halves",
    "replay": "nothing to do",
    "outcome": "differs",
-   "detail": "Mirror Feature with Transform body unites the copy with the body itself: the nut is one solid"
+   "detail": "Mirror Feature with Body in Place unites the copy with the body itself: the nut is one solid"
   },
   {
    "tutorial": "AR: Hexagonal Nut (NX 12 for Engineering Design, 4.7.2; book in inches, typed in mm)",
    "n": 9,
    "nx": "Cylinder: ZC, at the origin, Diameter 0.25, Height 1, Subtract from the nut, OK",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, Diameter 6.35 and Height 25.4 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, Diameter 6.35 and Height 25.4 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "volume 665.3 mm^3, expected 665.3; 1 solid(s); origin (0.0, 0.0, 0.0); one undo step ['Cylinder']; with Body"
   },
@@ -4716,7 +4708,7 @@
    "tutorial": "AR: Hexagonal Nut (NX 12 for Engineering Design, 4.7.2; book in inches, typed in mm)",
    "n": 10,
    "nx": "Chamfer: the two inner edges, Distance 0.0436, OK",
-   "replay": "['Edge14', 'Edge54'] selected + ribbon 'Home › Feature > Chamfer', 'chamferSize' = 1.10744 mm, MB2 = OK",
+   "replay": "['Edge14', 'Edge54'] selected + ribbon 'Home › Feature > Chamfer', 'nxChamferDistance' = 1.10744 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 638.0 mm^3, expected 638.0; 1 solid(s)"
   },
@@ -4742,7 +4734,7 @@
    "nx": "Create a new file (Arborpress_L-bar)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed1']"
+   "detail": "new document ['Unnamed9']"
   },
   {
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
@@ -4764,7 +4756,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 4,
    "nx": "Block 65 x 65 x 285 at the origin",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 0/0/0 typed, length 65, width 65, height 285 (in) typed in mm, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 0/0/0 typed, length 65, width 65, height 285 (in) typed in mm, Boolean 'None', OK",
    "outcome": "same",
    "detail": "Body: same solid as the reference: 0 mm³ differ, box within 0 mm, 6 faces (6 in the reference); origin (0.0, 0.0, 0.0); one undo step ['Block']"
   },
@@ -4772,7 +4764,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 5,
    "nx": "A second Block 182 x 65 x 85, also at the origin",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 0/0/0 typed, length 182, width 65, height 85 (in) typed in mm, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 0/0/0 typed, length 182, width 65, height 85 (in) typed in mm, Boolean 'None', OK",
    "outcome": "same",
    "detail": "Body001: same solid as the reference: 0 mm³ differ, box within 0 mm, 6 faces (6 in the reference); origin (0.0, 0.0, 0.0); one undo step ['Block']"
   },
@@ -4788,7 +4780,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 7,
    "nx": "Cylinder along YC at (130, -5, 242), Ø35 x 100, Subtract from the top block",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'YC', XC/YC/ZC 3302/-127/6146.8 typed, diameter 35, height 100 (in) typed in mm, Boolean 'Subtract', Select Body 'Body001' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'YC', XC/YC/ZC 3302/-127/6146.8 typed, diameter 35, height 100 (in) typed in mm, Boolean 'Subtract', Select Body 'Body001' from the list, OK",
    "outcome": "same",
    "detail": "Body001: same solid as the reference: 0 mm³ differ, box within 2.7e-12 mm, 7 faces (7 in the reference); origin (3302.0, -127.0, 6146.8); one undo step ['Cylinder']; with Body001"
   },
@@ -4796,7 +4788,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 8,
    "nx": "Cylinder along YC at (130, 22.5, 242), Ø66 x 20, Subtract from the same block",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'YC', XC/YC/ZC 3302/571.5/6146.8 typed, diameter 66, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body001' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'YC', XC/YC/ZC 3302/571.5/6146.8 typed, diameter 66, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body001' from the list, OK",
    "outcome": "same",
    "detail": "Body001: same solid as the reference: 0 mm³ differ, box within 2.7e-12 mm, 11 faces (11 in the reference); origin (3302.0, 571.5, 6146.8); one undo step ['Cylinder']; with Body001"
   },
@@ -4804,7 +4796,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 9,
    "nx": "Block 25 x 20 x 150 at (157, 22.5, 180)",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 3987.8/571.5/4572 typed, length 25, width 20, height 150 (in) typed in mm, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 3987.8/571.5/4572 typed, length 25, width 20, height 150 (in) typed in mm, Boolean 'None', OK",
    "outcome": "same",
    "detail": "Body002: same solid as the reference: 0 mm³ differ, box within 9.1e-13 mm, 6 faces (6 in the reference); origin (3987.8, 571.5, 4572.0); one undo step ['Block']"
   },
@@ -4828,7 +4820,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 12,
    "nx": "Edge Blend, Radius 60: the outer corner where the blocks meet",
-   "replay": "Edge39 selected + ribbon 'Home › Feature > Edge Blend', 'filletRadius' = 1524 mm, MB2 = OK",
+   "replay": "Edge39 selected + ribbon 'Home › Feature > Edge Blend', 'nxBlendRadius' = 1524 mm, MB2 = OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1.8e-12 mm, 17 faces (17 in the reference)"
   },
@@ -4836,7 +4828,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 13,
    "nx": "Edge Blend, Radius 30: the inner corner",
-   "replay": "Edge32 selected + ribbon 'Home › Feature > Edge Blend', 'filletRadius' = 762 mm, MB2 = OK",
+   "replay": "Edge32 selected + ribbon 'Home › Feature > Edge Blend', 'nxBlendRadius' = 762 mm, MB2 = OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1.8e-12 mm, 18 faces (18 in the reference)"
   },
@@ -4844,7 +4836,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 14,
    "nx": "Cylinder #1 along XC at (162, 11.25, 210), Ø8 x 20, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/285.75/5334 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/285.75/5334 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
    "outcome": "same",
    "detail": "Body: same solid as the reference: 0 mm³ differ, box within 2.3e-12 mm, 20 faces (20 in the reference); origin (4114.8, 285.75, 5334.0); one undo step ['Cylinder']; with Body"
   },
@@ -4852,7 +4844,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 15,
    "nx": "Cylinder #2 along XC at (162, 11.25, 275), Ø8 x 20, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/285.75/6985 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/285.75/6985 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
    "outcome": "same",
    "detail": "Body: same solid as the reference: 0 mm³ differ, box within 7.7e-12 mm, 22 faces (22 in the reference); origin (4114.8, 285.75, 6985.0); one undo step ['Cylinder']; with Body"
   },
@@ -4860,7 +4852,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 16,
    "nx": "Cylinder #3 along XC at (162, 53.75, 210), Ø8 x 20, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/1365.25/5334 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/1365.25/5334 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
    "outcome": "same",
    "detail": "Body: same solid as the reference: 0 mm³ differ, box within 5.9e-12 mm, 24 faces (24 in the reference); origin (4114.8, 1365.25, 5334.0); one undo step ['Cylinder']; with Body"
   },
@@ -4868,7 +4860,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 17,
    "nx": "Cylinder #4 along XC at (162, 53.75, 275), Ø8 x 20, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/1365.25/6985 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 4114.8/1365.25/6985 typed, diameter 8, height 20 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
    "outcome": "same",
    "detail": "Body: same solid as the reference: 0 mm³ differ, box within 1.4e-11 mm, 26 faces (26 in the reference); origin (4114.8, 1365.25, 6985.0); one undo step ['Cylinder']; with Body"
   },
@@ -4876,7 +4868,7 @@
    "tutorial": "AS: Arbor Press L-Bar (NX 12 for Engineering Design, 4.7.3; book in inches, typed in mm)",
    "n": 18,
    "nx": "Block 60 x 20 x 66 at (130, 22.5, 209.5), Subtract from the top block",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 3302/571.5/5321.3 typed, length 60, width 20, height 66 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 3302/571.5/5321.3 typed, length 60, width 20, height 66 (in) typed in mm, Boolean 'Subtract', Select Body 'Body' from the list, OK",
    "outcome": "same",
    "detail": "Body: same solid as the reference: 0 mm³ differ, box within 1.2e-11 mm, 29 faces (29 in the reference); origin (3302.0, 571.5, 5321.3); one undo step ['Block']; with Body"
   },
@@ -4902,7 +4894,7 @@
    "nx": "Create a new file (Arborpress_rack)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed2']"
+   "detail": "new document ['Unnamed10']"
   },
   {
    "tutorial": "AT: Arbor Press Rack (NX 12 for Engineering Design, 4.7.4; book in inches, typed in mm)",
@@ -4956,7 +4948,7 @@
    "tutorial": "AT: Arbor Press Rack (NX 12 for Engineering Design, 4.7.4; book in inches, typed in mm)",
    "n": 8,
    "nx": "Pattern Feature: the pocket, Linear, XC, Count 19, Pitch Distance 9.4, OK",
-   "replay": "the Extrude (Subtract) selected + ribbon 'Home › Pattern > Pattern Feature', {'axis': 'Base X-axis', 'mode': 'Spacing', 'count typed': 19, 'spacing': 9.4}, MB2 = OK",
+   "replay": "the Extrude (Subtract) selected + ribbon 'Home › Pattern > Pattern Feature', {'count': 'nxPatternCount', 'mode': 'Pitch', 'pitch': 'nxPatternPitch'}, MB2 = OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 82 faces (82 in the reference)"
   },
@@ -4964,7 +4956,7 @@
    "tutorial": "AT: Arbor Press Rack (NX 12 for Engineering Design, 4.7.4; book in inches, typed in mm)",
    "n": 9,
    "nx": "Cylinder along -XC at the end face's centre (Between Two Points), Ø10 x 20, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector '-XC', 'Between Two Points', MB1 near the end face's corners (240, 0, 0) and (240, 25, 20) at pixels [(509, 381), (593, 187)]: Select Object (0)  Between Two Points: 6096, 317.5, 254, Diameter 254 and Height 508 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector '-XC', 'Between Two Points', MB1 near the end face's corners (240, 0, 0) and (240, 25, 20) at pixels [(472, 376), (555, 185)]: Select Object (0)  Between Two Points: 6096, 317.5, 254, Diameter 254 and Height 508 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 2e-12 mm, 84 faces (84 in the reference); origin (6096.0, 317.5, 254.0); one undo step ['Cylinder']; with Body"
   },
@@ -4996,7 +4988,7 @@
    "tutorial": "AU: Impeller, Cone, Extrude and Pattern (NX 12 for Engineering Design, 4.7.5; book in inches, typed in mm)",
    "n": 2,
    "nx": "Cone: Diameters and Height, -XC, Point Dialog (14, 0, 0), Base 15, Top 8, Height 16.25, OK",
-   "replay": "ribbon 'Home › Feature', Type 'Diameters and Height', Specify Vector '-XC', XC/YC/ZC 355.6/0/0 typed, Base 381, Top 203.2, Height 412.75 typed, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Diameters and Height', Specify Vector '-XC', XC/YC/ZC 355.6/0/0 typed, Base 381, Top 203.2, Height 412.75 typed, Boolean 'None', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 5.7e-14 mm, 3 faces (3 in the reference); origin (355.6, 0.0, 0.0); one undo step ['Cone']"
   },
@@ -5012,7 +5004,7 @@
    "tutorial": "AU: Impeller, Cone, Extrude and Pattern (NX 12 for Engineering Design, 4.7.5; book in inches, typed in mm)",
    "n": 4,
    "nx": "Pattern Feature: the blade, Circular, XC through the origin, Count 5, Pitch Angle 72, OK",
-   "replay": "the Extrude selected + ribbon 'Home › Pattern > Circular Pattern', axis 'Base X-axis', 'spinOccurrences' = 5 over 360° (72° apart), MB2 = OK",
+   "replay": "the Extrude selected + ribbon 'Home › Pattern > Circular Pattern', axis 'X-axis', 'nxPatternCount' = 5 over 360° (72° apart), MB2 = OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1.8e-13 mm, 28 faces (28 in the reference)"
   },
@@ -5020,7 +5012,7 @@
    "tutorial": "AU: Impeller, Cone, Extrude and Pattern (NX 12 for Engineering Design, 4.7.5; book in inches, typed in mm)",
    "n": 5,
    "nx": "Cylinder Ø4 x 16 into the cone's large end, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector '-XC', XC/YC/ZC 355.6/0/0 typed, Diameter 101.6 and Height 406.4 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector '-XC', XC/YC/ZC 355.6/0/0 typed, Diameter 101.6 and Height 406.4 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 2.9e-13 mm, 30 faces (30 in the reference); origin (355.6, 0.0, 0.0); one undo step ['Cylinder']; with Body"
   },
@@ -5028,7 +5020,7 @@
    "tutorial": "AU: Impeller, Cone, Extrude and Pattern (NX 12 for Engineering Design, 4.7.5; book in inches, typed in mm)",
    "n": 6,
    "nx": "Cylinder Ø0.275 x 0.25 into the cone's small end, Subtract",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC -57.15/0/0 typed, Diameter 6.985 and Height 6.35 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC -57.15/0/0 typed, Diameter 6.985 and Height 6.35 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 3.4e-13 mm, 31 faces (31 in the reference); origin (-57.15, 0.0, 0.0); one undo step ['Cylinder']; with Body"
   },
@@ -5054,7 +5046,7 @@
    "nx": "Create a new file (Rocker_arm)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed3']"
+   "detail": "new document ['Unnamed11']"
   },
   {
    "tutorial": "AV: Rocker Arm (NX 12 for Engineering Design, exercise 4.10.1; book in inches, typed in mm)",
@@ -5086,13 +5078,13 @@
    "nx": "Extrude the arm 0.38 along ZC",
    "replay": "ribbon 'Home › Feature > Extrude', a side picked (click; Curve Rule Inferred Curves), dialog opened True; Boolean 'None', 'lengthEdit' = 9.652 mm; OK clicked",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 1.3e-07 mm, 10 faces (10 in the reference)"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 7.9e-09 mm, 10 faces (10 in the reference)"
   },
   {
    "tutorial": "AV: Rocker Arm (NX 12 for Engineering Design, exercise 4.10.1; book in inches, typed in mm)",
    "n": 6,
    "nx": "Block 0.31 x 2.50 x 0.75 at the pivot: the bar, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 0/0/0 typed, length 0.31, width 2.5, height 0.75 (in) typed in mm, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 0/0/0 typed, length 0.31, width 2.5, height 0.75 (in) typed in mm, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 3.6e-15 mm, 14 faces (14 in the reference); origin (0.0, 0.0, 0.0); one undo step ['Block']; with Body"
   },
@@ -5100,7 +5092,7 @@
    "tutorial": "AV: Rocker Arm (NX 12 for Engineering Design, exercise 4.10.1; book in inches, typed in mm)",
    "n": 7,
    "nx": "Cylinder Ø1.00 x 1.00 along ZC at the pivot, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, diameter 1, height 1 (in) typed in mm, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/0 typed, diameter 1, height 1 (in) typed in mm, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 15 faces (15 in the reference); origin (0.0, 0.0, 0.0); one undo step ['Cylinder']; with Body"
   },
@@ -5108,7 +5100,7 @@
    "tutorial": "AV: Rocker Arm (NX 12 for Engineering Design, exercise 4.10.1; book in inches, typed in mm)",
    "n": 8,
    "nx": "Cylinder Ø1.00 along XC on top of the bar, from 0.12 behind it, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC -3.048/63.5/9.525 typed, diameter 1, height 0.43 (in) typed in mm, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC -3.048/63.5/9.525 typed, diameter 1, height 0.43 (in) typed in mm, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1.4e-14 mm, 16 faces (16 in the reference); origin (-3.048, 63.5, 9.525); one undo step ['Cylinder']; with Body"
   },
@@ -5124,7 +5116,7 @@
    "tutorial": "AV: Rocker Arm (NX 12 for Engineering Design, exercise 4.10.1; book in inches, typed in mm)",
    "n": 10,
    "nx": "Hole Ø0.38 through, countersink 0.75 x 82°",
-   "replay": "'Diameter' = 9.652 mm, Depth 'Through all', 'Countersink', 'HoleCutDiameter' = 19.05, 'HoleCutCountersinkAngle' = 82, MB2 = OK",
+   "replay": "'nxHoleDiameter' = 9.652 mm, Depth 'Through All', 'Countersink', 'nxCutDiameter' = 19.05, 'nxCountersinkAngle' = 82, MB2 = OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 3.2e-14 mm, 18 faces (18 in the reference)"
   },
@@ -5140,7 +5132,7 @@
    "tutorial": "AV: Rocker Arm (NX 12 for Engineering Design, exercise 4.10.1; book in inches, typed in mm)",
    "n": 12,
    "nx": "Hole Ø0.44 through, counterbore Ø0.75 x 0.25",
-   "replay": "'Diameter' = 11.176 mm, Depth 'Through all', 'Counterbore', 'HoleCutDiameter' = 19.05, 'HoleCutDepth' = 6.35, MB2 = OK",
+   "replay": "'nxHoleDiameter' = 11.176 mm, Depth 'Through All', 'Counterbore', 'nxCutDiameter' = 19.05, 'nxCutDepth' = 6.35, MB2 = OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 4.8e-14 mm, 22 faces (22 in the reference)"
   },
@@ -5188,7 +5180,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 4,
    "nx": "Block subtracted from below: the arm hollow, walls 0.50 at the sides and 0.63 at the end",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 0/-31.75/-88.9 typed, length 123.698, width 63.5, height 50.8 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 0/-31.75/-88.9 typed, length 123.698, width 63.5, height 50.8 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 15 faces (15 in the reference); origin (0.0, -31.75, -88.9); one undo step ['Block']; with Body"
   },
@@ -5196,7 +5188,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 5,
    "nx": "Cylinder Ø3.50 x 1.75 under the sketch, Unite: the hub",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-44.45 typed, diameter 88.9, height 44.45 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-44.45 typed, diameter 88.9, height 44.45 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 15 faces (22 in the reference); origin (0.0, 0.0, -44.45); one undo step ['Cylinder']; with Body"
   },
@@ -5204,7 +5196,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 6,
    "nx": "Cone Ø2.76 to Ø3.50, 0.66 high, under the hub, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Diameters and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-61.214 typed, Base 70.104, Top 88.9, Height 16.764 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Diameters and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-61.214 typed, Base 70.104, Top 88.9, Height 16.764 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 18 faces (21 in the reference); origin (0.0, 0.0, -61.214); one undo step ['Cone']; with Body"
   },
@@ -5212,7 +5204,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 7,
    "nx": "Cylinder Ø2.76 down to 3.50, Unite: the foot",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-88.9 typed, diameter 70.104, height 27.686 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-88.9 typed, diameter 70.104, height 27.686 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 19 faces (22 in the reference); origin (0.0, 0.0, -88.9); one undo step ['Cylinder']; with Body"
   },
@@ -5220,7 +5212,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 8,
    "nx": "Cylinder Ø2.00 subtracted from below: the bore",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-88.9 typed, diameter 50.8, height 27.686 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-88.9 typed, diameter 50.8, height 27.686 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 21 faces (24 in the reference); origin (0.0, 0.0, -88.9); one undo step ['Cylinder']; with Body"
   },
@@ -5228,7 +5220,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 9,
    "nx": "Cone Ø2.00 to Ø2.76 subtracted: the inside of the hub's cone",
-   "replay": "ribbon 'Home › Feature', Type 'Diameters and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-61.214 typed, Base 50.8, Top 70.104, Height 16.764 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Diameters and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-61.214 typed, Base 50.8, Top 70.104, Height 16.764 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 22 faces (25 in the reference); origin (0.0, 0.0, -61.214); one undo step ['Cone']; with Body"
   },
@@ -5236,7 +5228,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 10,
    "nx": "Cylinder Ø2.76 subtracted up to 1.50 below the top: under the web",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-44.45 typed, diameter 70.104, height 6.35 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-44.45 typed, diameter 70.104, height 6.35 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 23 faces (26 in the reference); origin (0.0, 0.0, -44.45); one undo step ['Cylinder']; with Body"
   },
@@ -5268,7 +5260,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 14,
    "nx": "Cylinder Ø0.76 x 0.50, the lug's R0.38 end at 180° on the bolt circle, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC -57.15/6.99886e-15/-15.748 typed, diameter 19.304, height 12.7 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC -57.15/6.99886e-15/-15.748 typed, diameter 19.304, height 12.7 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 38 faces (41 in the reference); origin (-57.15, 0.0, -15.748); one undo step ['Cylinder']; with Body"
   },
@@ -5276,7 +5268,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 15,
    "nx": "Cylinder Ø0.76 x 0.50, the lug's R0.38 end at 300° on the bolt circle, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 28.575/-49.4934/-15.748 typed, diameter 19.304, height 12.7 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 28.575/-49.4934/-15.748 typed, diameter 19.304, height 12.7 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 38 faces (41 in the reference); origin (28.575, -49.493352, -15.748); one undo step ['Cylinder']; with Body"
   },
@@ -5284,7 +5276,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 16,
    "nx": "Cylinder Ø0.76 x 0.50, the lug's R0.38 end at 60° on the bolt circle, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 28.575/49.4934/-15.748 typed, diameter 19.304, height 12.7 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 28.575/49.4934/-15.748 typed, diameter 19.304, height 12.7 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 38 faces (41 in the reference); origin (28.575, 49.493352, -15.748); one undo step ['Cylinder']; with Body"
   },
@@ -5300,7 +5292,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 18,
    "nx": "Cylinder Ø0.75 up from the cup's floor to 0.50 below the top, Unite: the boss",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-35.052 typed, diameter 19.05, height 22.352 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-35.052 typed, diameter 19.05, height 22.352 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 45 faces (48 in the reference); origin (0.0, 0.0, -35.052); one undo step ['Cylinder']; with Body"
   },
@@ -5308,7 +5300,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 19,
    "nx": "Block 3.00 x 0.25 along XC, Unite: two arms of the cross",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC -38.1/-3.175/-35.052 typed, length 76.2, width 6.35, height 22.352 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC -38.1/-3.175/-35.052 typed, length 76.2, width 6.35, height 22.352 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 51 faces (54 in the reference); origin (-38.1, -3.175, -35.052); one undo step ['Block']; with Body"
   },
@@ -5316,7 +5308,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 20,
    "nx": "Block 0.25 x 3.00 along YC, Unite: the other two",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC -3.175/-38.1/-35.052 typed, length 6.35, width 76.2, height 22.352 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC -3.175/-38.1/-35.052 typed, length 6.35, width 76.2, height 22.352 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 59 faces (62 in the reference); origin (-3.175, -38.1, -35.052); one undo step ['Block']; with Body"
   },
@@ -5324,7 +5316,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 21,
    "nx": "Block subtracted: the sketch's slot, 0.50 wide and 0.50 deep, from the Ø3.50 circle",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC 43.9941/-6.35/-12.7 typed, length 102.056, width 12.7, height 19.05 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC 43.9941/-6.35/-12.7 typed, length 102.056, width 12.7, height 19.05 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 63 faces (67 in the reference); origin (43.994091, -6.35, -12.7); one undo step ['Block']; with Body"
   },
@@ -5332,7 +5324,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 22,
    "nx": "Cylinder Ø25/64 subtracted through the boss and the web: the 7/16-20 tap drill",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-44.45 typed, diameter 9.92188, height 44.45 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 0/0/-44.45 typed, diameter 9.92188, height 44.45 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 64 faces (68 in the reference); origin (0.0, 0.0, -44.45); one undo step ['Cylinder']; with Body"
   },
@@ -5340,7 +5332,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 23,
    "nx": "Cylinder Ø29/64 along XC through the end, 1.09 up, y = -0.75: a 1/2-20 tap drill",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 120.65/-19.05/-61.214 typed, diameter 11.5094, height 22.098 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 120.65/-19.05/-61.214 typed, diameter 11.5094, height 22.098 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 65 faces (69 in the reference); origin (120.65, -19.05, -61.214); one undo step ['Cylinder']; with Body"
   },
@@ -5348,7 +5340,7 @@
    "tutorial": "AW: Holder (NX 12 for Engineering Design, exercise 4.10.2; book in inches, typed in mm)",
    "n": 24,
    "nx": "Cylinder Ø29/64 along XC through the end, 1.09 up, y = +0.75: a 1/2-20 tap drill",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 120.65/19.05/-61.214 typed, diameter 11.5094, height 22.098 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'XC', XC/YC/ZC 120.65/19.05/-61.214 typed, diameter 11.5094, height 22.098 typed, Boolean 'Subtract', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 1e-07 mm, 66 faces (70 in the reference); origin (120.65, 19.05, -61.214); one undo step ['Cylinder']; with Body"
   },
@@ -5414,7 +5406,7 @@
    "nx": "Sketch the manhole: two squares, 5 x 5 and 4 x 4, over the wall's straight part",
    "replay": "the datum plane + ribbon 'Home › Direct Sketch > Sketch'; R key (tool True), first corner typed, opposite corner typed as length, width, MB2; then R key (tool True), first corner typed, opposite corner typed as length, width, MB2",
    "outcome": "same",
-   "detail": "8 lines, corners as planned; centred at x = -109.71 mm, the middle of Line 1 (the book leaves the manhole's size to the reader)"
+   "detail": "8 lines, corners as planned; centred at x = -103.44 mm, the middle of Line 1 (the book leaves the manhole's size to the reader)"
   },
   {
    "tutorial": "AX: Impeller Upper Casing (NX 12 for Engineering Design, exercise 4.10.3; book in inches, typed in mm)",
@@ -5454,7 +5446,7 @@
    "nx": "Create a new file, units mm (Die_cavity)",
    "replay": "Ctrl+N, Model template",
    "outcome": "same",
-   "detail": "new document ['Unnamed4']; NX-Style parts are metric"
+   "detail": "new document ['Unnamed12']; NX-Style parts are metric"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
@@ -5468,7 +5460,7 @@
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 3,
    "nx": "Block 150 x 100 x 40 at (-75, -50, -80)",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC -75/-50/-80 typed, length 150, width 100, height 40 typed, Boolean 'None', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC -75/-50/-80 typed, length 150, width 100, height 40 typed, Boolean 'None', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 6 faces (6 in the reference); origin (-75.0, -50.0, -80.0); one undo step ['Block']"
   },
@@ -5476,7 +5468,7 @@
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 4,
    "nx": "Block 100 x 80 x 40 on top, centred, Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC -50/-40/-40 typed, length 100, width 80, height 40 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC -50/-40/-40 typed, length 100, width 80, height 40 typed, Boolean 'Unite', OK",
    "outcome": "same",
    "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 11 faces (11 in the reference); origin (-50.0, -40.0, -40.0); one undo step ['Block']; with Body"
   },
@@ -5484,7 +5476,7 @@
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 5,
    "nx": "Sketch: the section (three lines and the spline through four points) and the axis line",
-   "replay": "ribbon 'Home › Direct Sketch > Sketch' on 'XZ-plane (Base plane)'; L (Line) x3 6 points typed, S (Studio Spline) 4 typed, L (Line) 2 typed (clicked: 0); MB2 after each",
+   "replay": "ribbon 'Home › Direct Sketch > Sketch' on 'XZ-plane (Base plane)'; Z (Profile) 4 points typed, S (Studio Spline) 4 typed, L (Line) 2 typed (clicked: 0); MB2 after each",
    "outcome": "same",
    "detail": "1 spline, its distance from the four points [0.0, 0.0, 0.0, 0.0] mm; the section closed True; the axis line at z = -100 mm True. The book's reference lines (the blocks' outlines) are not drawn: they only help place the curves"
   },
@@ -5502,63 +5494,63 @@
    "nx": "OK: the top block's surface cut to the spline, curved across",
    "replay": "OK clicked",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 12 faces (12 in the reference)"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 12 faces (12 in the reference)"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 8,
    "nx": "Block 70 x 50 x 30 subtracted: the cavity",
-   "replay": "ribbon 'Home › Feature', Type 'Origin and Edge Lengths', XC/YC/ZC -35/-25/-30 typed, length 70, width 50, height 30 typed, Boolean 'Subtract', OK",
+   "replay": "ribbon 'Home › More', Type 'Origin and Edge Lengths', XC/YC/ZC -35/-25/-30 typed, length 70, width 50, height 30 typed, Boolean 'Subtract', OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 17 faces (17 in the reference); origin (-35.0, -25.0, -30.0); one undo step ['Block']; with Body"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 17 faces (17 in the reference); origin (-35.0, -25.0, -30.0); one undo step ['Block']; with Body"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 9,
    "nx": "Cylinder Ø20 x 15 at the cavity's corner (-35, -25), Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC -35/-25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC -35/-25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 19 faces (19 in the reference); origin (-35.0, -25.0, -30.0); one undo step ['Cylinder']; with Body"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 19 faces (19 in the reference); origin (-35.0, -25.0, -30.0); one undo step ['Cylinder']; with Body"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 10,
    "nx": "Cylinder Ø20 x 15 at the cavity's corner (-35, 25), Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC -35/25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC -35/25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 21 faces (21 in the reference); origin (-35.0, 25.0, -30.0); one undo step ['Cylinder']; with Body"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 21 faces (21 in the reference); origin (-35.0, 25.0, -30.0); one undo step ['Cylinder']; with Body"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 11,
    "nx": "Cylinder Ø20 x 15 at the cavity's corner (35, -25), Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 35/-25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 35/-25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 23 faces (23 in the reference); origin (35.0, -25.0, -30.0); one undo step ['Cylinder']; with Body"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 23 faces (23 in the reference); origin (35.0, -25.0, -30.0); one undo step ['Cylinder']; with Body"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 12,
    "nx": "Cylinder Ø20 x 15 at the cavity's corner (35, 25), Unite",
-   "replay": "ribbon 'Home › Feature', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 35/25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
+   "replay": "ribbon 'Home › More', Type 'Axis, Diameter, and Height', Specify Vector 'ZC', XC/YC/ZC 35/25/-30 typed, diameter 20, height 15 typed, Boolean 'Unite', OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 25 faces (25 in the reference); origin (35.0, 25.0, -30.0); one undo step ['Cylinder']; with Body"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 25 faces (25 in the reference); origin (35.0, 25.0, -30.0); one undo step ['Cylinder']; with Body"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 13,
    "nx": "Edge Blend R10: the outer edges (the top block's corners)",
-   "replay": "4 edges selected + ribbon 'Home › Feature > Edge Blend', 'filletRadius' = 10 mm, MB2 = OK",
+   "replay": "4 edges selected + ribbon 'Home › Feature > Edge Blend', 'nxBlendRadius' = 10 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 29 faces (29 in the reference)"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 29 faces (29 in the reference)"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
    "n": 14,
    "nx": "Edge Blend R5: the inner edges (the corner posts' tops)",
-   "replay": "4 edges selected + ribbon 'Home › Feature > Edge Blend', 'filletRadius' = 5 mm, MB2 = OK",
+   "replay": "4 edges selected + ribbon 'Home › Feature > Edge Blend', 'nxBlendRadius' = 5 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 33 faces (33 in the reference)"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 33 faces (33 in the reference)"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
@@ -5566,7 +5558,7 @@
    "nx": "The die cavity",
    "replay": "compared with the book's dimensions built by the Part API",
    "outcome": "same",
-   "detail": "same solid as the reference: 0 mm³ differ, box within 0 mm, 33 faces (33 in the reference)"
+   "detail": "same solid as the reference: 0 mm³ differ, box within 2.8e-14 mm, 33 faces (33 in the reference)"
   },
   {
    "tutorial": "AY: Die Cavity (NX 12 for Engineering Design, exercise 4.10.4; mm)",
@@ -5742,7 +5734,7 @@
    "nx": "Note: 'Five impeller blades', its leader on a blade",
    "replay": "Face29 selected + ribbon 'PMI › Annotation > Note'; the text typed; MB2 = OK",
    "outcome": "same",
-   "detail": "'Five impeller blades', its leader on Face29 (a blade; 0.0e+00 mm from it)"
+   "detail": "'Five impeller blades', its leader on Face29 (a blade; 2.8e-14 mm from it)"
   },
   {
    "tutorial": "BA: PMI on the impeller (NX 12 for Engineering Design, 5.5; book in inches, typed in mm)",
@@ -5886,7 +5878,7 @@
    "nx": "The guide bush, released in tutorial V as BUSH-100 rev B (rev A obsolete); a Carbon to send it to",
    "replay": "the replay's Carbon: the stand-in server of the unit tests, on this computer",
    "outcome": "differs",
-   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; server http://127.0.0.1:62613. A user connects to Carbon Cloud (app.carbon.ms) or their own Carbon instead"
+   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; server http://127.0.0.1:51338. A user connects to Carbon Cloud (app.carbon.ms) or their own Carbon instead"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5894,7 +5886,7 @@
    "nx": "Manufacturing Connection: server and API key, Test Connection, Save",
    "replay": "ribbon 'PLM › Manufacturing > Manufacturing Connection', server and key typed, 'Test Connection', 'Save'",
    "outcome": "same",
-   "detail": "'Connected to http://127.0.0.1:62613: Test Precision BV.'; the server goes into nxstyle.json, the key into carbon.key (mode 0o666), never into nxstyle.json"
+   "detail": "'Connected to http://127.0.0.1:51338: Test Precision BV.'; the server goes into nxstyle.json, the key into carbon.key (mode 0o666), never into nxstyle.json"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5902,7 +5894,7 @@
    "nx": "Publish to Manufacturing: the newest Released revision, Review",
    "replay": "ribbon 'PLM › Manufacturing > Publish to Manufacturing', release 'BUSH-100 rev B (Released)', 'Review'",
    "outcome": "same",
-   "detail": "nothing written yet (0 writes); the review lists part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (12623 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1509 bytes); document analysis_mass_properties.csv (160 bytes); document drawings_Page.pdf (44544 bytes); document model_BUSH-100_B.FCStd (45165 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_373fdca35af0.json (3419 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added,"
+   "detail": "nothing written yet (0 writes); the review lists part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (14104 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1551 bytes); document analysis_mass_properties.csv (128 bytes); document drawings_Page.pdf (70016 bytes); document model_BUSH-100_B.FCStd (39061 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_0d6f66a09124.json (3735 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added,"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5910,7 +5902,7 @@
    "nx": "OK: Carbon gets the release",
    "replay": "MB2 = OK",
    "outcome": "same",
-   "detail": "13 writes: part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (12623 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1509 bytes); document analysis_mass_properties.csv (160 bytes); document drawings_Page.pdf (44544 bytes); document model_BUSH-100_B.FCStd (45165 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_373fdca35af0.json (3419 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added, 0 changed"
+   "detail": "13 writes: part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (14104 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1551 bytes); document analysis_mass_properties.csv (128 bytes); document drawings_Page.pdf (70016 bytes); document model_BUSH-100_B.FCStd (39061 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_0d6f66a09124.json (3735 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added, 0 changed"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5918,7 +5910,7 @@
    "nx": "In Carbon: the part at rev B, its CAD model, documents and inspection plan",
    "replay": "what the replay's Carbon holds",
    "outcome": "same",
-   "detail": "item BUSH-100 rev B (active); CAD model BUSH-100_B.step; documents ['BUSH-100_B_manifest_373fdca35af0.json', 'analysis_ToleranceStackup.csv', 'analysis_ToleranceStackup.txt', 'analysis_mass_properties.csv', 'drawings_Page.pdf', 'model_BUSH-100_B.FCStd', 'pmi_checks.txt', 'pmi_inspection_plan.csv', 'pmi_pmi.json']; 6 characteristics for 6 plan rows; the bore Ø16 F7 as nominal 16 +0.034 -(-0.016) mm, i.e. 16.016 to 16.034; requests outside Carbon's published schemas: 0"
+   "detail": "item BUSH-100 rev B (active); CAD model BUSH-100_B.step; documents ['BUSH-100_B_manifest_0d6f66a09124.json', 'analysis_ToleranceStackup.csv', 'analysis_ToleranceStackup.txt', 'analysis_mass_properties.csv', 'drawings_Page.pdf', 'model_BUSH-100_B.FCStd', 'pmi_checks.txt', 'pmi_inspection_plan.csv', 'pmi_pmi.json']; 6 characteristics for 6 plan rows; the bore Ø16 F7 as nominal 16 +0.034 -(-0.016) mm, i.e. 16.016 to 16.034; requests outside Carbon's published schemas: 0"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5958,7 +5950,7 @@
    "nx": "Application > Motion",
    "replay": "ribbon 'Application > Motion'",
    "outcome": "same",
-   "detail": "application motion; tabs ['Home', 'Assemblies', 'Analysis', 'View', 'Tools', 'PLM', 'Application']"
+   "detail": "application motion; tabs ['Home', 'Robotics', 'Machine', 'Tolerances', 'Optimization', 'Assemblies', 'Analysis', 'View', 'Tools', 'PLM', 'Application']"
   },
   {
    "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
@@ -5998,7 +5990,7 @@
    "nx": "Solve",
    "replay": "Home › Analysis",
    "outcome": "same",
-   "detail": "39 s, mostly compiling. The rocker swings through 60.032 degrees; the two triangles where crank and coupler line up give 60.032. Solution of Four-bar linkage: 2 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at D 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness A driver: up to -0.1504 N m (at 0.5444 s), -0.4724 W A reaction force in XY: up to 3.437 N (at 0.8556 s) B reaction force in XY: up to 2.69 N (at 0.7833 s) C reaction force in XY: up to 1.785 N (at 0.6722 s) D reaction force in "
+   "detail": "11 s, mostly compiling. The rocker swings through 60.032 degrees; the two triangles where crank and coupler line up give 60.032. Solution of Four-bar linkage: 2 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at D 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness A driver: up to -0.1504 N m (at 0.5444 s), -0.4724 W A reaction force in XY: up to 3.437 N (at 0.8556 s) B reaction force in XY: up to 2.69 N (at 0.7833 s) C reaction force in XY: up to 1.785 N (at 0.6722 s) D reaction force in "
   },
   {
    "tutorial": "BD: Driving a crank-rocker linkage (Motion)",
@@ -6030,7 +6022,7 @@
    "nx": "A longer crank: 70 in the spreadsheet, solved again",
    "replay": "cell 'crank' of Lengths; Home › Analysis",
    "outcome": "same",
-   "detail": "the rocker now swings through 71.381 degrees (the triangles: 71.381); largest torque 0.1504 -> 0.1869 N m"
+   "detail": "the rocker now swings through 71.381 degrees (the triangles: 71.381); largest torque 0.1504 -> 0.1870 N m"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6110,7 +6102,7 @@
    "nx": "Solve",
    "replay": "Home › Analysis",
    "outcome": "same",
-   "detail": "28 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
+   "detail": "11 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6126,7 +6118,7 @@
    "nx": "A payload of 2 kg at the tool, solved again",
    "replay": "Home › Mechanism, Mass Properties: 2 kg at the pin's end; MB2 = OK; Home › Analysis",
    "outcome": "same",
-   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 8 s, because a new mass needs no new compilation"
+   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 15 s, because a new mass needs no new compilation"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6254,7 +6246,7 @@
    "nx": "Optimize",
    "replay": "Optimization › Optimization; OK",
    "outcome": "same",
-   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 164 s"
+   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 586 s"
   },
   {
    "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
@@ -6287,6 +6279,462 @@
    "replay": "Optimization › Space",
    "outcome": "same",
    "detail": "No. The rocker stays 45.00 mm away; from the circles that is 45 mm to the full disc"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 1,
+   "nx": "File > New (Ctrl+N), Model template",
+   "replay": "Ctrl+N",
+   "outcome": "same",
+   "detail": ""
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 2,
+   "nx": "Revolve, sketch on the XC-ZC plane",
+   "replay": "ribbon 'Home › Feature > Revolve', plane row + MB2",
+   "outcome": "same",
+   "detail": "picked XZ-plane (Base plane)"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 3,
+   "nx": "The hub's section: bore Ø10, Ø56 x 18, a dome to 34",
+   "replay": "L key + MB1 clicks + MB2; sizes applied as values",
+   "outcome": "differs",
+   "detail": "three lines and an arc; tool True, 3 curves drawn"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 4,
+   "nx": "360° about ZC, OK",
+   "replay": "Ctrl+Q, MB2 = OK",
+   "outcome": "same",
+   "detail": "volume 63527.7 mm^3, expected 63527.7; 1 solid(s)"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 5,
+   "nx": "Datum Plane, At Distance 24 from the YC-ZC plane",
+   "replay": "YZ-plane selected + ribbon 'Home > Datum > Datum Plane'; 'attachmentOffsetZ', MB2 = OK",
+   "outcome": "same",
+   "detail": "the plane is at x = 24.00 mm"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 6,
+   "nx": "Section 1: two arcs, chord 24 at 52°, 3.4 thick",
+   "replay": "L key + MB1 clicks + MB2; sizes applied as values",
+   "outcome": "differs",
+   "detail": "the section leads by 0; both arcs share their ends; tool True, 4 curves drawn"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 7,
+   "nx": "Datum Plane, At Distance 52 from the YC-ZC plane",
+   "replay": "YZ-plane selected + ribbon 'Home > Datum > Datum Plane'; 'attachmentOffsetZ', MB2 = OK",
+   "outcome": "same",
+   "detail": "the plane is at x = 52.00 mm"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 8,
+   "nx": "Section 2: two arcs, chord 32 at 36°, 2.8 thick",
+   "replay": "L key + MB1 clicks + MB2; sizes applied as values",
+   "outcome": "differs",
+   "detail": "the section leads by 2; both arcs share their ends; tool True, 4 curves drawn"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 9,
+   "nx": "Datum Plane, At Distance 84 from the YC-ZC plane",
+   "replay": "YZ-plane selected + ribbon 'Home > Datum > Datum Plane'; 'attachmentOffsetZ', MB2 = OK",
+   "outcome": "same",
+   "detail": "the plane is at x = 84.00 mm"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 10,
+   "nx": "Section 3: two arcs, chord 40 at 24°, 2.2 thick",
+   "replay": "L key + MB1 clicks + MB2; sizes applied as values",
+   "outcome": "differs",
+   "detail": "the section leads by 4; both arcs share their ends; tool True, 4 curves drawn"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 11,
+   "nx": "Through Curves: the three sections from the hub outwards, Unite, OK",
+   "replay": "3 sketches selected + ribbon 'Home › Feature > Through Curves', MB2 = OK",
+   "outcome": "same",
+   "detail": "3 sections; the blade adds 3410 mm^3; one solid. NX asks for each section with MB2 between them; here they are selected in order first"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 12,
+   "nx": "Hide the three datum planes",
+   "replay": "planes selected + Ctrl+B",
+   "outcome": "same",
+   "detail": "3 of 3 hidden"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 13,
+   "nx": "Pattern Feature, Circular: ZC axis, 9 over 360°, OK",
+   "replay": "blade selected + ribbon 'Home › Pattern > Circular Pattern'; axis 'Z-axis', 'nxPatternCount' = 9, MB2 = OK",
+   "outcome": "same",
+   "detail": "volume 94218.1 mm^3, expected 94218.1; 1 solid(s)"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 14,
+   "nx": "Revolve again, on the XC-ZC plane",
+   "replay": "plane row + MB2",
+   "outcome": "same",
+   "detail": "picked XZ-plane (Base plane)"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 15,
+   "nx": "The ring's section: Ø166 to Ø176, from -2 to 24",
+   "replay": "R key + MB1 clicks + MB2; sizes applied as values",
+   "outcome": "differs",
+   "detail": "a rectangle; tool True, 4 curves drawn"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 16,
+   "nx": "360°, Unite, OK: one solid",
+   "replay": "Ctrl+Q, MB2 = OK",
+   "outcome": "same",
+   "detail": "the ring alone is 69838 mm^3, the part grew by 69055: the blade tips are inside it. 1 solid, 176.0 x 176.0 x 35.6 mm"
+  },
+  {
+   "tutorial": "BH: A fan rotor with twisted blades",
+   "n": 17,
+   "nx": "The finished rotor is shown in the graphics window",
+   "replay": "render of the graphics window",
+   "outcome": "same",
+   "detail": "14.0% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 1,
+   "nx": "Open the loose parts: bracket, wheel, two bushes, axle, cap nut",
+   "replay": "ribbon 'Assemblies › Examples > Guide Wheel Parts'",
+   "outcome": "differs",
+   "detail": "components ['Bracket', 'Wheel', 'Axle', 'Bush', 'Second Bush', 'Cap Nut'], no constraints yet. In NX: File > New > Assembly, then Add Component for each part"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 2,
+   "nx": "Assembly Constraints, Fix: the bracket",
+   "replay": "ribbon 'Assemblies › Assembly Constraints > Assembly Constraints', Type Fix, bracket picked, MB2 = OK",
+   "outcome": "same",
+   "detail": ""
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 3,
+   "nx": "Fit: the axle in the front ear, its head against the ear",
+   "replay": "Axle Face1, Bracket Face24, Axle Face3, Bracket Face22 picked + ribbon 'Assemblies › Assembly Constraints > Fit', MB2 = OK",
+   "outcome": "same",
+   "detail": "Fit (axes) Axle - Bracket; Fit (seat) Axle - Bracket"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 4,
+   "nx": "Fit: the bush in the wheel, its flange against the wheel",
+   "replay": "Bush Face4, Wheel Face1, Bush Face3, Wheel Face2 picked + ribbon 'Assemblies › Assembly Constraints > Fit', MB2 = OK",
+   "outcome": "same",
+   "detail": "Fit (axes) Bush - Wheel; Fit (seat) Bush - Wheel"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 5,
+   "nx": "Fit: the second bush in the wheel, its flange against the wheel",
+   "replay": "Second Bush Face4, Wheel Face1, Second Bush Face3, Wheel Face3 picked + ribbon 'Assemblies › Assembly Constraints > Fit', MB2 = OK",
+   "outcome": "same",
+   "detail": "Fit (axes) Second Bush - Wheel; Fit (seat) Second Bush - Wheel"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 6,
+   "nx": "Fit: the wheel on the axle",
+   "replay": "Wheel Face1, Axle Face1 picked + ribbon 'Assemblies › Assembly Constraints > Fit', MB2 = OK",
+   "outcome": "same",
+   "detail": "Fit (axes) Wheel - Axle"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 7,
+   "nx": "Touch: the bush's flange to the inside of the ear",
+   "replay": "two faces picked + ribbon 'Assemblies › Assembly Constraints > Touch/Align', MB2 = OK",
+   "outcome": "same",
+   "detail": "Touch Bush - Bracket"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 8,
+   "nx": "Fit: the cap nut behind the back ear",
+   "replay": "Cap Nut Face9, Bracket Face28, Cap Nut Face4, Bracket Face26 picked + ribbon 'Assemblies › Assembly Constraints > Fit', MB2 = OK",
+   "outcome": "same",
+   "detail": "Fit (axes) Cap Nut - Bracket; Fit (seat) Cap Nut - Bracket"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 9,
+   "nx": "The assembled guide wheel: nothing overlaps, the wheel in the middle",
+   "replay": "the parts' solids compared",
+   "outcome": "same",
+   "detail": "wheel at y = -0.000, z = 62.000 mm; overlapping pairs: none"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 10,
+   "nx": "It is shown in the graphics window",
+   "replay": "render of the graphics window",
+   "outcome": "same",
+   "detail": "21.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 11,
+   "nx": "Bill of Materials: five part numbers, the bush twice",
+   "replay": "ribbon 'Assemblies › Reports > Bill of Materials', OK",
+   "outcome": "differs",
+   "detail": "Index | Name | Description | File Name | Quantity | 1 | Guide wheel | 1 | 1.1 | Bracket Part | 1 | 1.2 | Wheel Part | 1 | 1.3 | Axle Part | 1 | 1.4 | Bush Part | 2 | 1.5 | Cap Nut Part | 1. A spreadsheet; NX puts the parts list on the drawing"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 12,
+   "nx": "New Exploded View: axle -95 along YC",
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type New Exploded View, Along Y, Distance -95, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Axle"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 13,
+   "nx": "Edit Exploded View: cap nut 45 along YC",
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Y, Distance 45, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Cap Nut"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 14,
+   "nx": "Edit Exploded View: wheel and bush and second bush 95 along ZC",
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Z, Distance 95, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Wheel, Bush, Second Bush"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 15,
+   "nx": "Edit Exploded View: bush -45 along YC",
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Y, Distance -45, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Bush"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 16,
+   "nx": "Edit Exploded View: second bush 45 along YC",
+   "replay": "picked + ribbon 'Assemblies › Exploded Views > Exploded View', type Edit Exploded View, Along Y, Distance 45, MB2 = OK",
+   "outcome": "same",
+   "detail": "moved Second Bush"
+  },
+  {
+   "tutorial": "BI: A guide wheel, assembled and exploded",
+   "n": 17,
+   "nx": "Restore Assembly: everything goes back",
+   "replay": "ribbon 'Assemblies › Exploded Views > Exploded View' with nothing picked, MB2 = OK",
+   "outcome": "same",
+   "detail": "dialog on Saved Exploded View; back in place True"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 1,
+   "nx": "Open the part: Ø100 x 12, a Ø56 boss to 40, a Ø35 bore, six Ø9 holes on Ø80",
+   "replay": "ribbon 'PMI › Examples > Bearing Flange'",
+   "outcome": "differs",
+   "detail": "an ordinary Body with its features, no PMI yet"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 2,
+   "nx": "PMI tab > Tolerancing: ISO GPS, general tolerances ISO 2768-mK",
+   "replay": "ribbon 'PMI › Standard > Tolerancing', 'ISO 2768-mK' typed, MB2 = OK",
+   "outcome": "differs",
+   "detail": "standard ISO, general ISO 2768-mK: what a drawing's title block says (NX keeps it in the drafting standard and a general note); stored with the PMI folder of the part"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 3,
+   "nx": "Datum Feature Symbol A: the mounting face",
+   "replay": "under selected + ribbon 'PMI › Annotation > Datum Feature Symbol'; letter A; MB2 = OK",
+   "outcome": "same",
+   "detail": "datum feature A"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 4,
+   "nx": "Flatness 0.03 of the mounting face",
+   "replay": "under selected + ribbon 'PMI › Annotation > Feature Control Frame'; flatness, 0.03; MB2 = OK",
+   "outcome": "same",
+   "detail": "flatness | 0.030"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 5,
+   "nx": "Rapid Dimension: the bore Ø35 H7 with the envelope Ⓔ",
+   "replay": "bore selected + ribbon 'PMI › Dimension > Rapid Dimension'; 'H7' typed, Envelope ticked; MB2 = OK",
+   "outcome": "same",
+   "detail": "Ø35.000 H7 (+0.025/0) Ⓔ"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 6,
+   "nx": "Datum Feature Symbol B: the bore's axis",
+   "replay": "bore selected + ribbon 'PMI › Annotation > Datum Feature Symbol'; letter B; MB2 = OK",
+   "outcome": "same",
+   "detail": "datum feature B"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 7,
+   "nx": "Perpendicularity of the bore Ø0.02 to A",
+   "replay": "bore selected + ribbon 'PMI › Annotation > Feature Control Frame'; perpendicularity, Ø0.02, datum A; MB2 = OK",
+   "outcome": "same",
+   "detail": "perpendicularity | Ø0.020 | A"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 8,
+   "nx": "Rapid Dimension: the boss Ø56 h8",
+   "replay": "boss selected + ribbon 'PMI › Dimension > Rapid Dimension'; 'h8' typed; MB2 = OK",
+   "outcome": "same",
+   "detail": "Ø56.000 h8 (0/-0.046)"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 9,
+   "nx": "Circular runout of the boss 0.05 to B",
+   "replay": "boss selected + ribbon 'PMI › Annotation > Feature Control Frame'; circular runout, 0.05, datum B; MB2 = OK",
+   "outcome": "same",
+   "detail": "circular runout | 0.050 | B"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 10,
+   "nx": "Rapid Dimension: six holes Ø9 H13",
+   "replay": "hole selected + ribbon 'PMI › Dimension > Rapid Dimension'; Quantity 6, 'H13' typed; MB2 = OK",
+   "outcome": "same",
+   "detail": "6X Ø9.000 H13 (+0.220/0)"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 11,
+   "nx": "Position of the holes Ø0.2 to A and B",
+   "replay": "hole selected + ribbon 'PMI › Annotation > Feature Control Frame'; position, Ø0.2, datum A|B; MB2 = OK",
+   "outcome": "same",
+   "detail": "position | Ø0.200 | A | B"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 12,
+   "nx": "Rapid Dimension: the height 40 ±0.1",
+   "replay": "under, top selected + ribbon 'PMI › Dimension > Rapid Dimension'; ±0.1 typed; MB2 = OK",
+   "outcome": "same",
+   "detail": "40.000 ±0.100"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 13,
+   "nx": "Rapid Dimension: the flange 12 ±0.05",
+   "replay": "under, plate selected + ribbon 'PMI › Dimension > Rapid Dimension'; ±0.05 typed; MB2 = OK",
+   "outcome": "same",
+   "detail": "12.000 ±0.050"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 14,
+   "nx": "The labels have laid themselves out",
+   "replay": "nothing moved by hand",
+   "outcome": "same",
+   "detail": "11 PMI in the Front and Top planes; no label over the part or another label. Click or drag one to move it; Arrange Labels lays them out again"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 15,
+   "nx": "The flange with its PMI in the graphics window",
+   "replay": "render of the graphics window",
+   "outcome": "same",
+   "detail": "3.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+  },
+  {
+   "tutorial": "BJ: A bearing flange documented with 3D PMI",
+   "n": 16,
+   "nx": "Inspection Plan: every characteristic with its limits",
+   "replay": "ribbon 'PMI › Inspection > Inspection Plan'",
+   "outcome": "differs",
+   "detail": "the balloons on the labels are the plan's numbers"
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 1,
+   "nx": "Open the engine: crank radius 25, rod 88, piston Ø44, steel",
+   "replay": "Home › Examples",
+   "outcome": "differs",
+   "detail": "an assembly of four parts with Revolute joints Main, BigEnd and SmallEnd and a Slider, Cylinder"
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 2,
+   "nx": "What moves: links, joints, degrees of freedom",
+   "replay": "Home › Mechanism",
+   "outcome": "same",
+   "detail": "Mechanism of Piston engine 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 0 driver(s) 1 closed loop(s), closed at SmallEnd 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Link Mass kg Centre of mass mm (assembly) Mass from Ground Crankcase Crankshaft 0.9981 -0.30, 47.92, -0.43 7900 kg/m3 Rod 0.1243 8.58, -1.00, 55.34 7900 kg/m3 Piston 0.1812 0.00, 1.38, 113.39 7900 kg/m3 Joint Kind Between Position and limits Main Revolute Ground - Crankshaft 0 deg BigEnd Revolute Crankshaft - Rod 0 deg SmallEnd Revolute Rod - Piston 0 deg Cylinder Slider Ground - Piston 0 mm"
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 3,
+   "nx": "Solution: 0.04 s in 360 steps, two turns",
+   "replay": "Home › Mechanism; MB2 = OK",
+   "outcome": "same",
+   "detail": ""
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 4,
+   "nx": "Driver on the main bearing: constant, 18000 degrees per second",
+   "replay": "joint Main selected; Home › Joint; MB2 = OK",
+   "outcome": "same",
+   "detail": "joint Main"
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 5,
+   "nx": "Solve: the piston against its closed form",
+   "replay": "Home › Analysis",
+   "outcome": "same",
+   "detail": "10 s, mostly compiling. Stroke 49.992 mm, twice the crank radius is 50; at no time more than 0.0000 mm from r sin a + sqrt(l^2 - r^2 cos^2 a). Solution of Piston engine: 0.04 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at SmallEnd 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Main driver: up to 9.508 N m (at 0.02011 s), 2987 W Main reaction force in XY: up to 851.5 N (at 0.01811 s) BigEnd reacti"
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 6,
+   "nx": "Animation: Play at a fiftieth of the speed, then Close",
+   "replay": "Animation panel: speed 0.02, Play, Close",
+   "outcome": "same",
+   "detail": "played to frame 360; closing put the parts back: True"
+  },
+  {
+   "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
+   "n": 7,
+   "nx": "Graph: the piston's travel and the torque at the crankshaft",
+   "replay": "ribbon 'Home > Analysis > Graph', two quantities ticked",
+   "outcome": "same",
+   "detail": "axes ['N m', 'mm']"
   }
  ],
  "info": {

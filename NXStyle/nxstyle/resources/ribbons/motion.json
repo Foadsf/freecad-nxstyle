@@ -44,6 +44,7 @@
       ]},
       {"name": "Examples", "items": [
         {"cmd": "NXStyle_MotionExampleFourBar", "label": "Four-Bar Linkage"},
+        {"cmd": "NXStyle_MotionExampleEngine", "label": "Piston Engine"},
         {"cmd": "NXStyle_MotionExampleArm", "label": "Robot Arm"}
       ]}
     ]},
