@@ -50,6 +50,8 @@
   box-shadow: 0 2px 10px rgba(16, 42, 54, 0.08); }
 .doc .imageblock .title { font-style: normal; color: #5f6b7a; font-size: 0.9em; }
 .doc .imageblock.borderless img { border: 0; box-shadow: none; }
+.doc .nx-full-size { cursor: zoom-in; }
+.doc .nx-full-size:focus-visible img { outline: 3px solid #0b7480; outline-offset: 2px; }
 
 /* keyboard keys */
 .doc kbd {

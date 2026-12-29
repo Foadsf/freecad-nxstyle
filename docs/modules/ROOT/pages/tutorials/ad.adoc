@@ -13,8 +13,6 @@ Sizes:: 3 mm sheet; a 120 × 80 base; two 120 × 40 long walls on it; two short 
 kbd:[Ctrl+N], then *Application › Laser Cut*.
 The Home tab has the add-on's commands under NX-style names (xref:laser-cut.adoc[Laser Cut]).
 
-image::tutorial-AD-01-ribbon.png[The Laser Cut application's Home tab]
-
 === 2. Five panels
 
 Click *Block* five times and type each block's size and position into its properties:
@@ -30,6 +28,9 @@ Click *Block* five times and type each block's size and position into its proper
 |===
 
 The walls stand on the base, and the short walls sit between the long ones.
+
+image::tutorial-AD-01-panels.png[The five panels in the Laser Cut application]
+
 The add-on works best with Part solids such as these. It ignores a PartDesign Body's own placement, so a moved Body would be joined in the wrong place.
 
 === 3. Tabs and Slots

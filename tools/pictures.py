@@ -28,7 +28,8 @@ def take(source, target):
     """Write source to target, as small as PNG goes without loss."""
     from PIL import Image
     with Image.open(source) as im:
-        im.convert("RGB").save(target, optimize=True)
+        clear = "A" in im.getbands() and im.getchannel("A").getextrema()[0] < 255     # a round menu has clear corners
+        im.convert("RGBA" if clear else "RGB").save(target, optimize=True)
 
 
 def main(argv=None):

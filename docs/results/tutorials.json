@@ -52,9 +52,9 @@
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
    "n": 7,
    "nx": "Rapid Dimension (D): 2.5 width, 2.5 height, 0.75 legs",
-   "replay": "D key, values applied",
+   "replay": "D key + MB1 on the right edge; Cancel; values applied",
    "outcome": "differs",
-   "detail": "D starts FreeCAD's Dimension tool. FreeCAD does not show NX's dynamic dimensions on click, and there is no 'scale the whole sketch to the first dimension?' prompt"
+   "detail": "D, then the line: the Dimension dialog opens with its length (18.7 mm). The value is typed in that dialog, not on the dimension, and its option scales a fresh sketch to the first dimension"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -118,7 +118,7 @@
    "nx": "Slot depth 0.75, OK",
    "replay": "'lengthEdit' = 19.05 mm, MB2 = OK",
    "outcome": "same",
-   "detail": "volume 121366.7 mm^3, expected 121366.7; 1 solid(s); same solid as the reference: 0 mm³ differ, box within 0 mm, 12 faces (12 in the reference)"
+   "detail": "volume 121366.7 mm^3, expected 121366.7; 1 solid(s); same solid as the reference: 0 mm³ differ, box within 7.1e-15 mm, 12 faces (12 in the reference)"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -134,7 +134,7 @@
    "nx": "Save (Ctrl+S)",
    "replay": "file name given once by script (the system file dialog is not driven); a change, then the Ctrl+S key",
    "outcome": "same",
-   "detail": "Adjuster.FCStd rewritten by Ctrl+S (1.1 s later), part unmodified afterwards (modified before the key: True); FreeCAD format, not .prt"
+   "detail": "Adjuster.FCStd rewritten by Ctrl+S: the file holds the change and the part is unmodified afterwards (modified before the key: True); FreeCAD format, not .prt"
   },
   {
    "tutorial": "A: The Adjuster (book in inches, typed in mm)",
@@ -444,7 +444,7 @@
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
    "n": 8,
    "nx": "Plane = the back face (on the YZ plane), OK; Unite",
-   "replay": "plane 'Base YZ-plane', MB2 = OK",
+   "replay": "plane 'YZ-plane', MB2 = OK",
    "outcome": "same",
    "detail": "volume 102158.6 mm^3, expected 102158.6; 1 solid(s); inside a Body the mirror unites by itself, so NX's separate Unite step is not needed"
   },
@@ -478,13 +478,13 @@
    "nx": "Pattern Feature, Layout = Circular",
    "replay": "leader selected + ribbon 'Home › Pattern > Circular Pattern'",
    "outcome": "differs",
-   "detail": "NX has one Pattern Feature with a Layout list; FreeCAD has separate linear and circular buttons"
+   "detail": "Circular Pattern opens the Pattern Feature dialog with Layout = Circular"
   },
   {
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
    "n": 13,
    "nx": "Axis X, Count and Span: 5 over 360°, OK",
-   "replay": "axis 'Base X-axis', 'spinOccurrences' = 5, MB2 = OK",
+   "replay": "axis 'X-axis', 'nxPatternCount' = 5, MB2 = OK",
    "outcome": "same",
    "detail": "volume 98136.6 mm^3, expected 98136.6; 1 solid(s)"
   },
@@ -494,7 +494,7 @@
    "nx": "The finished part is shown in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "12.6% of the view shows the part"
+   "detail": "12.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "D: Pulley with drawing (book in inches, typed in mm)",
@@ -836,7 +836,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 12,
    "nx": "Radius 1 = 0.15, OK",
-   "replay": "'filletRadius' = 3.81 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 3.81 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 324249.4 mm^3, expected 324249.3; 1 solid(s)"
   },
@@ -852,15 +852,15 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 14,
    "nx": "Thickness 0.125, OK",
-   "replay": "'Value' = 3.175 mm, 'Make thickness inwards' on (default), MB2 = OK",
+   "replay": "'nxShellThickness' = 3.175 mm, MB2 = OK",
    "outcome": "limit",
-   "detail": "FreeCAD 1.1.4 does not shell the part after the edge blend (FreeCAD: 'Input error: Failed to make thick solid'); the same faces and thickness work before the blend (next steps). NX shells it in the book's order"
+   "detail": "FreeCAD 1.1.4 does not shell the part after the edge blend (FreeCAD: 'Failed to make thick solid'); the same faces and thickness work before the blend (next steps). NX shells it in the book's order"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 15,
    "nx": "Workaround: undo the shell and the blend",
-   "replay": "Ctrl+Z x2",
+   "replay": "Ctrl+Z x1",
    "outcome": "differs",
    "detail": "back to the part before the edge blend"
   },
@@ -876,7 +876,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 17,
    "nx": "Thickness 0.125, OK (before the blend)",
-   "replay": "'Value' = 3.175 mm, 'Make thickness inwards' on (default), MB2 = OK",
+   "replay": "'nxShellThickness' = 3.175 mm, MB2 = OK",
    "outcome": "same",
    "detail": "volume 75365.9 mm^3 (solid 324425.9); outer box kept True; 1.6 mm inside each wall is material [True, True, True, True], deeper in is hollow [True, True, True, True, True]"
   },
@@ -892,9 +892,9 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 19,
    "nx": "Radius 1 = 0.15, OK (after the shell)",
-   "replay": "'filletRadius' = 3.81 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 3.81 mm, MB2 = OK",
    "outcome": "limit",
-   "detail": "volume 75352.7 mm^3, 13.24 mm^3 rounded off; inside the previous box True; feature valid False; no Part API reference (it failed: class StdFail_NotDone BRep_API: command not done); FreeCAD 1.1.4 refuses this round on the shelled walls"
+   "detail": "volume 75365.9 mm^3, 0.00 mm^3 rounded off; inside the previous box True; feature valid False; no Part API reference (it failed: class StdFail_NotDone BRep_API: command not done); FreeCAD 1.1.4 refuses this round on the shelled walls"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
@@ -908,7 +908,7 @@
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 21,
    "nx": "Radius 1 = 0.10, OK (after the shell)",
-   "replay": "'filletRadius' = 2.54 mm, MB2 = OK",
+   "replay": "'nxBlendRadius' = 2.54 mm, MB2 = OK",
    "outcome": "differs",
    "detail": "volume 75284.3 mm^3, expected 75284.3; 1 solid(s); the workaround changes the design: R0.10 instead of the book's R0.15"
   },
@@ -942,15 +942,15 @@
    "nx": "Pattern Feature, Layout = Linear, select the cut, MB2",
    "replay": "leader selected + ribbon 'Home › Pattern > Pattern Feature'",
    "outcome": "differs",
-   "detail": "FreeCAD's Linear Pattern is the Linear layout of NX's Pattern Feature"
+   "detail": "the cut is selected first; NX starts the command, then selects"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
    "n": 26,
    "nx": "Direction 1: X, Count 5, Pitch -0.58; Use Direction 2: Y, Count 10, Pitch -0.25; OK",
-   "replay": "X axis {'axis': 'Base X-axis', 'mode': 'Spacing', 'count typed': 5, 'spacing': 0.58, 'reversed': True}; 'enableCheckbox'; Y axis {'axis': 'Base Y-axis', 'mode': 'Spacing', 'count typed': 10, 'spacing': 0.25, 'reversed': True}; MB2 = OK",
+   "replay": "Direction 1 (X axis) {'layout': 'Linear', 'count': 'nxPatternCount', 'mode': 'Pitch', 'pitch': 'nxPatternPitch', 'reversed': 'nxPatternReversed'}; Direction 2 (Y axis) {'ticked': 'nxPatternSecond', 'count': 'nxPatternCount2', 'mode': 'Pitch', 'pitch': 'nxPatternPitch2', 'reversed': 'nxPatternReversed2'}; MB2 = OK",
    "outcome": "same",
-   "detail": "volume 73645.6 mm^3, expected 73645.6; 1 solid(s); feature counts {'Occurrences': 5, 'Occurrences2': 10, 'Offset': 14.732, 'Offset2': 6.35, 'SpacingPattern': '[14.732]', 'SpacingPattern2': '[6.35]', 'Spacings': '[-1.0, -1.0, -1.0, -1.0]', 'Spacings2': '[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]'}; NX's negative pitch is FreeCAD's spacing with Reverse"
+   "detail": "volume 73645.6 mm^3, expected 73645.6; 1 solid(s); feature counts {'Occurrences': 5, 'Occurrences2': 10, 'Offset': 14.732, 'Offset2': 6.35, 'SpacingPattern': '[0.0]', 'SpacingPattern2': '[0.0]', 'Spacings': '[-1.0, -1.0, -1.0, -1.0]', 'Spacings2': '[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]'}; NX's negative pitch is the pitch with Reverse Direction"
   },
   {
    "tutorial": "F: Dryer Housing (book in inches, typed in mm)",
@@ -2478,7 +2478,7 @@
    "nx": "File > New (Ctrl+N), Model template",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": ""
+   "detail": "new document ['Unnamed'], with a Body: True"
   },
   {
    "tutorial": "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)",
@@ -2566,7 +2566,7 @@
    "nx": "Requirement: the groove takes a DIN 471 ring for a Ø10 shaft, so A-B >= 1.1",
    "replay": "Minimum ticked, 1.1 typed",
    "outcome": "differs",
-   "detail": "verdict: worst case FAILS, adjusted RSS FAILS; Monte Carlo 2,230 ppm out (100000 assemblies). The book states no requirement: this one shows what the numbers mean"
+   "detail": "verdict: worst case FAILS, adjusted RSS FAILS; Monte Carlo 2,120 ppm out (100000 assemblies). The book states no requirement: this one shows what the numbers mean"
   },
   {
    "tutorial": "S: Tolerance stack-up of a grooved pin (Fischer, Example 7.1 and 8.1)",
@@ -2598,7 +2598,7 @@
    "nx": "The pin and its stack-up loop in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "10.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "10.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2710,7 +2710,7 @@
    "nx": "The bush with its PMI in the graphics window",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.3% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "4.5% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2718,7 +2718,7 @@
    "nx": "PMI > STEP with PMI: the bush and its PMI as STEP AP242 data",
    "replay": "ribbon 'PMI › Exchange > STEP with PMI', the file name typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; read back by OpenCASCADE: {'datums': 2, 'dimensions': 4, 'geometric_tolerances': 2}. NX writes PMI to STEP AP242 too; FreeCAD's own STEP export drops it. The envelope Ⓔ and the ISO 2768 note have no semantic AP242 form in OpenCASCADE and are listed as not written"
+   "detail": "schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; read back by OpenCASCADE: {'datums': 2, 'dimensions': 4, 'geometric_tolerances': 2}. NX writes PMI to STEP AP242 too; FreeCAD's own STEP export drops it. The envelope Ⓔ and the ISO 2768 note have no semantic AP242 form in OpenCASCADE and are listed as not written"
   },
   {
    "tutorial": "T: A guide bush documented to ISO GPS with 3D PMI (ISO 16792)",
@@ -2870,7 +2870,7 @@
    "nx": "Publish the release package of rev A",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev A (Released)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2894,7 +2894,7 @@
    "nx": "Compare V1 with V2",
    "replay": "ribbon 'PLM › Versions > Compare', From V1, To V2",
    "outcome": "same",
-   "detail": "1 document changed · 7 feature changes: GuideBush | Dimension004: Added · DrawViewDimension | Dimension001: Deleted · DrawViewDimension | Diameter 16.000: 2 parameters |   Callout: Ø16.000 H7 (+0.018/0) Ⓔ  →  Ø16.000 F7 (+0.034/+0.016) Ⓔ |   Fit: H7  →  F7 | ToleranceStackup: 8 parameters |   AdjustedMax: 0.0363213  →  0.0523213 |   AdjustedMin: 0.00467873  →  0.0206787 |   Nominal: 0.0205  →  0.0365 |   RSSMax: 0.0310475  →  0.0470475 "
+   "detail": "1 document changed · 5 feature changes: GuideBush | Dimension004: Added · DrawViewDimension | Dimension001: Deleted · DrawViewDimension | Diameter 16.000: 2 parameters |   Callout: Ø16.000 H7 (+0.018/0) Ⓔ  →  Ø16.000 F7 (+0.034/+0.016) Ⓔ |   Fit: H7  →  F7 | ToleranceStackup: 8 parameters |   AdjustedMax: 0.0363213  →  0.0523213 |   AdjustedMin: 0.00467873  →  0.0206787 |   Nominal: 0.0205  →  0.0365 |   RSSMax: 0.0310475  →  0.0470475 "
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2908,9 +2908,9 @@
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
    "n": 10,
    "nx": "Releases: rev A marked obsolete",
-   "replay": "ribbon 'PLM › Release > Releases', row A, 'Mark obsolete', Yes",
+   "replay": "ribbon 'PLM › Release > Releases', row A, 'Obsolete...', reason 'Replaced by rev B', Obsolete",
    "outcome": "same",
-   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]"
+   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; reason 'Replaced by rev B'"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2918,7 +2918,7 @@
    "nx": "Publish the release package of rev B",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev B (Released)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_B.FCStd, model/BUSH-100_B.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: F7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_B.FCStd, model/BUSH-100_B.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: F7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -2926,7 +2926,7 @@
    "nx": "Publish rev A again (now obsolete), after the change",
    "replay": "ribbon 'PMI › Exchange > Publish Release Package', release 'BUSH-100 rev A (Obsolete)', folder typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 3; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
+   "detail": "9 files (analysis/ToleranceStackup.csv, analysis/ToleranceStackup.txt, analysis/mass_properties.csv, drawings/Page.pdf, model/BUSH-100_A.FCStd, model/BUSH-100_A.step, pmi/checks.txt, pmi/inspection_plan.csv, pmi/pmi.json); STEP schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF with PMI: schema AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF; datums A, B (2 datum systems); sizes: 2 diameter, 1 thickness; locations: 1; with ± tolerances: 4; fits: H7, k6; geometric tolerances: 1 coaxiality, 1 perpendicularity; standard ISO GPS (ISO 8015); checksums verified OK. NX: File > Export > Publish Technical Data Package"
   },
   {
    "tutorial": "V: Release and engineering change of the guide bush (Strata), with release packages",
@@ -3054,7 +3054,7 @@
    "nx": "The bench, the module on its pins and the beam",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "2.4% of the view shows the part"
+   "detail": "6.9% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "Y: PMI in model views",
@@ -3214,7 +3214,7 @@
    "nx": "The imported plate with its PMI",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "5.5% of the view shows the part"
+   "detail": "5.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AA: Composite position of a hole pattern, evaluated from CMM data",
@@ -3270,7 +3270,7 @@
    "nx": "The cover plate with its composite frame",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.8% of the view shows the part"
+   "detail": "7.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AB: Measurement capability: uncertainty, TUR, guard bands and gauge studies",
@@ -3334,7 +3334,7 @@
    "nx": "The bearing plate with its PMI",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "6.5% of the view shows the part"
+   "detail": "6.8% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AC: The title block and revision block from the release (runs T and V first)",
@@ -3350,7 +3350,7 @@
    "nx": "Drafting > Populate Title Block: from release B, the revision block from the releases",
    "replay": "ribbon 'Home › Drawing > Populate Title Block'; the fields come filled; 'Revision block' ticked; OK button",
    "outcome": "differs",
-   "detail": "dialog: {'drawing_number': 'BUSH-100', 'revision_index': 'B', 'title': 'Guide bush', 'general_tolerances': 'ISO 2768-mK'}; sheet: number BUSH-100, rev B, Released, by NX-Style replay, tolerancing 'ISO 2768-mK'; revision block rows [('A', 'Guide bush', '2026-10-26', 'NX-Style replay'), ('B', 'ECO-001: bore F7', '2026-10-26', 'NX-Style replay')]. NX: Populate Title Block from DB_PART_NO and DB_PART_REV (Teamcenter); here from Strata"
+   "detail": "dialog: {'drawing_number': 'BUSH-100', 'revision_index': 'B', 'title': 'Guide bush', 'general_tolerances': 'ISO 2768-mK'}; sheet: number BUSH-100, rev B, Released, by NX-Style replay, tolerancing 'ISO 2768-mK'; revision block rows [('A', 'Guide bush', '2026-12-28', 'NX-Style replay'), ('B', 'ECO-001: bore F7', '2026-12-28', 'NX-Style replay')]. NX: Populate Title Block from DB_PART_NO and DB_PART_REV (Teamcenter); here from Strata"
   },
   {
    "tutorial": "AD: A laser-cut tray with tabs and slots (LCInterlocking)",
@@ -3358,7 +3358,7 @@
    "nx": "File > New (Ctrl+N)",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": "new document ['Unnamed5']"
+   "detail": "new document ['Unnamed1']"
   },
   {
    "tutorial": "AD: A laser-cut tray with tabs and slots (LCInterlocking)",
@@ -3422,7 +3422,7 @@
    "nx": "File > New (Ctrl+N), Model template",
    "replay": "Ctrl+N",
    "outcome": "same",
-   "detail": "new document ['Unnamed']"
+   "detail": "new document ['Unnamed5']"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3446,7 +3446,7 @@
    "nx": "Finish Sketch: the Extrude dialog, Boolean inferred None (New Body)",
    "replay": "Ctrl+Q; the NX command box above FreeCAD's Pad panel",
    "outcome": "same",
-   "detail": "Boolean 'None' (list enabled True); Intersect offered but disabled True; status 'None (a new body): ready (OK or MB2 commits one undo step)'; OK enabled True; not supported shown: True"
+   "detail": "Boolean 'None' (list enabled True); Intersect offered and enabled True; status 'None (a new body): ready (OK or MB2 commits one undo step)'; OK enabled True; not supported shown: True"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
@@ -3477,12 +3477,20 @@
    "n": 8,
    "nx": "Boolean Intersect",
    "replay": "chose 'Intersect' in the Boolean list",
-   "outcome": "differs",
-   "detail": "refused in the panel, not approximated: 'Intersect refused: Intersect is not offered: PartDesign has no intersecting extrude, and NX-Style does not approximate it.'; Boolean back to 'Unite', the Pad unchanged True"
+   "outcome": "same",
+   "detail": "Boolean 'Intersect', Common wrapper ['Intersect'], status 'Intersect leaves nothing: the extrusion does not meet the target body'"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
    "n": 9,
+   "nx": "Boolean back to Unite",
+   "replay": "chose 'Unite' in the Boolean list",
+   "outcome": "same",
+   "detail": "Boolean 'Unite', Common wrappers left [], status 'Unite: ready (OK or MB2 commits one undo step)', OK True"
+  },
+  {
+   "tutorial": "AE: One Extrude, every way (command controller acceptance)",
+   "n": 10,
    "nx": "End = Value 10, Boolean Unite, OK",
    "replay": "'lengthEdit' = 10 mm, MB2 = OK",
    "outcome": "same",
@@ -3490,7 +3498,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 10,
+   "n": 11,
    "nx": "Top face, Extrude (X): rectangle 8 x 6 near the corner",
    "replay": "select face + X; R key + 2 MB1 clicks + MB2; sizes applied",
    "outcome": "same",
@@ -3498,7 +3506,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 11,
+   "n": 12,
    "nx": "Boolean Subtract (was inferred Unite)",
    "replay": "'Subtract' in the Boolean list",
    "outcome": "same",
@@ -3506,7 +3514,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 12,
+   "n": 13,
    "nx": "End = Value 5 into the part, OK",
    "replay": "'lengthEdit' = 5 mm, MB2 = OK",
    "outcome": "same",
@@ -3514,15 +3522,15 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 13,
+   "n": 14,
    "nx": "Extrude (X), pick the XC-ZC plane (Type Filter set to Edge before)",
    "replay": "X key, plane row + MB2",
    "outcome": "same",
-   "detail": "picked XZ-plane (Base plane); Type Filter during the command: 'Edge', gate None, enabled False"
+   "detail": "picked XZ-plane (Base plane); Type Filter during the command: 'No Selection Filter', gate None, enabled False"
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 14,
+   "n": 15,
    "nx": "Circle 6 mm radius, 100 mm from the part",
    "replay": "O key + 2 MB1 clicks + MB2; size applied",
    "outcome": "same",
@@ -3530,7 +3538,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 15,
+   "n": 16,
    "nx": "Inferred Unite with a section that misses the part; MB2",
    "replay": "MB2 = OK",
    "outcome": "same",
@@ -3538,7 +3546,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 16,
+   "n": 17,
    "nx": "Boolean None (a new body)",
    "replay": "'None' in the Boolean list",
    "outcome": "same",
@@ -3546,7 +3554,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 17,
+   "n": 18,
    "nx": "End = Value 15, Boolean None (a new body), OK",
    "replay": "'lengthEdit' = 15 mm, MB2 = OK",
    "outcome": "same",
@@ -3554,7 +3562,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 18,
+   "n": 19,
    "nx": "MB3 on the first Extrude in the Part Navigator > Edit Parameters",
    "replay": "MB3 menu entry",
    "outcome": "same",
@@ -3562,7 +3570,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 19,
+   "n": 20,
    "nx": "Preview 35 mm, then Cancel",
    "replay": "'lengthEdit' = 35 mm, Cancel button",
    "outcome": "same",
@@ -3570,7 +3578,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 20,
+   "n": 21,
    "nx": "Design change: Edit Parameters, End 20 -> 25, OK",
    "replay": "ribbon 'Home › Edit Feature > Edit Parameters' (panel True), 'lengthEdit' = 25 mm, MB2 = OK",
    "outcome": "same",
@@ -3578,7 +3586,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 21,
+   "n": 22,
    "nx": "Undo (Ctrl+Z) twice, Redo (Ctrl+Y) twice",
    "replay": "Ctrl+Z, Ctrl+Z, Ctrl+Y, Ctrl+Y",
    "outcome": "same",
@@ -3586,7 +3594,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 22,
+   "n": 23,
    "nx": "Command Finder: 'Extrude (Subtract)', Enter; Cancel the plane pick",
    "replay": "typed into the Command Finder + Enter; Cancel button",
    "outcome": "same",
@@ -3594,7 +3602,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 23,
+   "n": 24,
    "nx": "Save (Ctrl+S)",
    "replay": "file name given once by script (the system file dialog is not driven); a change, then the Ctrl+S key",
    "outcome": "same",
@@ -3602,7 +3610,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 24,
+   "n": 25,
    "nx": "Reopen the part",
    "replay": "close, File > Open (by script)",
    "outcome": "same",
@@ -3610,7 +3618,7 @@
   },
   {
    "tutorial": "AE: One Extrude, every way (command controller acceptance)",
-   "n": 25,
+   "n": 26,
    "nx": "Reopened part: Edit Parameters on the pocket, 12 mm, Esc",
    "replay": "ribbon 'Home › Edit Feature', typed 12, Esc",
    "outcome": "same",
@@ -4166,7 +4174,7 @@
    "nx": "Check STEP: the file against ISO 10303-21 and the EXPRESS schemas of Parts 42, 43, 55, 108, 111 and 112",
    "replay": "ribbon 'PMI › Exchange > Check STEP', file name typed, MB2 = OK",
    "outcome": "differs",
-   "detail": "0 error(s), 7 warning(s), 8 note(s); the warnings name the places where the standards contradict themselves. NX has no such check"
+   "detail": "0 error(s), 7 warning(s), 2 note(s); the warnings name the places where the standards contradict themselves. NX has no such check"
   },
   {
    "tutorial": "AL: Design intent through STEP (ISO 10303-55, -108, -111)",
@@ -4190,7 +4198,7 @@
    "nx": "The rebuilt plate after the change",
    "replay": "render of the graphics window",
    "outcome": "same",
-   "detail": "22.6% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
+   "detail": "22.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)"
   },
   {
    "tutorial": "AM: Receiving STEP: the application protocol, the BOM and an ISO 10303-112 sketch",
@@ -4206,7 +4214,7 @@
    "nx": "Check STEP with 'Download the AP's schema': the application protocol named, every entity and every rule checked against AP242's own long form, the product structure listed",
    "replay": "ribbon 'PMI › Exchange > Check STEP', file name typed, the box ticked, MB2 = OK",
    "outcome": "differs",
-   "detail": "1 error(s), 0 warning(s), 2 note(s) (the protocol name FreeCAD writes: True); rules: 1715 evaluated, 1 violated, 0 not evaluated; checked against AP242's long form: True; parts list: 1 x BasePlate; 2 x Bracket; 4 x Bolt; 1 x BasePlate; 4 x Bolt; 2 x Bracket. NX has no STEP checker; its BOM comes from the assembly navigator"
+   "detail": "1 error(s), 0 warning(s), 2 note(s) (the protocol name FreeCAD writes: True); rules: 1720 evaluated, 1 violated, 0 not evaluated; checked against AP242's long form: True; parts list: 1 x BasePlate; 2 x Bracket; 4 x Bolt; 1 x BasePlate; 4 x Bolt; 2 x Bracket. NX has no STEP checker; its BOM comes from the assembly navigator"
   },
   {
    "tutorial": "AM: Receiving STEP: the application protocol, the BOM and an ISO 10303-112 sketch",
@@ -5870,7 +5878,7 @@
    "nx": "The guide bush, released in tutorial V as BUSH-100 rev B (rev A obsolete); a Carbon to send it to",
    "replay": "the replay's Carbon: the stand-in server of the unit tests, on this computer",
    "outcome": "differs",
-   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; server http://127.0.0.1:62613. A user connects to Carbon Cloud (app.carbon.ms) or their own Carbon instead"
+   "detail": "releases [('BUSH-100', 'A', 'Obsolete'), ('BUSH-100', 'B', 'Released')]; server http://127.0.0.1:51338. A user connects to Carbon Cloud (app.carbon.ms) or their own Carbon instead"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5878,7 +5886,7 @@
    "nx": "Manufacturing Connection: server and API key, Test Connection, Save",
    "replay": "ribbon 'PLM › Manufacturing > Manufacturing Connection', server and key typed, 'Test Connection', 'Save'",
    "outcome": "same",
-   "detail": "'Connected to http://127.0.0.1:62613: Test Precision BV.'; the server goes into nxstyle.json, the key into carbon.key (mode 0o666), never into nxstyle.json"
+   "detail": "'Connected to http://127.0.0.1:51338: Test Precision BV.'; the server goes into nxstyle.json, the key into carbon.key (mode 0o666), never into nxstyle.json"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5886,7 +5894,7 @@
    "nx": "Publish to Manufacturing: the newest Released revision, Review",
    "replay": "ribbon 'PLM › Manufacturing > Publish to Manufacturing', release 'BUSH-100 rev B (Released)', 'Review'",
    "outcome": "same",
-   "detail": "nothing written yet (0 writes); the review lists part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (12623 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1509 bytes); document analysis_mass_properties.csv (160 bytes); document drawings_Page.pdf (44544 bytes); document model_BUSH-100_B.FCStd (45165 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_373fdca35af0.json (3419 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added,"
+   "detail": "nothing written yet (0 writes); the review lists part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (14104 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1551 bytes); document analysis_mass_properties.csv (128 bytes); document drawings_Page.pdf (70016 bytes); document model_BUSH-100_B.FCStd (39061 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_0d6f66a09124.json (3735 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added,"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5894,7 +5902,7 @@
    "nx": "OK: Carbon gets the release",
    "replay": "MB2 = OK",
    "outcome": "same",
-   "detail": "13 writes: part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (12623 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1509 bytes); document analysis_mass_properties.csv (160 bytes); document drawings_Page.pdf (44544 bytes); document model_BUSH-100_B.FCStd (45165 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_373fdca35af0.json (3419 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added, 0 changed"
+   "detail": "13 writes: part BUSH-100 rev B (Make); CAD model BUSH-100_B.step (14104 bytes); document analysis_ToleranceStackup.csv (653 bytes); document analysis_ToleranceStackup.txt (1551 bytes); document analysis_mass_properties.csv (128 bytes); document drawings_Page.pdf (70016 bytes); document model_BUSH-100_B.FCStd (39061 bytes); document pmi_checks.txt (142 bytes); document pmi_inspection_plan.csv (927 bytes); document pmi_pmi.json (3374 bytes); document BUSH-100_B_manifest_0d6f66a09124.json (3735 bytes); inspection plan 'BUSH-100 rev B inspection plan (NX-Style PMI)'; inspection plan: 6 characteristics added, 0 changed"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -5902,7 +5910,7 @@
    "nx": "In Carbon: the part at rev B, its CAD model, documents and inspection plan",
    "replay": "what the replay's Carbon holds",
    "outcome": "same",
-   "detail": "item BUSH-100 rev B (active); CAD model BUSH-100_B.step; documents ['BUSH-100_B_manifest_373fdca35af0.json', 'analysis_ToleranceStackup.csv', 'analysis_ToleranceStackup.txt', 'analysis_mass_properties.csv', 'drawings_Page.pdf', 'model_BUSH-100_B.FCStd', 'pmi_checks.txt', 'pmi_inspection_plan.csv', 'pmi_pmi.json']; 6 characteristics for 6 plan rows; the bore Ø16 F7 as nominal 16 +0.034 -(-0.016) mm, i.e. 16.016 to 16.034; requests outside Carbon's published schemas: 0"
+   "detail": "item BUSH-100 rev B (active); CAD model BUSH-100_B.step; documents ['BUSH-100_B_manifest_0d6f66a09124.json', 'analysis_ToleranceStackup.csv', 'analysis_ToleranceStackup.txt', 'analysis_mass_properties.csv', 'drawings_Page.pdf', 'model_BUSH-100_B.FCStd', 'pmi_checks.txt', 'pmi_inspection_plan.csv', 'pmi_pmi.json']; 6 characteristics for 6 plan rows; the bore Ø16 F7 as nominal 16 +0.034 -(-0.016) mm, i.e. 16.016 to 16.034; requests outside Carbon's published schemas: 0"
   },
   {
    "tutorial": "BC: Release to manufacturing: the guide bush into Carbon",
@@ -6094,7 +6102,7 @@
    "nx": "Solve",
    "replay": "Home › Analysis",
    "outcome": "same",
-   "detail": "12 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
+   "detail": "11 s, mostly compiling. The simulated torques differ from the arm's own equations by 3.2e-14 N m; the shoulder needs up to 28.34 N m"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6110,7 +6118,7 @@
    "nx": "A payload of 2 kg at the tool, solved again",
    "replay": "Home › Mechanism, Mass Properties: 2 kg at the pin's end; MB2 = OK; Home › Analysis",
    "outcome": "same",
-   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 18 s, because a new mass needs no new compilation"
+   "detail": "the shoulder now needs 36.74 N m instead of 28.34; 15 s, because a new mass needs no new compilation"
   },
   {
    "tutorial": "BE: Teaching a six-axis robot arm (Motion, Robotics)",
@@ -6238,7 +6246,7 @@
    "nx": "Optimize",
    "replay": "Optimization › Optimization; OK",
    "outcome": "same",
-   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 189 s"
+   "detail": "crank 48.32, coupler 161.17, rocker 80.00; the triangles give 48.32, 161.17, 80.00. The moving bars weigh 0.4064 instead of 0.4576 kg. 34 designs in 586 s"
   },
   {
    "tutorial": "BG: The lightest linkage for a swing (Motion, Optimization)",
@@ -6710,7 +6718,7 @@
    "nx": "Solve: the piston against its closed form",
    "replay": "Home › Analysis",
    "outcome": "same",
-   "detail": "5 s, mostly compiling. Stroke 49.992 mm, twice the crank radius is 50; at no time more than 0.0000 mm from r sin a + sqrt(l^2 - r^2 cos^2 a). Solution of Piston engine: 0.04 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at SmallEnd 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Main driver: up to 9.508 N m (at 0.02011 s), 2987 W Main reaction force in XY: up to 851.5 N (at 0.01811 s) BigEnd reacti"
+   "detail": "10 s, mostly compiling. Stroke 49.992 mm, twice the crank radius is 50; at no time more than 0.0000 mm from r sin a + sqrt(l^2 - r^2 cos^2 a). Solution of Piston engine: 0.04 s in 360 steps 3 moving link(s), 4 joint(s), 1 degree(s) of freedom, 1 driver(s) 1 closed loop(s), closed at SmallEnd 3 redundant constraint(s): the motion is well defined, but the reactions marked as not determined depend on the parts' stiffness Main driver: up to 9.508 N m (at 0.02011 s), 2987 W Main reaction force in XY: up to 851.5 N (at 0.01811 s) BigEnd reacti"
   },
   {
    "tutorial": "BK: A piston engine at 3000 rpm (Motion)",
