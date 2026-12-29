@@ -49,8 +49,12 @@ def qt_point(f, coin_xy):
 
 
 def click(smoke, f, p):
+    """A click before the pointer has rested: on a busy PC the events after the move take longer than the rest time,
+    and the click would answer QuickPick's three dots (resting has a check of its own)."""
     smoke.send(f, QtCore.QEvent.MouseMove, p, Qt.NoButton, Qt.NoButton)
     QtWidgets.QApplication.processEvents()
+    f.hover_timer.stop()
+    f._disarm()
     smoke.send(f, QtCore.QEvent.MouseButtonPress, p, Qt.LeftButton, Qt.LeftButton)
     smoke.send(f, QtCore.QEvent.MouseButtonRelease, p, Qt.LeftButton, Qt.NoButton)
     QtWidgets.QApplication.processEvents()

@@ -1551,7 +1551,8 @@ class Smoke:
             if not any(a.isEnabled() for a in hide_action):
                 break
             qtest().qWait(100)
-        pick(dims[1:2])
+        # picked without letting events run: on a busy PC the timer would run among them
+        Gui.Selection.addSelection(doc.Name, sk.Name, f"Constraint{dims[1] + 1}")
         seen = {"stale": [a.isEnabled() for a in hide_action]}
 
         def read_menu():
