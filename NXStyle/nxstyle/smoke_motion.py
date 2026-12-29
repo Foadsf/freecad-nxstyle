@@ -12,7 +12,7 @@ import FreeCADGui as Gui
 from . import background, commands, jmodelica, motion_ui
 from .qt import QtWidgets
 
-WAIT_S = 240
+WAIT_S = 600                              # Optimize took 188 s of the 240 s it had, and once more than that, on a locked PC
 
 
 def installed():
@@ -237,9 +237,16 @@ def played(smoke):
 
 
 def wait(smoke):
-    """Until the compiler is done; never inside a step, FreeCAD must go on working meanwhile."""
-    if background.busy() and time.monotonic() < smoke.motion_deadline:
+    """Until the compiler is done; never inside a step, FreeCAD must go on working meanwhile. Work that is still not
+    done at the deadline is cancelled: only its own check fails, and its dialog does not open over later steps."""
+    if not background.busy():
+        return
+    if time.monotonic() < smoke.motion_deadline:
         smoke.again(smoke.s_motion_wait, 500)
+        return
+    smoke.info["motion work cancelled at its deadline"] = [task.title for task in background.running]
+    for task in list(background.running):
+        task.stop()
 
 
 def result(smoke):
