@@ -2,7 +2,7 @@
 :description: Recent additions: selected sections, Extrude and Revolve command boxes, primitives, precise sketching and parametric STEP exchange.
 
 The recent work focuses on the path from a sketch to an editable part, and on carrying more of that intent through STEP.
-This page highlights the additions through 28 December 2026; the {repo}/commits/main/[commit history] has the full record.
+This page highlights the additions through release 0.3.0 of 29 December 2026; the {repo}/commits/main/[commit history] has the full record.
 
 == Assemblies, synchronous modeling and analysis, rebuilt
 
