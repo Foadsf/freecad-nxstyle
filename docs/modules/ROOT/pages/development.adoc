@@ -198,7 +198,7 @@ Update the pin the same way: `git submodule update --remote vendor/Katydid`, the
 == Motion and JModelica [[motion]]
 
 * FreeCAD's process never loads JModelica or an FMU. The compiler is a process of its own and so is the simulation (`fmi2.py` under FreeCAD's own `python`), so neither a crash nor Cancel can hurt the open document. On Windows the child gets a clean DLL search path: with FreeCAD's, the compiler's GCC loads FreeCAD's DLLs and ends without a message.
-* To move to another JModelica release, change `RELEASE` and `ARCHIVES` in `jmodelica.py` (the SHA-256 values are in the release's `SHA256SUMS`) and the cache key in `ci.yml`, and see whether `OPTIONS` and `LENIENT`, which get round two defects of 2.15.0-rc1, can go.
+* To move to another JModelica release, change `RELEASE` and `ARCHIVES` in `jmodelica.py` (the SHA-256 values are in the release's `SHA256SUMS`) and the cache key in `ci.yml`. `OPTIONS` and `LENIENT` get round two defects of the releases in `DEFECTIVE` and can go when OctaLab no longer installs 2.15.0-rc1.
 * A model has two texts: `Model.text`, and `Model.structure`, the same without its numbers. Two mechanisms with equal structures share one compiled FMU and differ in the parameters set before the run.
 * What the assembly's joints mean is checked against FreeCAD's own kinematic solver (`tests/fc_motion.py`), what the dynamics gives against closed-form solutions (`tests/test_motion_jmodelica.py`).
 * A machine file contains copies of `fmi2.py`, `twin_machine.py`, `twin_server.py` and `twin_wiring.py` (`twin_machine.SERVER_FILES`). Keep them free of FreeCAD, numpy and NX-Style imports. A change of the server reaches users with their next export.

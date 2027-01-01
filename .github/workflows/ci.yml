@@ -55,9 +55,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            ~/AppData/Local/Programs/jmodelica-2.15.0-rc1
-            ~/.local/share/jmodelica-2.15.0-rc1
-          key: jmodelica-2.15.0-rc1-${{ runner.os }}
+            ~/AppData/Local/Programs/jmodelica-2.17.2
+            ~/.local/share/jmodelica-2.17.2
+          key: jmodelica-2.17.2-${{ runner.os }}
       - name: Install JModelica
         run: python NXStyle/nxstyle/jmodelica.py status | grep "installed by" || python launch_nx.py --install-jmodelica
         shell: bash
@@ -137,8 +137,8 @@ jobs:
       - name: Keep the downloaded JModelica
         uses: actions/cache@v4
         with:
-          path: ~/.local/share/jmodelica-2.15.0-rc1
-          key: jmodelica-2.15.0-rc1-${{ runner.os }}-freecad-host
+          path: ~/.local/share/jmodelica-2.17.2
+          key: jmodelica-2.17.2-${{ runner.os }}-freecad-host
       - name: Install JModelica
         run: python NXStyle/nxstyle/jmodelica.py status | grep "installed by" || python launch_nx.py --install-jmodelica
         shell: bash

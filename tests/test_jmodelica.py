@@ -24,7 +24,7 @@ from nxstyle import fmi2, jmodelica  # noqa: E402
 KEY = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
 
 
-def fake_home(folder, version="2.15.0-rc1"):
+def fake_home(folder, version="2.17.2"):
     home = Path(folder)
     (home / "lib").mkdir(parents=True)
     (home / "lib" / "Compiler.jar").write_bytes(b"")
@@ -89,9 +89,9 @@ class Discovery(Base):
 
 
 class Install(Base):
-    def archive(self, names=("lib/Compiler.jar", "version.txt"), top="jmodelica-2.15.0-rc1/", evil=()):
+    def archive(self, names=("lib/Compiler.jar", "version.txt"), top="jmodelica-2.17.2/", evil=()):
         path = self.tmp / f"release{jmodelica.ARCHIVES[KEY][0]}"
-        members = [(top + n, b"2.15.0-rc1") for n in names] + [(n, b"x") for n in evil]
+        members = [(top + n, b"2.17.2") for n in names] + [(n, b"x") for n in evil]
         if path.suffix == ".zip":
             with zipfile.ZipFile(path, "w") as z:
                 for name, data in members:
@@ -114,7 +114,7 @@ class Install(Base):
     def test_from_a_file(self):
         said = []
         found = jmodelica.install(self.archive(), lambda f, text: said.append(text))
-        self.assertEqual((found.home, found.version), (jmodelica.install_dir(), "2.15.0-rc1"))
+        self.assertEqual((found.home, found.version), (jmodelica.install_dir(), "2.17.2"))
         self.assertEqual(jmodelica.discover().home, found.home.resolve())
         self.assertEqual(said[-1], "Installed")
         self.assertEqual(self.leftovers(), [])
@@ -156,7 +156,7 @@ class Install(Base):
 
     def test_replaces_the_previous_one(self):
         fake_home(jmodelica.install_dir(), "old")
-        self.assertEqual(jmodelica.install(self.archive()).version, "2.15.0-rc1")
+        self.assertEqual(jmodelica.install(self.archive()).version, "2.17.2")
         self.assertEqual(self.leftovers(), [])
 
     def test_cancelled(self):
@@ -206,22 +206,37 @@ class Running(Base):
 
 
 class Compiling(Base):
-    def options(self):
-        """The compiler options of the command that would run."""
+    def command(self):
+        """The command that would run, and its environment."""
         seen = []
-        with mock.patch.object(jmodelica, "run", lambda command, *a, **k: seen.extend(command) or (1, "stopped")), \
+        with mock.patch.object(jmodelica, "run", lambda *a, **k: seen.extend((a[0], a[2])) or (1, "stopped")), \
                 self.assertRaises(jmodelica.JModelicaError):
             jmodelica.compile_model("model M end M;", "M", jmodelica.discover())
-        return next(c for c in seen if c.startswith("-opt=")).removeprefix("-opt=").split(",")
+        return seen
+
+    def options(self):
+        """The compiler options of the command that would run."""
+        return [o for c in self.command()[0] if c.startswith("-opt=") for o in c.removeprefix("-opt=").split(",")]
 
     def test_the_number_of_c_compilers_at_once(self):
         fake_home(jmodelica.install_dir())
-        self.assertEqual(self.options(), list(jmodelica.OPTIONS))
+        self.assertEqual(self.options(), [])
         os.environ["NXSTYLE_COMPILE_JOBS"] = "1"
-        self.assertEqual(self.options(), [*jmodelica.OPTIONS, "max_n_proc:1"])
+        self.assertEqual(self.options(), ["max_n_proc:1"])
         for wrong in ("0", "-1", "many"):
             os.environ["NXSTYLE_COMPILE_JOBS"] = wrong
-            self.assertEqual(self.options(), list(jmodelica.OPTIONS))
+            self.assertEqual(self.options(), [])
+
+    def test_only_releases_with_the_two_defects_are_worked_around(self):
+        fake_home(jmodelica.install_dir())
+        for version, defective in (("2.14", True), ("2.15.0-rc1", True), ("2.15.0", False), (jmodelica.RELEASE, False)):
+            with self.subTest(version), mock.patch.dict(os.environ):
+                os.environ.pop("MAKEFLAGS", None)
+                (jmodelica.install_dir() / "version.txt").write_text(version, encoding="utf-8")
+                command, env = self.command()
+                self.assertEqual([c for c in command if c.startswith("-opt=")],
+                                 ["-opt=" + ",".join(jmodelica.OPTIONS)] if defective else [])
+                self.assertEqual(jmodelica.LENIENT[0] in env.get("MAKEFLAGS", ""), defective)
 
 
 class Fmu(Base):

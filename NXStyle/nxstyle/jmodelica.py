@@ -29,28 +29,30 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-RELEASE = "2.15.0-rc1"
+RELEASE = "2.17.2"
 BASE_URL = f"https://github.com/JModelica/JModelica/releases/download/{RELEASE}/"
 # from the release's SHA256SUMS; the sizes are those of the archives, in MB
 ARCHIVES = {
-    "windows-x86_64": (".zip", "af125601645cafa3ffa313a77dd8ead1b0b588fb0ef2b380ef2b18ca35280a4c", 191),
-    "linux-x86_64": (".tar.gz", "d4d16b28f89a92dbcf712a9da434ed3c6868a71cd1156bc7d8488789e5fdda32", 60),
-    "linux-aarch64": (".tar.gz", "77114062f909189314ddb57777064707dbb706d72bdf9a3009d1d9b6b2a7ecac", 59),
-    "macos-aarch64": (".tar.gz", "0b140118899b78fd5e81036ae737108187068c62275f71299e9a2cec3c5b35ba", 55),
-    "macos-x86_64": (".tar.gz", "b550cc4235f40db4f69be079e72346d822eb7122f7f7103d6d4ca4a667b8886b", 56),
+    "windows-x86_64": (".zip", "b357fe6b09f527eb8decd8fc06645eacc7180534e3ef03eccee779f621b737d4", 197),
+    "linux-x86_64": (".tar.gz", "3bf93d8f3d466192c7e25a33915238fe4d883187550a90228e8b3de7c91f46ee", 66),
+    "linux-aarch64": (".tar.gz", "ebf46e447c9a2e8246e1940ec218297c95d5ea3eec71409cec931e8461c908fa", 65),
+    "macos-aarch64": (".tar.gz", "98a6a82a5e24c5bafc623cfc6edb4fd193408b82803031c21130a85adf1997ac", 61),
+    "macos-x86_64": (".tar.gz", "f690f442d6be13264d36e9f2edfc11d8f35492f2dad90ae4dc96cdd5df824bcd", 62),
 }
 VARIABLES = ("NXSTYLE_JMODELICA", "JMODELICA_HOME")
 HINT = ("JModelica is not installed. Install it with Motion > Install JModelica, or run "
         "'python launch_nx.py --install-jmodelica' once.")
 CACHE_ENTRIES = 60
 COMPILE_LIMIT_S = 900
-# Two things to get past in 2.15.0-rc1, both fixed by https://github.com/JModelica/JModelica/pull/90. For a model with a
-# large linear loop (a robot with many joints) it writes C code that does not compile, a sparse Jacobian; a dense one is
-# the same maths. And the C code of a freely turning body misses declarations: GCC 14 and later refuse what earlier
-# ones warned about, although it works, so these two are made warnings again, through make's own MAKEFLAGS.
+# Two things to get past in releases up to 2.15.0-rc1, both fixed by https://github.com/JModelica/JModelica/pull/90.
+# OctaLab 0.1.3 installs that release, and ``discover`` finds it there. For a model with a large linear loop (a robot
+# with many joints) it writes C code that does not compile, a sparse Jacobian; a dense one is the same maths. And the C
+# code of a freely turning body misses declarations: GCC 14 and later refuse what earlier ones warned about, although it
+# works, so these two are made warnings again, through make's own MAKEFLAGS.
 OPTIONS = ("generate_sparse_block_jacobian_threshold:100000",)
 LENIENT = ("-Wno-implicit-function-declaration", "-Wno-incompatible-pointer-types",
            "-Wno-incompatible-function-pointer-types")
+DEFECTIVE = ("2.14", "2.15.0-rc1")
 
 
 class JModelicaError(RuntimeError):
@@ -409,7 +411,9 @@ def compile_model(text: str, model: str, found: Installation, cancelled=lambda: 
         from . import fmi2
     except ImportError:
         import fmi2
-    key = hashlib.sha256("\0".join(["1", found.version, platform_key(), model, *OPTIONS,
+    defective = found.version.startswith(DEFECTIVE)
+    options = list(OPTIONS) if defective else []
+    key = hashlib.sha256("\0".join(["1", found.version, platform_key(), model, *options,
                                     text if same_as is None else "same\0" + same_as]).encode()).hexdigest()
     root = cache_dir()
     ready = root / key[:32]
@@ -427,19 +431,20 @@ def compile_model(text: str, model: str, found: Installation, cancelled=lambda: 
         if os.name == "nt":
             mingw = Path(os.environ.get("MINGW_HOME") or home / "ucrt64")
             env.update(MINGW_HOME=str(mingw), PATH=str(mingw / "bin") + os.pathsep + env.get("PATH", ""))
-        flags = LENIENT[:2] if os.name == "nt" else ("gcc", *LENIENT)
-        env["MAKEFLAGS"] = f" -- {'EXT_OPTION' if os.name == 'nt' else 'CC'}=" + "\\ ".join(flags)
+        if defective:
+            flags = LENIENT[:2] if os.name == "nt" else ("gcc", *LENIENT)
+            env["MAKEFLAGS"] = f" -- {'EXT_OPTION' if os.name == 'nt' else 'CC'}=" + "\\ ".join(flags)
         for name in ("PYTHONHOME", "PYTHONPATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             env.pop(name, None)                              # FreeCAD's own, wrong for another program
         java = home / "runtime" / "bin" / ("java.exe" if os.name == "nt" else "java")
         # Four C compilers at once, each 0.2 GB, unless told otherwise: a test run has a memory ceiling.
-        jobs = [f"max_n_proc:{int(n)}" for n in [os.environ.get("NXSTYLE_COMPILE_JOBS", "")] if n.isdecimal() and int(n)]
+        options += [f"max_n_proc:{int(n)}" for n in [os.environ.get("NXSTYLE_COMPILE_JOBS", "")] if n.isdecimal() and int(n)]
         # A compiler run is short, so Java's slower-starting optimiser and parallel collector do not pay back. The
         # models here need 0.6 GB; JMODELICA_JAVA_OPTS raises the limit (Java takes the last one given).
         command = [str(java), "-Xss32m", "-Xms32m", "-Xmx1536m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", f"-Djava.io.tmpdir={work}",
                    *os.environ.get("JMODELICA_JAVA_OPTS", "").split(), "-cp", str(home / "lib" / "*"),
                    "org.jmodelica.modelica.compiler.ModelicaCompiler", "-log=w", "-target=cs", "-version=2.0",
-                   "-opt=" + ",".join((*OPTIONS, *jobs)), f"-out={work}", str(source), model]
+                   *(["-opt=" + ",".join(options)] if options else []), f"-out={work}", str(source), model]
         if "," in str(source):
             raise JModelicaError(f"JModelica cannot work in a folder with a comma in its name: {root}. Set "
                                  "NXSTYLE_FMU_CACHE to another one.")

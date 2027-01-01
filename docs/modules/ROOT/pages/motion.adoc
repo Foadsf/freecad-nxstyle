@@ -18,14 +18,14 @@ JModelica is not part of NX-Style and is never downloaded without asking. Instal
 python launch_nx.py --install-jmodelica
 ----
 
-Both download one pinned release, 2.15.0-rc1 (191 MB on Windows, 55 to 60 MB on Linux and macOS), compare its SHA-256 with the one written in NX-Style, and unpack it into a folder of its own:
+Both download one pinned release, 2.17.2 (197 MB on Windows, 61 to 66 MB on Linux and macOS), compare its SHA-256 with the one written in NX-Style, and unpack it into a folder of its own:
 
 [cols="1,3",options="header"]
 |===
 | System | Folder
-| Windows | `%LOCALAPPDATA%\Programs\jmodelica-2.15.0-rc1`
-| Linux | `~/.local/share/jmodelica-2.15.0-rc1`
-| macOS | `~/Library/Application Support/jmodelica-2.15.0-rc1`
+| Windows | `%LOCALAPPDATA%\Programs\jmodelica-2.17.2`
+| Linux | `~/.local/share/jmodelica-2.17.2`
+| macOS | `~/Library/Application Support/jmodelica-2.17.2`
 |===
 
 Delete the folder to remove it. For a computer without internet, download the release's archive elsewhere and give it: *Install from File*, or `--install-jmodelica ARCHIVE`. Its SHA-256 is checked just the same.
@@ -134,7 +134,7 @@ To solve your edited copy in place of the generated model, give the file as *Edi
 * Gears, Belt, Rack and Pinion, Screw, Angle and Perpendicular joints, and a Distance joint that is not between two planar faces, are not converted. The assembly is then refused with the joint's name; suppress the joint to go on without it.
 * A joint inside a rigid sub-assembly does not move. Make the sub-assembly flexible for that.
 * The Modelica compiler knows the Modelica Standard Library 3.2.2, not version 4.
-* JModelica 2.15.0-rc1 writes C code that does not compile for large loops of equations, and for models that change their state variables while they run. NX-Style gets round both with compiler options (https://github.com/JModelica/JModelica/pull/90[pull request 90] corrects JModelica).
+* JModelica up to 2.15.0-rc1, which OctaLab 0.1.3 installs, writes C code that does not compile for large loops of equations, and for models that change their state variables while they run. With such a release NX-Style gets round both with compiler options (https://github.com/JModelica/JModelica/pull/90[pull request 90] corrects JModelica).
 
 == Licences [[licences]]
 

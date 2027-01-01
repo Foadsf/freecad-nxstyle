@@ -145,7 +145,7 @@ Katydid: bundled (...\freecad-nxstyle\vendor\Katydid)
 SheetMetal: bundled (...\freecad-nxstyle\vendor\FreeCAD_SheetMetal)
 LCInterlocking: bundled (...\freecad-nxstyle\vendor\LCInterlocking)
 DFM: bundled (...\freecad-nxstyle\vendor\FreeCAD-DFM-Workbench), OCP from ...\FreeCAD-NXStyle\pydeps\py311
-JModelica: 2.15.0-rc1 (installed by NX-Style): C:\Users\you\AppData\Local\Programs\jmodelica-2.15.0-rc1
+JModelica: 2.17.2 (installed by NX-Style): C:\Users\you\AppData\Local\Programs\jmodelica-2.17.2
 ----
 
 Open files directly by naming them:
