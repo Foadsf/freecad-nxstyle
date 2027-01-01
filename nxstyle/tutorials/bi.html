@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Tutorial BI: A guide wheel, assembled and exploded :: FreeCAD NX-Style</title>
+    <link rel="canonical" href="https://foadsf.github.io/freecad-nxstyle/nxstyle/tutorials/bi.html">
+    <link rel="prev" href="bh.html">
+    <link rel="next" href="bj.html">
+    <meta name="description" content="Assemble a guide wheel from six loose parts with Fix, Fit and Touch constraints, list its parts, and take it apart in an exploded view with tracelines.">
+    <meta name="generator" content="Antora 3.2.0">
+    <link rel="stylesheet" href="../../_/css/site.css">
+<link rel="stylesheet" href="../../_/css/nxstyle.css">
+<meta name="theme-color" content="#122f3a">
+<link rel="icon" href="../../_/img/logo.svg" type="image/svg+xml">
+<script defer src="../../_/js/pictures.js"></script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item nx-brand" aria-label="FreeCAD NX-Style home" href="../../index.html">
+        <img class="site-logo" src="../../_/img/logo.svg" alt="" width="30" height="30">
+        <span class="nx-title">FreeCAD NX-Style</span>
+        <span class="nx-title-short" aria-hidden="true">NX-Style</span>
+      </a>
+      <div class="navbar-item search hide-for-print">
+        <div id="search-field" class="field">
+          <input id="search-input" type="text" placeholder="Search the docs" aria-label="Search the documentation">
+        </div>
+      </div>
+      <button class="navbar-burger" aria-controls="topbar-nav" aria-expanded="false" aria-label="Toggle main menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="../../nxstyle/installation.html">Install</a>
+        <a class="navbar-item" href="../../nxstyle/quick-start.html">Quick start</a>
+        <a class="navbar-item" href="../../nxstyle/tutorials/index.html">Tutorials</a>
+        <a class="navbar-item" href="../../nxstyle/whats-new.html">What's new</a>
+        <a class="navbar-item nx-github" href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="nxstyle" data-version="">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <button class="nav-menu-toggle" aria-label="Toggle expand/collapse all" style="display: none"></button>
+    <h3 class="title"><a href="../index.html">FreeCAD NX-Style</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">Overview</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../whats-new.html">What&#8217;s new</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Getting started</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../installation.html">Installation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../quick-start.html">Your first part in five minutes</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Using FreeCAD NX-Style</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../user-interface.html">The user interface</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../mouse.html">Mouse and view control</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../selection.html">Selecting</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../keyboard-shortcuts.html">Keyboard shortcuts</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../sketching.html">Sketching</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../modeling.html">Modeling</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../assemblies.html">Assemblies</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../file-formats.html">NX, JT and Parasolid files</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../drafting.html">Drafting and GD&amp;T</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../sheet-metal.html">Sheet Metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../motion.html">Motion</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../robotics.html">Robotics</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../motion-accuracy.html">Accuracy and clearance of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../motion-optimization.html">Space and optimization of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../topology-optimization.html">Topology Optimization</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../machines.html">Machines that run live</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../laser-cut.html">Laser Cut (LCInterlocking)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../pmi.html">PMI and technical product documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../parametric-step.html">Parametric STEP (ISO 10303-55, -108, -111)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../tolerance-analysis.html">Tolerance analysis</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../inspection.html">Inspection: measured parts and gauges</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../pin-location.html">Pin location</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../clearance.html">Assembly clearance and volume claims</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../dfm.html">Molded part validation (DFM)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../algorithmic-modeling.html">Algorithmic Modeling (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../data-management.html">Data management (Strata)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../nxt.html">FreeCAD-Nxt (trial)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../release-package.html">Release packages</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../nxopen.html">Journals (NX Open for Python)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../settings.html">Settings</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Tutorials</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="index.html">About the tutorials</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="a.html">A: The Adjuster</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="b.html">B: Cylinder and cone</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="c.html">C: The Rod-Guide</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="d.html">D: The Pulley and its drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="e.html">E: The Saddle Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="f.html">F: The Dryer Housing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="g.html">G: The Shaft Support assembly</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="h.html">H: A GD&amp;T plate drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="i.html">I: The Gasket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="j.html">J: Parametric constraints</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="k.html">K: A part driven by expressions</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="l.html">L: The Locator</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="m.html">M: The U-Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="n.html">N: The U-Bracket drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="o.html">O: Grasshopper basics (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="p.html">P: Waffle canopy (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="q.html">Q: Faceted planter (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="r.html">R: Tube and attractor frames (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="s.html">S: Tolerance stack-up of a pin</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="t.html">T: A guide bush to ISO GPS (PMI)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="u.html">U: Volume claims and clearance</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="v.html">V: Release and engineering change</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="w.html">W: The actuator bracket in sheet metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="x.html">X: Locating a laser module with two pins</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="y.html">Y: PMI in model views</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="z.html">Z: MBD exchange through STEP AP242</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="aa.html">AA: Composite position, evaluated from CMM data</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ab.html">AB: Measurement capability</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ac.html">AC: Title block and revision block from the release</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ad.html">AD: A laser-cut tray with tabs and slots</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ae.html">AE: One Extrude, every way</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="af.html">AF: Arbor Press Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ag.html">AG: Impeller Lower Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ah.html">AH: Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="aj.html">AJ: Circular Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ak.html">AK: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="al.html">AL: Design intent through STEP</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="am.html">AM: Receiving STEP: AP, BOM, Part 112 sketch</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="an.html">AN: Arbor Press Plate</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ao.html">AO: Impeller Lower Casing, Extrude and Revolve</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ap.html">AP: Impeller Shaft</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="aq.html">AQ: Hexagonal Screw</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ar.html">AR: Hexagonal Nut</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="as.html">AS: Arbor Press L-Bar</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="at.html">AT: Arbor Press Rack</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="au.html">AU: Impeller, the solid</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="av.html">AV: Rocker Arm</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="aw.html">AW: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ax.html">AX: Impeller Upper Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ay.html">AY: Die Cavity</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="az.html">AZ: Arbor Press Rack Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="ba.html">BA: PMI on the Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bb.html">BB: Hex Bolt Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bc.html">BC: Release to manufacturing (Carbon)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bd.html">BD: Driving a linkage (Motion)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="be.html">BE: Teaching a robot arm (Robotics)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bf.html">BF: Accuracy of a linkage (Tolerances)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bg.html">BG: The lightest linkage (Optimization)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bh.html">BH: A fan rotor with twisted blades</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="1">
+    <a class="nav-link" href="bi.html">BI: A guide wheel, assembled and exploded</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bj.html">BJ: A bearing flange with 3D PMI</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="bk.html">BK: A piston engine at 3000 rpm</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Reference</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../nx-to-freecad.html">NX commands and their FreeCAD equivalents</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../differences.html">Differences from NX</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../known-issues.html">FreeCAD limits and known issues</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../troubleshooting.html">Troubleshooting and FAQ</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">For contributors</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../testing.html">Self-test and tutorial replay</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../development.html">How NX-Style works</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../writing-docs.html">Writing this documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../about.html">Licence and trademarks</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">FreeCAD NX-Style</span>
+    <span class="version"></span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <div class="title"><a href="../index.html">FreeCAD NX-Style</a></div>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">FreeCAD NX-Style</a></li>
+    <li>Tutorials</li>
+    <li><a href="bi.html">BI: A guide wheel, assembled and exploded</a></li>
+  </ul>
+</nav>
+<div class="edit-this-page"><a href="https://github.com/Foadsf/freecad-nxstyle/edit/main/docs/modules/ROOT/pages/tutorials/bi.adoc">Edit this Page</a></div>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">Tutorial BI: A guide wheel, assembled and exploded</h1>
+<div id="preamble">
+<div class="sectionbody">
+<div class="hdlist">
+<table>
+<tr>
+<td class="hdlist1">
+Source
+</td>
+<td class="hdlist2">
+<p>The parts are ours: <strong>Assemblies › Examples › Guide Wheel Parts</strong> opens them</p>
+</td>
+</tr>
+<tr>
+<td class="hdlist1">
+You learn
+</td>
+<td class="hdlist2">
+<p>Assembly Constraints (Fix, Fit with a seat, Touch), Bill of Materials, New and Edit Exploded View, Restore Assembly</p>
+</td>
+</tr>
+<tr>
+<td class="hdlist1">
+Sizes
+</td>
+<td class="hdlist2">
+<p>Base 108 × 68 × 10, axle Ø12 at 62 mm, wheel Ø88 × 26 on two flanged bushes Ø18</p>
+</td>
+</tr>
+</table>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="../_images/tutorial-BI-03-assembled.png" alt="The assembled guide wheel">
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_step_by_step"><a class="anchor" href="#_step_by_step"></a>Step by step</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_1_six_loose_parts"><a class="anchor" href="#_1_six_loose_parts"></a>1. Six loose parts</h3>
+<div class="paragraph">
+<p><strong>Assemblies › Examples › Guide Wheel Parts</strong> opens an assembly with a bracket, a wheel, an axle, two bushes and a cap nut, without any constraints.
+In a design of your own you would start with <strong>New Assembly</strong> and <strong>Add Component</strong>.</p>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="../_images/tutorial-BI-01-parts.png" alt="The six parts of the guide wheel" width="side by side">
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_2_hold_the_bracket"><a class="anchor" href="#_2_hold_the_bracket"></a>2. Hold the bracket</h3>
+<div class="paragraph">
+<p><strong>Assembly Constraints</strong>, <strong>Type</strong> Fix, click the bracket, MB2.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_3_axle_bushes_and_wheel"><a class="anchor" href="#_3_axle_bushes_and_wheel"></a>3. Axle, bushes and wheel</h3>
+<div class="paragraph">
+<p><strong>Fit</strong> puts a round part on or in another one: pick the two cylinders.
+With a <strong>Seat</strong>, two flat faces as well, it also stops at the right depth.</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>Axle in the bracket&#8217;s front ear, its head against the ear.</p>
+</li>
+<li>
+<p>The first bush in the wheel, its flange against the wheel&#8217;s side; the second bush on the other side.</p>
+</li>
+<li>
+<p>The wheel on the axle, without a seat.</p>
+</li>
+<li>
+<p><strong>Touch/Align</strong>: the first bush&#8217;s flange against the inside of the ear.</p>
+</li>
+<li>
+<p>The cap nut on the axle, behind the back ear.</p>
+</li>
+</ol>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="../_images/tutorial-BI-02-fit.png" alt="Fit with a seat: the axle in the bracket&#8217;s ear">
+</div>
+</div>
+<div class="paragraph">
+<p>The wheel now hangs in the middle of the bracket and can still turn. No two parts overlap; <strong>Clearance Analysis</strong> confirms it (<a href="../clearance.html" class="xref page">Assembly clearance and volume claims</a>).</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_4_the_parts_list"><a class="anchor" href="#_4_the_parts_list"></a>4. The parts list</h3>
+<div class="paragraph">
+<p><strong>Reports › Bill of Materials</strong>, <strong>OK</strong>: five part numbers, the bush with quantity 2.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_5_take_it_apart"><a class="anchor" href="#_5_take_it_apart"></a>5. Take it apart</h3>
+<div class="paragraph">
+<p>Select the axle, then <strong>Exploded View</strong>: <strong>Along Y</strong>, <strong>Distance</strong> -95, MB2.
+While the assembly is exploded, the command offers <strong>Edit Exploded View</strong> for the parts you select, and each move starts where the last one ended:</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>The cap nut 45 along Y.</p>
+</li>
+<li>
+<p>The wheel and both bushes 95 along Z.</p>
+</li>
+<li>
+<p>One bush -45 and the other 45 along Y.</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>The thin lines show the way each part went.</p>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="../_images/tutorial-BI-04-exploded.png" alt="The exploded guide wheel with its tracelines">
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_6_and_back"><a class="anchor" href="#_6_and_back"></a>6. And back</h3>
+<div class="paragraph">
+<p><strong>Exploded View</strong> with nothing selected offers <strong>Restore Assembly</strong>. MB2, and the wheel stands as before with its constraints working again.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_the_replay"><a class="anchor" href="#_the_replay"></a>The replay</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch steps">
+<colgroup>
+<col style="width: 5.2631%;">
+<col style="width: 26.3157%;">
+<col style="width: 26.3157%;">
+<col style="width: 10.5263%;">
+<col style="width: 31.5792%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">#</th>
+<th class="tableblock halign-left valign-top">In the book (NX)</th>
+<th class="tableblock halign-left valign-top">In FreeCAD NX-Style</th>
+<th class="tableblock halign-left valign-top">Result</th>
+<th class="tableblock halign-left valign-top">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI1</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Open the loose parts: bracket, wheel, two bushes, axle, cap nut</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ribbon 'Assemblies › Examples &gt; Guide Wheel Parts'</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome differs">differs</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">components ['Bracket', 'Wheel', 'Axle', 'Bush', 'Second Bush', 'Cap Nut'], no constraints yet. In NX: File &gt; New &gt; Assembly, then Add Component for each part</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI2</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Assembly Constraints, Fix: the bracket</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ribbon 'Assemblies › Assembly Constraints &gt; Assembly Constraints', Type Fix, bracket picked, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI3</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit: the axle in the front ear, its head against the ear</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Axle Face1, Bracket Face24, Axle Face3, Bracket Face22 picked + ribbon 'Assemblies › Assembly Constraints &gt; Fit', MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit (axes) Axle - Bracket; Fit (seat) Axle - Bracket</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI4</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit: the bush in the wheel, its flange against the wheel</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Bush Face4, Wheel Face1, Bush Face3, Wheel Face2 picked + ribbon 'Assemblies › Assembly Constraints &gt; Fit', MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit (axes) Bush - Wheel; Fit (seat) Bush - Wheel</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI5</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit: the second bush in the wheel, its flange against the wheel</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Second Bush Face4, Wheel Face1, Second Bush Face3, Wheel Face3 picked + ribbon 'Assemblies › Assembly Constraints &gt; Fit', MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit (axes) Second Bush - Wheel; Fit (seat) Second Bush - Wheel</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI6</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit: the wheel on the axle</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Wheel Face1, Axle Face1 picked + ribbon 'Assemblies › Assembly Constraints &gt; Fit', MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit (axes) Wheel - Axle</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI7</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Touch: the bush&#8217;s flange to the inside of the ear</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">two faces picked + ribbon 'Assemblies › Assembly Constraints &gt; Touch/Align', MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Touch Bush - Bracket</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI8</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit: the cap nut behind the back ear</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cap Nut Face9, Bracket Face28, Cap Nut Face4, Bracket Face26 picked + ribbon 'Assemblies › Assembly Constraints &gt; Fit', MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Fit (axes) Cap Nut - Bracket; Fit (seat) Cap Nut - Bracket</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI9</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The assembled guide wheel: nothing overlaps, the wheel in the middle</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">the parts' solids compared</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">wheel at y = -0.000, z = 62.000 mm; overlapping pairs: none</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI10</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">It is shown in the graphics window</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">render of the graphics window</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">21.7% of the view shows the part (an occupancy check: something is drawn; the shape itself is checked by its geometry)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI11</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Bill of Materials: five part numbers, the bush twice</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ribbon 'Assemblies › Reports &gt; Bill of Materials', OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome differs">differs</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Index | Name | Description | File Name | Quantity | 1 | Guide wheel | 1 | 1.1 | Bracket Part | 1 | 1.2 | Wheel Part | 1 | 1.3 | Axle Part | 1 | 1.4 | Bush Part | 2 | 1.5 | Cap Nut Part | 1. A spreadsheet; NX puts the parts list on the drawing</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI12</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">New Exploded View: axle -95 along YC</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">picked + ribbon 'Assemblies › Exploded Views &gt; Exploded View', type New Exploded View, Along Y, Distance -95, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">moved Axle</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI13</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Edit Exploded View: cap nut 45 along YC</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">picked + ribbon 'Assemblies › Exploded Views &gt; Exploded View', type Edit Exploded View, Along Y, Distance 45, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">moved Cap Nut</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI14</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Edit Exploded View: wheel and bush and second bush 95 along ZC</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">picked + ribbon 'Assemblies › Exploded Views &gt; Exploded View', type Edit Exploded View, Along Z, Distance 95, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">moved Wheel, Bush, Second Bush</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI15</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Edit Exploded View: bush -45 along YC</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">picked + ribbon 'Assemblies › Exploded Views &gt; Exploded View', type Edit Exploded View, Along Y, Distance -45, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">moved Bush</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI16</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Edit Exploded View: second bush 45 along YC</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">picked + ribbon 'Assemblies › Exploded Views &gt; Exploded View', type Edit Exploded View, Along Y, Distance 45, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">moved Second Bush</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">BI17</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Restore Assembly: everything goes back</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ribbon 'Assemblies › Exploded Views &gt; Exploded View' with nothing picked, MB2 = OK</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">dialog on Saved Exploded View; back in place True</p></td>
+</tr>
+</tbody>
+</table>
+<table class="tableblock frame-all grid-all stretch legend">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 80%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Result</th>
+<th class="tableblock halign-left valign-top">Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome same">same</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The book&#8217;s NX steps work as written.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome differs">differs</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">It works, but the FreeCAD way is different; the notes say how.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome limit">limit</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The book&#8217;s way fails in FreeCAD itself; a workaround follows in the next steps.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome missing">missing</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">FreeCAD has no such function; a stand-in follows.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome skipped">skipped</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Not replayed; the notes give the reason.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><span class="outcome failed">FAILED</span></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Did not work.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_what_differs_from_nx"><a class="anchor" href="#_what_differs_from_nx"></a>What differs from NX</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>The parts list is a spreadsheet in the document. NX puts one on the drawing.</p>
+</li>
+<li>
+<p>NX&#8217;s explosions are kept apart from the assembly&#8217;s positions, and several can be edited at any time. Here the parts really move, their constraints rest meanwhile, and one view is applied at a time.</p>
+</li>
+<li>
+<p>There is no Auto-explode by constraints; <strong>Away from the assembly&#8217;s middle</strong> is the nearest.</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="bh.html">BH: A fan rotor with twisted blades</a></span>
+  <span class="next"><a href="bj.html">BJ: A bearing flange with 3D PMI</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <p>FreeCAD NX-Style is free software under the
+    <a href="https://github.com/Foadsf/freecad-nxstyle/blob/main/LICENSE">LGPL-2.1-or-later</a>, like FreeCAD.
+    Source on <a href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>.</p>
+  <p>Siemens, NX and Teamcenter are trademarks of Siemens. This project is not affiliated with or endorsed by Siemens
+    and uses no Siemens software, icons or documentation text.</p>
+</footer>
+<script id="site-script" src="../../_/js/site.js" data-ui-root-path="../../_"></script>
+<script async src="../../_/js/vendor/highlight.js"></script>
+<script src="../../_/js/vendor/lunr.js"></script>
+<script src="../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../.." data-snippet-length="100" data-stylesheet="../../_/css/search.css"></script>
+<script async src="../../search-index.js"></script>
+  </body>
+</html>

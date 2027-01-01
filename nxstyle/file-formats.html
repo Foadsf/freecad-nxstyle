@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>NX, JT and Parasolid files :: FreeCAD NX-Style</title>
+    <link rel="canonical" href="https://foadsf.github.io/freecad-nxstyle/nxstyle/file-formats.html">
+    <link rel="prev" href="assemblies.html">
+    <link rel="next" href="drafting.html">
+    <meta name="description" content="Which files of Siemens NX and its neighbours FreeCAD NX-Style opens, edits and saves, what is read and written in each format, and what is not.">
+    <meta name="generator" content="Antora 3.2.0">
+    <link rel="stylesheet" href="../_/css/site.css">
+<link rel="stylesheet" href="../_/css/nxstyle.css">
+<meta name="theme-color" content="#122f3a">
+<link rel="icon" href="../_/img/logo.svg" type="image/svg+xml">
+<script defer src="../_/js/pictures.js"></script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item nx-brand" aria-label="FreeCAD NX-Style home" href="../index.html">
+        <img class="site-logo" src="../_/img/logo.svg" alt="" width="30" height="30">
+        <span class="nx-title">FreeCAD NX-Style</span>
+        <span class="nx-title-short" aria-hidden="true">NX-Style</span>
+      </a>
+      <div class="navbar-item search hide-for-print">
+        <div id="search-field" class="field">
+          <input id="search-input" type="text" placeholder="Search the docs" aria-label="Search the documentation">
+        </div>
+      </div>
+      <button class="navbar-burger" aria-controls="topbar-nav" aria-expanded="false" aria-label="Toggle main menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="../nxstyle/installation.html">Install</a>
+        <a class="navbar-item" href="../nxstyle/quick-start.html">Quick start</a>
+        <a class="navbar-item" href="../nxstyle/tutorials/index.html">Tutorials</a>
+        <a class="navbar-item" href="../nxstyle/whats-new.html">What's new</a>
+        <a class="navbar-item nx-github" href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="nxstyle" data-version="">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <button class="nav-menu-toggle" aria-label="Toggle expand/collapse all" style="display: none"></button>
+    <h3 class="title"><a href="index.html">FreeCAD NX-Style</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="index.html">Overview</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="whats-new.html">What&#8217;s new</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Getting started</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="installation.html">Installation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="quick-start.html">Your first part in five minutes</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Using FreeCAD NX-Style</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="user-interface.html">The user interface</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="mouse.html">Mouse and view control</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="selection.html">Selecting</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="keyboard-shortcuts.html">Keyboard shortcuts</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sketching.html">Sketching</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="modeling.html">Modeling</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="assemblies.html">Assemblies</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="1">
+    <a class="nav-link" href="file-formats.html">NX, JT and Parasolid files</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="drafting.html">Drafting and GD&amp;T</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sheet-metal.html">Sheet Metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion.html">Motion</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="robotics.html">Robotics</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-accuracy.html">Accuracy and clearance of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-optimization.html">Space and optimization of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="topology-optimization.html">Topology Optimization</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="machines.html">Machines that run live</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="laser-cut.html">Laser Cut (LCInterlocking)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pmi.html">PMI and technical product documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="parametric-step.html">Parametric STEP (ISO 10303-55, -108, -111)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tolerance-analysis.html">Tolerance analysis</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="inspection.html">Inspection: measured parts and gauges</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pin-location.html">Pin location</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="clearance.html">Assembly clearance and volume claims</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="dfm.html">Molded part validation (DFM)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="algorithmic-modeling.html">Algorithmic Modeling (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="data-management.html">Data management (Strata)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxt.html">FreeCAD-Nxt (trial)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="release-package.html">Release packages</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxopen.html">Journals (NX Open for Python)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="settings.html">Settings</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Tutorials</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/index.html">About the tutorials</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/a.html">A: The Adjuster</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/b.html">B: Cylinder and cone</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/c.html">C: The Rod-Guide</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/d.html">D: The Pulley and its drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/e.html">E: The Saddle Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/f.html">F: The Dryer Housing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/g.html">G: The Shaft Support assembly</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/h.html">H: A GD&amp;T plate drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/i.html">I: The Gasket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/j.html">J: Parametric constraints</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/k.html">K: A part driven by expressions</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/l.html">L: The Locator</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/m.html">M: The U-Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/n.html">N: The U-Bracket drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/o.html">O: Grasshopper basics (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/p.html">P: Waffle canopy (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/q.html">Q: Faceted planter (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/r.html">R: Tube and attractor frames (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/s.html">S: Tolerance stack-up of a pin</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/t.html">T: A guide bush to ISO GPS (PMI)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/u.html">U: Volume claims and clearance</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/v.html">V: Release and engineering change</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/w.html">W: The actuator bracket in sheet metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/x.html">X: Locating a laser module with two pins</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/y.html">Y: PMI in model views</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/z.html">Z: MBD exchange through STEP AP242</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aa.html">AA: Composite position, evaluated from CMM data</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ab.html">AB: Measurement capability</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ac.html">AC: Title block and revision block from the release</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ad.html">AD: A laser-cut tray with tabs and slots</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ae.html">AE: One Extrude, every way</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/af.html">AF: Arbor Press Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ag.html">AG: Impeller Lower Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ah.html">AH: Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aj.html">AJ: Circular Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ak.html">AK: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/al.html">AL: Design intent through STEP</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/am.html">AM: Receiving STEP: AP, BOM, Part 112 sketch</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/an.html">AN: Arbor Press Plate</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ao.html">AO: Impeller Lower Casing, Extrude and Revolve</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ap.html">AP: Impeller Shaft</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aq.html">AQ: Hexagonal Screw</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ar.html">AR: Hexagonal Nut</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/as.html">AS: Arbor Press L-Bar</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/at.html">AT: Arbor Press Rack</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/au.html">AU: Impeller, the solid</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/av.html">AV: Rocker Arm</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aw.html">AW: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ax.html">AX: Impeller Upper Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ay.html">AY: Die Cavity</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/az.html">AZ: Arbor Press Rack Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ba.html">BA: PMI on the Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bb.html">BB: Hex Bolt Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bc.html">BC: Release to manufacturing (Carbon)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bd.html">BD: Driving a linkage (Motion)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/be.html">BE: Teaching a robot arm (Robotics)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bf.html">BF: Accuracy of a linkage (Tolerances)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bg.html">BG: The lightest linkage (Optimization)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bh.html">BH: A fan rotor with twisted blades</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bi.html">BI: A guide wheel, assembled and exploded</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bj.html">BJ: A bearing flange with 3D PMI</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bk.html">BK: A piston engine at 3000 rpm</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Reference</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nx-to-freecad.html">NX commands and their FreeCAD equivalents</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="differences.html">Differences from NX</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="known-issues.html">FreeCAD limits and known issues</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="troubleshooting.html">Troubleshooting and FAQ</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">For contributors</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="testing.html">Self-test and tutorial replay</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="development.html">How NX-Style works</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="writing-docs.html">Writing this documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="about.html">Licence and trademarks</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">FreeCAD NX-Style</span>
+    <span class="version"></span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <div class="title"><a href="index.html">FreeCAD NX-Style</a></div>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="index.html">FreeCAD NX-Style</a></li>
+    <li>Using FreeCAD NX-Style</li>
+    <li><a href="file-formats.html">NX, JT and Parasolid files</a></li>
+  </ul>
+</nav>
+<div class="edit-this-page"><a href="https://github.com/Foadsf/freecad-nxstyle/edit/main/docs/modules/ROOT/pages/file-formats.adoc">Edit this Page</a></div>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">NX, JT and Parasolid files</h1>
+<div id="preamble">
+<div class="sectionbody">
+<div class="paragraph">
+<p>FreeCAD NX-Style opens parts and assemblies of Siemens NX, JT files, Parasolid files and PLM XML.
+You can edit what you opened and save it again as Parasolid, JT or PLM XML; an NX <code>.prt</code> is saved as Parasolid, see <a href="#saving">Saving an edited part</a>.
+It needs no NX licence, no schema file and no other program, and no file leaves your computer.</p>
+</div>
+<div class="paragraph">
+<p>It reads the <strong>result</strong> of the NX model: the bodies, exact where the file has them, and the components.
+It does not read how the model was made: sketches, features and expressions of NX stay behind, and so does PMI.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_opening_a_file"><a class="anchor" href="#_opening_a_file"></a>Opening a file</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Any of these ways gives the same result:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>File › Open</strong> or <strong>File › Import</strong>, or drop the file on the window.</p>
+</li>
+<li>
+<p><strong>File › Open STEP, NX or JT</strong>: one dialog for everything NX-Style opens.</p>
+</li>
+<li>
+<p><strong>File › Import NX, JT or Parasolid</strong> adds the file to the document you have open.</p>
+</li>
+<li>
+<p>In a journal, <code>Parts.Open</code> with the name of a <code>.prt</code>; see <a href="nxopen.html" class="xref page">Journals (NX Open for Python)</a>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><strong>File › Inspect NX, JT or Parasolid</strong> lists what a file holds, and what of it cannot be read, without opening it.</p>
+</div>
+<div class="paragraph">
+<p>The content of the file decides, not its extension: <code>.prt</code> is also used by Creo and others.
+A file of another kind is refused with its name, for example "is a Creo or Pro/ENGINEER file".</p>
+</div>
+<div class="paragraph">
+<p>For an assembly, keep the files of its parts in the same folder or up to two folders below it, as you received them.
+Only the names of the parts are used to find them there; folders on other computers that the file mentions are never opened.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_what_you_get"><a class="anchor" href="#_what_you_get"></a>What you get</h2>
+<div class="sectionbody">
+<div class="dlist">
+<dl>
+<dt class="hdlist1">A solid</dt>
+<dd>
+<p>An editable Body. Its first feature is the imported shape; add features, or use synchronous modeling and <strong>Recognize Features</strong> on it.</p>
+</dd>
+<dt class="hdlist1">A sheet body</dt>
+<dd>
+<p>An object with the surface.</p>
+</dd>
+<dt class="hdlist1">Facets</dt>
+<dd>
+<p>A mesh with "(facets)" in its name. Some JT files hold triangles only. They are an approximation: do not take measurements for manufacturing from them.</p>
+</dd>
+<dt class="hdlist1">An assembly</dt>
+<dd>
+<p>An Assembly with a link for each component. Each different part is in the document once, in the hidden group <strong>Parts</strong>. There are no joints, because the files hold positions and not constraints that can be read.</p>
+</dd>
+</dl>
+</div>
+<div class="paragraph">
+<p>If anything could not be read, the Information window lists it, the document keeps the list, and "(incomplete)" is added to the name.
+Check that list before you use the model.
+Each solid is also checked after import: valid geometry, no missing faces, a closed surface, and edges that meet within 0.01 mm or twice what the file itself states.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="matrix"><a class="anchor" href="#matrix"></a>What is read from each format</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>"Exact" means the surfaces of the original as FreeCAD geometry.
+Every column was measured in FreeCAD 1.1.4 on 28 December 2026; <a href="#measured">the files are listed below</a>.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 21.4285%;">
+<col style="width: 21.4287%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Format and version</th>
+<th class="tableblock halign-left valign-top">Geometry</th>
+<th class="tableblock halign-left valign-top">Assembly</th>
+<th class="tableblock halign-left valign-top">Units</th>
+<th class="tableblock halign-left valign-top">Also read</th>
+<th class="tableblock halign-left valign-top">Not read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NX <code>.prt</code>, later releases (measured: Parasolid 33.0 to 34.0, up to NX 2027)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exact</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes: components, their parts and positions</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Geometry in the true size. Positions are taken as millimetres, see <a href="#limits">Limits you may meet</a></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Part attributes, density; colours of bodies and faces if they are in the Parasolid data, which is so for some parts only</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Features, sketches, expressions, PMI, drawings, layers, names of components, constraints, reference sets, arrangements</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NX and Unigraphics <code>.prt</code> in the older container (measured: Parasolid 11.0 and 25.0)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exact</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">No. The result names the parts that such a file refers to</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">True size</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">As above</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">As above, and the component tree</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Parasolid text and binary: <code>.x_t</code>, <code>.x_b</code>, <code>.xmt_txt</code>, <code>.xmt_bin</code>, <code>.xmt</code>, <code>.p_t</code>, <code>.p_b</code>, <code>.xmp_txt</code>, <code>.xmp_bin</code> (measured: 9.0 to 35.1)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exact</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes, inside the file</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">True size; the format is always in metres</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Names, colours of bodies and faces, translucency, density, attributes, layers (no file at hand had one)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Wire bodies, lattices and facet bodies. Files from before Parasolid 5 and the machine-dependent "bare" binary are refused</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">JT 8.0 to 10.5 (measured: 8.0, 8.1, 9.5, 10.3, 10.5)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exact if the file has Parasolid geometry, else facets in the finest level</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes, in one file or over several</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">From the file, also inch and metric mixed</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Names, colours, translucency, user attributes</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PMI, layers, curves and points without faces, exact geometry in the forms "JT B-rep" and "ULP" (the facets are used), hidden components (named in the result)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PLM XML, <code>.plmxml</code> (measured: schema 4)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">That of the JT, NX or Parasolid files it refers to</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">From the file</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Names, attributes</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Several views of one product, everything about processes and requirements</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>.prtxml</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Read as PLM XML if that is what it holds, else refused</p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">See <a href="#prtxml">About .prtxml</a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="sect1">
+<h2 id="saving"><a class="anchor" href="#saving"></a>Saving an edited part</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>File › Save Back to NX, JT or Parasolid</strong> writes what the document shows to the file it was opened from, or to another one you choose.
+<strong>File › Export</strong> writes the objects you selected.</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>The new file is written beside the old one, read back, and compared with the document: the number of bodies, their area and volume.</p>
+</li>
+<li>
+<p>Only if that agrees does it replace the old file. If anything goes wrong, the old file stays as it was and a message says why.</p>
+</li>
+<li>
+<p>The Information window lists what the format could not take.</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>NX-Style suggests another name, "&#8230;&#8203; edited", when saving over the original would lose something: parts or PMI that could not be read, or changes that somebody else made to the file after you opened it.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 16.6666%;">
+<col style="width: 16.6666%;">
+<col style="width: 16.6666%;">
+<col style="width: 25%;">
+<col style="width: 25.0002%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Format</th>
+<th class="tableblock halign-left valign-top">Geometry</th>
+<th class="tableblock halign-left valign-top">Assembly</th>
+<th class="tableblock halign-left valign-top">Also written</th>
+<th class="tableblock halign-left valign-top">Not written</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Parasolid text <code>.x_t</code>, <code>.xmt_txt</code> and binary <code>.x_b</code>, <code>.xmt_bin</code>; schema 13006 (Parasolid 13)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exact solids and sheets</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes, each part once</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Names, colours of faces, density</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Meshes, curves, attributes, layers, PMI</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">JT <code>.jt</code>, version 8.1</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Exact solids and sheets as Parasolid geometry, and facets for display</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes, in one file</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Names, colours, attributes, unit (millimetres)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PMI, layers, levels of detail, density outside the exact geometry</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PLM XML <code>.plmxml</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A JT file for each part, beside the <code>.plmxml</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Yes</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Names, attributes</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Everything but the product structure</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NX <code>.prt</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Not possible, see below</p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>.p_t</code>, <code>.p_b</code>, <code>.xmp_txt</code>, <code>.xmp_bin</code>, <code>.prtxml</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Not written; use <code>.x_t</code> or <code>.plmxml</code></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+</tbody>
+</table>
+<div class="dlist">
+<dl>
+<dt class="hdlist1">Why not <code>.prt</code>?</dt>
+<dd>
+<p>NX keeps its features, sketches and history in a form that Siemens does not publish, and only NX can make such a file.
+A file that only looks like one would be worse than none.
+So Save Back puts <code>part.x_t</code> beside <code>part.prt</code>. NX opens it with <strong>File › Open</strong>, file type Parasolid, as a body without features.</p>
+</dd>
+</dl>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+<div class="paragraph">
+<p><strong>No file written here has been opened in NX yet.</strong> We have no NX licence, so the check was made without it:
+every file is held against the rules of the published format, which files from NX itself keep, and is read back and compared.
+Open the first file you send in NX, and run <strong>Menu › Analysis › Examine Geometry</strong> there, before you rely on it.
+If NX refuses it, please open an <a href="https://github.com/Foadsf/freecad-nxstyle/issues">issue</a> with the message.</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>What Parasolid does not allow is refused with the reason and not repaired in silence:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>a face with a sharp corner inside it; split the face there</p>
+</li>
+<li>
+<p>more than two faces at one edge of a body, such as two blocks that touch along an edge</p>
+</li>
+<li>
+<p>anything more than 500 m from the origin</p>
+</li>
+<li>
+<p>a shape in which FreeCAD itself finds errors</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Faces that meet less exactly than 0.00001 mm, which is common at spline surfaces, are written with <em>tolerant edges</em>, as Parasolid does it itself.
+The result says how many there are and how wide the widest is.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="limits"><a class="anchor" href="#limits"></a>Limits you may meet</h2>
+<div class="sectionbody">
+<div class="dlist">
+<dl>
+<dt class="hdlist1">Inch assemblies of NX</dt>
+<dd>
+<p>An NX assembly file does not say, in any place we have found, in which unit it keeps the positions of its components.
+They are taken as millimetres, which was proved on a metric assembly only: all 36 positions agree with NX&#8217;s own JT export within 0.00001 mm.
+The Information window reminds you at each assembly. If the assembly was made in inches, check one distance, or ask for a JT or STEP file.</p>
+</dd>
+<dt class="hdlist1">Freeform parts</dt>
+<dd>
+<p>Surfaces that FreeCAD&#8217;s kernel has no equivalent for, such as some blends and offsets, are approximated to the tolerance of the file.
+On old freeform models the faces may then meet within some hundredths of a millimetre only; the result says by how much.
+A face that cannot be made at all leaves out its whole body, and the body is named.</p>
+</dd>
+<dt class="hdlist1">Large files</dt>
+<dd>
+<p>Reading is done in Python. Most parts take one or two seconds, a part with 500 faces up to 25 seconds, and the slowest file measured 57 seconds.</p>
+</dd>
+<dt class="hdlist1">NX releases in between</dt>
+<dd>
+<p>We had NX files with Parasolid 11, 25 and 33 to 34, and none of the releases between them.
+Such files use the same two containers, and Parasolid data describe their own layout, so they should open; it is not proved.</p>
+</dd>
+<dt class="hdlist1">A drawing or an assembly without its parts</dt>
+<dd>
+<p>A <code>.prt</code> that holds a drawing or refers to parts that are not there is refused or marked as incomplete.</p>
+</dd>
+</dl>
+</div>
+<div class="sect2">
+<h3 id="prtxml"><a class="anchor" href="#prtxml"></a>About .prtxml</h3>
+<div class="paragraph">
+<p>We looked for a description of <code>.prtxml</code> in what Siemens publishes and in open source code, and found neither a description nor one sample file.
+So the sources do not settle what it contains.
+NX-Style looks inside: PLM XML is read as such, and any other XML is refused with the name of its root element.
+If you have such a file that may be made public, please attach it to an <a href="https://github.com/Foadsf/freecad-nxstyle/issues">issue</a>.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_other_files_that_come_with_nx_data"><a class="anchor" href="#_other_files_that_come_with_nx_data"></a>Other files that come with NX data</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>In the order in which we expect people to meet them; this order is our judgement and not a statistic.</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><strong>STEP</strong> (<code>.stp</code>, <code>.step</code>): opens, with PMI from AP242. When you can choose, ask for this one.</p>
+</li>
+<li>
+<p><strong>DXF and DWG</strong>, drawings and flat patterns: FreeCAD&#8217;s own import; DWG needs a converter that you install.</p>
+</li>
+<li>
+<p><strong>IGES</strong> (<code>.igs</code>): FreeCAD&#8217;s own import; surfaces often need repair.</p>
+</li>
+<li>
+<p><strong>PDF and CGM</strong> drawings: not opened as geometry.</p>
+</li>
+<li>
+<p><strong>Creo</strong> (<code>.prt</code>, <code>.asm</code>), <strong>SolidWorks</strong> (<code>.sldprt</code>) and <strong>Solid Edge</strong> (<code>.par</code>): not opened; ask for STEP or Parasolid.</p>
+</li>
+<li>
+<p><strong>NX CAE and CAM</strong> (<code>.fem</code>, <code>.sim</code>, tool paths): not opened, and not tested.</p>
+</li>
+</ol>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="measured"><a class="anchor" href="#measured"></a>The files this was measured on</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>120 files, each opened in FreeCAD 1.1.4 by the code that opens them for you:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 37.5%;">
+<col style="width: 12.5%;">
+<col style="width: 12.5%;">
+<col style="width: 37.5%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Files</th>
+<th class="tableblock halign-left valign-top">Number</th>
+<th class="tableblock halign-left valign-top">Without remarks</th>
+<th class="tableblock halign-left valign-top">The rest</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NX <code>.prt</code>, later container</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">26</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">26</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NX and Unigraphics <code>.prt</code>, older container</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">18</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">12</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Four opened with faces that meet only within 0.08 to 0.93 mm, with invalid geometry in one body, or with both; one lacks one of its bodies; one is refused</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Parasolid</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">34</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">28</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The same Unigraphics models as Parasolid files</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">JT</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">38</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">38</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">33 of them hold facets only</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PLM XML</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">4</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">4</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>How we know that the results are right:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Volume and area of a NIST part agree with NX&#8217;s own mass properties in the file: 272.2753 mm³ and 777.134 mm².</p>
+</li>
+<li>
+<p>21 of the NIST parts exist as STEP files as well, written by other software. For 19 of them the volume agrees within 0.002 %. The two files of test case 7 differ from their STEP files by 0.05 %, because they hold another state of the design: a deeper pocket and holes in another place, as the records in the NX file say.</p>
+</li>
+<li>
+<p>The assembly of NIST, read from its <code>.prt</code> files and from NX&#8217;s JT file, has the same 36 components and the same volume.</p>
+</li>
+<li>
+<p>The twelve Unigraphics parts exist as Parasolid files as well; both give the same volume.</p>
+</li>
+<li>
+<p>A block built byte by byte from the published formats has the volume, area and position it must have, in every version of JT and in Parasolid text and binary.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Writing was measured on the same files. 81 of them hold exact geometry that can be read, 479 bodies; many models are there twice, as <code>.prt</code> and as <code>.x_t</code>.
+Each body was written as Parasolid text, read back and compared:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>472 bodies came back with the same number of faces, every corner in place within 0.01 mm, and the same area and volume within 1 %. The volume is equal within 0.05 % for all of them, and within 0.01 % for all but five.</p>
+</li>
+<li>
+<p>Seven bodies were refused, with the reason: the car, the phone and one part of the BNC connector, each from two or three files. FreeCAD finds errors in these shapes, or their faces do not meet.</p>
+</li>
+<li>
+<p>None came back with something missing or changed that the check did not report.</p>
+</li>
+<li>
+<p>All 472 files keep the rules of the published format, by a separate program that looks at the records and at how the geometry fits. Tried on 71 real files, that program finds nothing in 69 and one kind of slip in each of the other two; it finds all 25 mistakes that were planted for it.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>All 120 files were also opened, saved as JT and opened again, and solids, volume, area, facets and the space they take compared:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>110 came back the same, among them the NIST assembly with its 36 components, whether from <code>.prt</code> or from JT.</p>
+</li>
+<li>
+<p>The car is refused by Parasolid, so its JT file has only facets of it; the result says so.</p>
+</li>
+<li>
+<p>One assembly of 822 meshes came back with 0.3 % fewer facets. In a part whose meshes have one colour they become one mesh, and FreeCAD then drops facets where two of them touch. The JT file itself has them all.</p>
+</li>
+<li>
+<p>The BNC connector (three files) and the phone (two) are refused, as FreeCAD cannot make facets of the shapes with errors. The casting (two) cannot be opened.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>PLM XML was written from test assemblies, the NIST assembly and three single parts, and not from all files.
+The sources are the <a href="https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0">NIST MBE PMI models</a>, whose use is allowed without restrictions, and the <a href="https://github.com/usnistgov/engineering-design-models">NIST Engineering Design Model Repository</a>, a public-domain collection; we thank NIST for both.
+The other samples, among them the JT and PLM XML files of FreeCAD&#8217;s own tests, were read for the measurement and are not part of NX-Style.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_where_the_knowledge_comes_from"><a class="anchor" href="#_where_the_knowledge_comes_from"></a>Where the knowledge comes from</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Reading and writing Parasolid follow the <em>Parasolid XT Format Reference</em> that Siemens publishes, and JT the <em>JT File Format Reference</em> (versions 8.1, 9.5 and 10).
+JT is a file format of Siemens, whose terms allow programs to read and write it with an appropriate notice; the notice is in <code>jt_core.py</code>.
+The NX container and its component tree are not published. What is needed of them was worked out from the public NIST files.
+No code of NX, Parasolid or the JT toolkits was used or decompiled, and nothing of them is included.</p>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="assemblies.html">Assemblies</a></span>
+  <span class="next"><a href="drafting.html">Drafting and GD&amp;T</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <p>FreeCAD NX-Style is free software under the
+    <a href="https://github.com/Foadsf/freecad-nxstyle/blob/main/LICENSE">LGPL-2.1-or-later</a>, like FreeCAD.
+    Source on <a href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>.</p>
+  <p>Siemens, NX and Teamcenter are trademarks of Siemens. This project is not affiliated with or endorsed by Siemens
+    and uses no Siemens software, icons or documentation text.</p>
+</footer>
+<script id="site-script" src="../_/js/site.js" data-ui-root-path="../_"></script>
+<script async src="../_/js/vendor/highlight.js"></script>
+<script src="../_/js/vendor/lunr.js"></script>
+<script src="../_/js/search-ui.js" id="search-ui-script" data-site-root-path=".." data-snippet-length="100" data-stylesheet="../_/css/search.css"></script>
+<script async src="../search-index.js"></script>
+  </body>
+</html>

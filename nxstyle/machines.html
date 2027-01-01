@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Machines that run live :: FreeCAD NX-Style</title>
+    <link rel="canonical" href="https://foadsf.github.io/freecad-nxstyle/nxstyle/machines.html">
+    <link rel="prev" href="topology-optimization.html">
+    <link rel="next" href="laser-cut.html">
+    <meta name="description" content="Motors and sensors on the joints of an assembly, the mechanism running live as a virtual twin, and its export as one file that a control panel or a controller connects to.">
+    <meta name="generator" content="Antora 3.2.0">
+    <link rel="stylesheet" href="../_/css/site.css">
+<link rel="stylesheet" href="../_/css/nxstyle.css">
+<meta name="theme-color" content="#122f3a">
+<link rel="icon" href="../_/img/logo.svg" type="image/svg+xml">
+<script defer src="../_/js/pictures.js"></script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item nx-brand" aria-label="FreeCAD NX-Style home" href="../index.html">
+        <img class="site-logo" src="../_/img/logo.svg" alt="" width="30" height="30">
+        <span class="nx-title">FreeCAD NX-Style</span>
+        <span class="nx-title-short" aria-hidden="true">NX-Style</span>
+      </a>
+      <div class="navbar-item search hide-for-print">
+        <div id="search-field" class="field">
+          <input id="search-input" type="text" placeholder="Search the docs" aria-label="Search the documentation">
+        </div>
+      </div>
+      <button class="navbar-burger" aria-controls="topbar-nav" aria-expanded="false" aria-label="Toggle main menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="../nxstyle/installation.html">Install</a>
+        <a class="navbar-item" href="../nxstyle/quick-start.html">Quick start</a>
+        <a class="navbar-item" href="../nxstyle/tutorials/index.html">Tutorials</a>
+        <a class="navbar-item" href="../nxstyle/whats-new.html">What's new</a>
+        <a class="navbar-item nx-github" href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="nxstyle" data-version="">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <button class="nav-menu-toggle" aria-label="Toggle expand/collapse all" style="display: none"></button>
+    <h3 class="title"><a href="index.html">FreeCAD NX-Style</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="index.html">Overview</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="whats-new.html">What&#8217;s new</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Getting started</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="installation.html">Installation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="quick-start.html">Your first part in five minutes</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Using FreeCAD NX-Style</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="user-interface.html">The user interface</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="mouse.html">Mouse and view control</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="selection.html">Selecting</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="keyboard-shortcuts.html">Keyboard shortcuts</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sketching.html">Sketching</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="modeling.html">Modeling</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="assemblies.html">Assemblies</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="file-formats.html">NX, JT and Parasolid files</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="drafting.html">Drafting and GD&amp;T</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="sheet-metal.html">Sheet Metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion.html">Motion</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="robotics.html">Robotics</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-accuracy.html">Accuracy and clearance of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="motion-optimization.html">Space and optimization of mechanisms</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="topology-optimization.html">Topology Optimization</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="1">
+    <a class="nav-link" href="machines.html">Machines that run live</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="laser-cut.html">Laser Cut (LCInterlocking)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pmi.html">PMI and technical product documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="parametric-step.html">Parametric STEP (ISO 10303-55, -108, -111)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tolerance-analysis.html">Tolerance analysis</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="inspection.html">Inspection: measured parts and gauges</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="pin-location.html">Pin location</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="clearance.html">Assembly clearance and volume claims</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="dfm.html">Molded part validation (DFM)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="algorithmic-modeling.html">Algorithmic Modeling (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="data-management.html">Data management (Strata)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxt.html">FreeCAD-Nxt (trial)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="release-package.html">Release packages</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nxopen.html">Journals (NX Open for Python)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="settings.html">Settings</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Tutorials</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/index.html">About the tutorials</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/a.html">A: The Adjuster</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/b.html">B: Cylinder and cone</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/c.html">C: The Rod-Guide</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/d.html">D: The Pulley and its drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/e.html">E: The Saddle Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/f.html">F: The Dryer Housing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/g.html">G: The Shaft Support assembly</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/h.html">H: A GD&amp;T plate drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/i.html">I: The Gasket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/j.html">J: Parametric constraints</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/k.html">K: A part driven by expressions</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/l.html">L: The Locator</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/m.html">M: The U-Bracket</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/n.html">N: The U-Bracket drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/o.html">O: Grasshopper basics (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/p.html">P: Waffle canopy (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/q.html">Q: Faceted planter (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/r.html">R: Tube and attractor frames (Katydid)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/s.html">S: Tolerance stack-up of a pin</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/t.html">T: A guide bush to ISO GPS (PMI)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/u.html">U: Volume claims and clearance</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/v.html">V: Release and engineering change</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/w.html">W: The actuator bracket in sheet metal</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/x.html">X: Locating a laser module with two pins</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/y.html">Y: PMI in model views</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/z.html">Z: MBD exchange through STEP AP242</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aa.html">AA: Composite position, evaluated from CMM data</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ab.html">AB: Measurement capability</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ac.html">AC: Title block and revision block from the release</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ad.html">AD: A laser-cut tray with tabs and slots</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ae.html">AE: One Extrude, every way</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/af.html">AF: Arbor Press Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ag.html">AG: Impeller Lower Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ah.html">AH: Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aj.html">AJ: Circular Base</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ak.html">AK: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/al.html">AL: Design intent through STEP</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/am.html">AM: Receiving STEP: AP, BOM, Part 112 sketch</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/an.html">AN: Arbor Press Plate</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ao.html">AO: Impeller Lower Casing, Extrude and Revolve</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ap.html">AP: Impeller Shaft</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aq.html">AQ: Hexagonal Screw</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ar.html">AR: Hexagonal Nut</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/as.html">AS: Arbor Press L-Bar</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/at.html">AT: Arbor Press Rack</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/au.html">AU: Impeller, the solid</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/av.html">AV: Rocker Arm</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/aw.html">AW: Holder</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ax.html">AX: Impeller Upper Casing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ay.html">AY: Die Cavity</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/az.html">AZ: Arbor Press Rack Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/ba.html">BA: PMI on the Impeller</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bb.html">BB: Hex Bolt Drawing</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bc.html">BC: Release to manufacturing (Carbon)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bd.html">BD: Driving a linkage (Motion)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/be.html">BE: Teaching a robot arm (Robotics)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bf.html">BF: Accuracy of a linkage (Tolerances)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bg.html">BG: The lightest linkage (Optimization)</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bh.html">BH: A fan rotor with twisted blades</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bi.html">BI: A guide wheel, assembled and exploded</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bj.html">BJ: A bearing flange with 3D PMI</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="tutorials/bk.html">BK: A piston engine at 3000 rpm</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">Reference</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="nx-to-freecad.html">NX commands and their FreeCAD equivalents</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="differences.html">Differences from NX</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="known-issues.html">FreeCAD limits and known issues</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="troubleshooting.html">Troubleshooting and FAQ</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+    <button class="nav-item-toggle"></button>
+    <span class="nav-text">For contributors</span>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="testing.html">Self-test and tutorial replay</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="development.html">How NX-Style works</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="writing-docs.html">Writing this documentation</a>
+  </li>
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="about.html">Licence and trademarks</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">FreeCAD NX-Style</span>
+    <span class="version"></span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <div class="title"><a href="index.html">FreeCAD NX-Style</a></div>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="index.html">FreeCAD NX-Style</a></li>
+    <li>Using FreeCAD NX-Style</li>
+    <li><a href="machines.html">Machines that run live</a></li>
+  </ul>
+</nav>
+<div class="edit-this-page"><a href="https://github.com/Foadsf/freecad-nxstyle/edit/main/docs/modules/ROOT/pages/machines.adoc">Edit this Page</a></div>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">Machines that run live</h1>
+<div id="preamble">
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Motion › Machine</strong> puts motors and sensors on a mechanism and runs it live. You operate the motors by hand, from a panel in <a href="https://github.com/MyLibreLab/MyLibreLab">MyLibreLab</a>, or from any program that speaks Board Link, and see the parts move in the 3D view.
+It works on the same mechanism as <a href="motion.html" class="xref page">Motion</a>, and needs the same JModelica to compile it.</p>
+</div>
+<div class="imageblock">
+<div class="content">
+<img src="_images/machine-running.png" alt="The motorised arm running" width="with its signals in the dialog">
+</div>
+</div>
+<div class="paragraph">
+<p>This is a virtual twin: a simulation of the mechanism, its motors and its sensors. With the real firmware on a simulated board it is software in the loop. It is not hardware in the loop and not real time: Windows and Linux decide when a step is calculated, and the status shows how much of real time the machine reaches.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_in_five_steps"><a class="anchor" href="#_in_five_steps"></a>In five steps</h2>
+<div class="sectionbody">
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>Open an assembly with joints and materials, or an example: <strong>Motor Axis</strong>, <strong>Motor Crank</strong> or <strong>Servo Arm</strong>.</p>
+</li>
+<li>
+<p>Select a joint and choose <strong>DC Motor</strong>, <strong>Servo</strong> or <strong>Stepper Motor</strong>. Enter the numbers of the data sheet.</p>
+</li>
+<li>
+<p>Add what a controller has to know with <strong>Sensor</strong>.</p>
+</li>
+<li>
+<p><strong>Run Machine</strong> compiles the model (10 to 40 seconds, once for each structure) and starts it. Set a voltage or a target, then press <strong>Drives On</strong>. <strong>STOP</strong> takes the power at once.</p>
+</li>
+<li>
+<p><strong>Export Machine</strong> writes one file for other programs.</p>
+</li>
+</ol>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="motors"><a class="anchor" href="#motors"></a>Motors</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>All of them are used by <strong>Solve</strong>, too: there the command is the formula in the dialog. A running machine gets it from outside. The equations are the same.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 20%;">
+<col style="width: 60%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Command</th>
+<th class="tableblock halign-left valign-top">Commanded by</th>
+<th class="tableblock halign-left valign-top">What is calculated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>DC Motor</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">voltage (V)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Winding with resistance and inductance, voltage constant, friction, rotor inertia, gear ratio and its efficiency. The voltage is limited to the supply, the current to the largest current of the driver stage.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Stepper Motor</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">position (microsteps)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The driver counts to the target with its largest step rate and acceleration. A panel or controller can give it a lower rate with the signal <code>rate</code>: do so when you send a path point by point, or the driver hurries after every point that comes late. With accelerations of 100 000 steps/s² and more, set <strong>MachineStep</strong> of the Solution to 0.002 s: a coarser ramp can cost steps by itself. The torque is the holding torque times the sine of the electrical angle between the command and the rotor, less at speed. Overload the motor and it loses steps, as a real one does; only an encoder notices.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Servo</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">position (° or mm)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">A motor with its own controller: position, then speed with a proportional and an integral part, limited speed and torque.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>A motor is a set of numbers on a joint, not a part. The examples show a gear motor&#8217;s body behind the joint so that you see where it acts; it is an ordinary fixed part. Give yours a body too if its weight is carried along, as in a robot arm.</p>
+</div>
+<div class="paragraph">
+<p><strong>Gear ratio</strong> is turns of the motor per turn of the joint; on a sliding joint it is turns per turn of the spindle, whose travel you give as well. A negative ratio turns the other way round.</p>
+</div>
+<div class="paragraph">
+<p>Without power a motor coasts, brakes with its short-circuited winding (it slows down, but holds nothing), or is held by a brake that slips above its torque.</p>
+</div>
+<div class="paragraph">
+<p>A command beyond the joint&#8217;s limits or the supply is limited to them.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="sensors"><a class="anchor" href="#sensors"></a>Sensors</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 20%;">
+<col style="width: 60%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Signal</th>
+<th class="tableblock halign-left valign-top">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Encoder</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">counts</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Whole counts, on the joint or on the motor&#8217;s shaft. An incremental encoder counts from the position at the start; <strong>Knows its position</strong> makes it absolute.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Potentiometer</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">V</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Linear between two positions, at 0 and at full voltage outside of them.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Limit Switch</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">true or false</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">With hysteresis, normally open or normally closed.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Position</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">° or mm and their speed</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The true values, to check a controller. No real sensor is that good.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Every motor reports its torque, a DC motor its current. The tool of <strong>Robot Tool</strong> reports its position in mm.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="power"><a class="anchor" href="#power"></a>When the drives have power</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The signal <code>enable</code> switches the drives of all motors. They get power when it <em>changes</em> from false to true, and lose it when</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>it becomes false (<strong>STOP</strong>, whoever had switched them on),</p>
+</li>
+<li>
+<p>the machine is reset or its solver fails,</p>
+</li>
+<li>
+<p>the program that commands it goes away, or</p>
+</li>
+<li>
+<p>that program is silent for longer than <strong>MachineWatchdog</strong>, a property of the Solution (1 s).</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>After that they stay off until one program switches off and on again. A connection that comes back does not start the machine, and a program that says <em>on</em> all the time does not undo a <strong>STOP</strong>. The signal <code>fault</code> says why the power is gone.</p>
+</div>
+<div class="paragraph">
+<p>This is how the virtual machine behaves, so that a panel can be written and tested for it. A real machine needs an emergency stop in hardware that works without any program.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="file"><a class="anchor" href="#file"></a>The machine file</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><strong>Export Machine</strong> writes a file such as <code>axis.fmu</code>. It contains the compiled model, the signals and their units, and a small server. It runs on the operating system it was made on, with Python 3.9 or newer and nothing else: no FreeCAD, no JModelica.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">python axis.fmu --describe
+python axis.fmu --port 19110</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The first command lists the signals, the second runs the machine until Ctrl+C. Programs connect to <code>link://127.0.0.1:19110</code>. The protocol has no password, so the server listens on this computer only.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>MyLibreLab</strong> starts the file itself: choose it as the plant of the element <em>Board</em>.</p>
+</li>
+<li>
+<p><strong>Watch Machine</strong> shows a machine in the 3D view that another program has started.</p>
+</li>
+<li>
+<p><strong>Check Machine File</strong> compares a file with the assembly as it is now. After a change of a part, joint, motor or sensor it says that the file has to be exported again.</p>
+</li>
+<li>
+<p>The file is also an FMI 2.0 co-simulation FMU, whose inputs are in SI units. Other simulation programs can import it.</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="wiring"><a class="anchor" href="#wiring"></a>A simulated board as the controller</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>A wiring file connects the pins of a simulated board with the motors and sensors. Then the real firmware runs in <a href="https://github.com/Foadsf/pyvsm">PyVSM</a> and moves the mechanism:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">{"format": "mechanism-wiring/1", "mechanism": "axis.fmu", "board": "plant.json",
+ "wires": [{"from": "board.forward", "to": "Motor.voltage", "scale": 24},
+           {"from": "board.reverse", "to": "Motor.voltage", "scale": -24},
+           {"from": "Pot.voltage", "to": "board.position"}]}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The machine then leads the board&#8217;s clock too, so both have the same simulated time even if the computer is slow. A target gets the sum of <code>value × scale + offset</code> of its wires. A wire between signals with different units needs a scale, and <code>enable</code> cannot be wired: it stays with the person at the panel.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="checked"><a class="anchor" href="#checked"></a>What was checked</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 50%;">
+<col style="width: 16.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Check</th>
+<th class="tableblock halign-left valign-top">Compared with</th>
+<th class="tableblock halign-left valign-top">Difference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Speed and current of a DC motor after a voltage step</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">closed form of its two time constants</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">below 0.02 %</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Arm held level by a constant voltage</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">gravity torque from mass and centre of the parts, calculated by hand</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">0.002° in 1 s</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Running machine, 1 s at 8 V</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">the offline solution of <strong>Solve</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">0.0005° of 80°</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Electrical power of the crank over two turns</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">heat, gear loss and friction</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">below 0.1 %</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Swing of the crank&#8217;s rocker</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">the triangles of the linkage</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">below 0.01°</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Tool position and holding torques of the arm</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">the arm&#8217;s own kinematics and dynamics</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">below 0.001 mm and 0.02 N m</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>Every check has a counterpart with a wrong ratio, unit or voltage that must fail.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="limits"><a class="anchor" href="#limits"></a>Limits</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>The limits of <a href="motion.html#limits" class="xref page">Motion</a> apply: rigid parts, no contact except end stops.</p>
+</li>
+<li>
+<p>Backlash, elastic gears, heating and the ripple of a pulsed voltage are not calculated. A PWM output is its mean value.</p>
+</li>
+<li>
+<p>Sensors have no noise and no delay.</p>
+</li>
+<li>
+<p>An exported file contains JModelica&#8217;s run-time library, see <a href="motion.html#licences" class="xref page">Licences</a>.</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="topology-optimization.html">Topology Optimization</a></span>
+  <span class="next"><a href="laser-cut.html">Laser Cut (LCInterlocking)</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <p>FreeCAD NX-Style is free software under the
+    <a href="https://github.com/Foadsf/freecad-nxstyle/blob/main/LICENSE">LGPL-2.1-or-later</a>, like FreeCAD.
+    Source on <a href="https://github.com/Foadsf/freecad-nxstyle">GitHub</a>.</p>
+  <p>Siemens, NX and Teamcenter are trademarks of Siemens. This project is not affiliated with or endorsed by Siemens
+    and uses no Siemens software, icons or documentation text.</p>
+</footer>
+<script id="site-script" src="../_/js/site.js" data-ui-root-path="../_"></script>
+<script async src="../_/js/vendor/highlight.js"></script>
+<script src="../_/js/vendor/lunr.js"></script>
+<script src="../_/js/search-ui.js" id="search-ui-script" data-site-root-path=".." data-snippet-length="100" data-stylesheet="../_/css/search.css"></script>
+<script async src="../search-index.js"></script>
+  </body>
+</html>
